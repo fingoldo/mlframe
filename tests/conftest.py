@@ -579,6 +579,49 @@ def _restore_gpu_visibility_env() -> None:
             os.environ[name] = value
 
 
+_NUMBA_LAYER_REQUESTED = os.environ.get("NUMBA_THREADING_LAYER", "").strip().lower()
+_NUMBA_LAYER_PINNABLE = sys.platform == "darwin" and _NUMBA_LAYER_REQUESTED in ("omp", "tbb")
+
+
+def _load_requested_numba_layer_now() -> None:
+    """macOS CI: make numba load the threading layer the job asked for while this process starts, instead of leaving the choice to whichever kernel compiles first.
+
+    Numba picks its threading layer once, inside the first ``parallel=True`` compile, from the environment of THAT moment. Its macOS alternative, ``workqueue``, aborts the whole process when two Python
+    threads are inside parallel regions at once ("Concurrent access has been detected"), and macOS CI shards lost pytest workers that way although the job's own diagnostic step (a fresh ``python -``)
+    reported the requested ``omp``. Loading the layer here, at conftest import, takes the choice out of the test run: a layer that cannot be loaded raises numba's own "No threading layer could be loaded" at once.
+    A no-op on every other platform and on hosts that requested no layer.
+    """
+    if not _NUMBA_LAYER_PINNABLE:
+        return
+    from numba.np.ufunc.parallel import _launch_threads
+
+    _launch_threads()
+
+
+_load_requested_numba_layer_now()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _numba_runs_the_threading_layer_the_job_asked_for():
+    """macOS CI: fail the worker before its first test, naming the layer, when numba runs another threading layer than the job requested.
+
+    A worker on ``workqueue`` used to show up only as a dozen unrelated ``worker 'gwN' crashed`` lines hours into a shard; the message here carries the requested layer, the one numba is on and
+    the variables that decide it. Reads the already-chosen layer, so it compiles nothing.
+    """
+    if _NUMBA_LAYER_PINNABLE:
+        import numba
+
+        picked = str(numba.threading_layer())
+        if picked != _NUMBA_LAYER_REQUESTED:
+            pytest.fail(
+                f"numba runs the {picked!r} threading layer in this process although the job requested {_NUMBA_LAYER_REQUESTED!r}; concurrent parallel regions would abort it. "
+                f"NUMBA_THREADING_LAYER now={os.environ.get('NUMBA_THREADING_LAYER')!r}, DYLD_LIBRARY_PATH={os.environ.get('DYLD_LIBRARY_PATH')!r}, "
+                f"numba.config.THREADING_LAYER={numba.config.THREADING_LAYER!r}, interpreter={sys.executable}",
+                pytrace=False,
+            )
+    yield
+
+
 def pytest_configure(config):
     """Wire ``--fast`` into the fast-mode env var and register conftest-private markers."""
     if config.getoption("--fast"):
