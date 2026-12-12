@@ -32,9 +32,9 @@ def test_load_cached_verifies_once_and_returns_read_only_data(tmp_path, monkeypa
     matrix = np.arange(12, dtype=np.float64).reshape(4, 3)
     staging = tmp_path / "bed.npz"
     np.savez_compressed(tmp_path / "bed", X=matrix, y=np.array([0, 1, 0, 1], dtype=np.int8), columns=np.asarray(["a", "b", "c"]))
-    import json
+    import orjson
 
-    (tmp_path / "bed.json").write_text(json.dumps({"sha256": rc._sha256_of(staging)}), encoding="utf-8")
+    (tmp_path / "bed.json").write_bytes(orjson.dumps({"sha256": rc._sha256_of(staging)}))
     calls = []
     real = rc._sha256_of
     monkeypatch.setattr(rc, "_sha256_of", lambda p: calls.append(1) or real(p))

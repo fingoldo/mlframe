@@ -262,9 +262,10 @@ def test_f8_run_heavy_automl_flag_registered():
     running pytest itself (not by grepping conftest.py's source for the flag string): without the
     flag they are runtime-SKIPPED with the documented reason; with the flag registered as a real
     CLI option, collection of those same tests succeeds instead of erroring on an unknown arg."""
-    import json
     from pathlib import Path
     from types import SimpleNamespace
+
+    import orjson
 
     repo_root = str(Path(__file__).resolve().parents[2])
     # One child process runs both pytest sessions: the first pays ~40 s importing the training stack, the second reuses
@@ -282,9 +283,9 @@ def test_f8_run_heavy_automl_flag_registered():
         "    out.append({'rc': int(rc), 'stdout': buf.getvalue(), 'stderr': err.getvalue()})\n"
         "sys.stdout.write(json.dumps(out))\n"
     )
-    proc = subprocess.run([sys.executable, "-c", driver, json.dumps(node_filter)], capture_output=True, text=True, cwd=repo_root)
+    proc = subprocess.run([sys.executable, "-c", driver, orjson.dumps(node_filter).decode()], capture_output=True, text=True, cwd=repo_root)
     assert proc.returncode == 0, f"the two-session driver crashed:\n{proc.stderr[-2000:]}"
-    without_flag, with_flag = (SimpleNamespace(**item) for item in json.loads(proc.stdout[proc.stdout.index("[{") :]))
+    without_flag, with_flag = (SimpleNamespace(**item) for item in orjson.loads(proc.stdout[proc.stdout.index("[{") :]))
     assert "4 skipped" in without_flag.stdout, f"expected the 4 heavy_automl tests to be runtime-skipped without --run-heavy-automl; got:\n{without_flag.stdout}"
     assert "--run-heavy-automl" in without_flag.stdout, f"skip reason must name the opt-in flag; got:\n{without_flag.stdout}"
 

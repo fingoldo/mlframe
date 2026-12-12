@@ -1,7 +1,6 @@
 """The instance of a measured fit: the cascades overlap only as far as the cores, the GPU and the interpreter lock they hold allow."""
 
-import json
-
+import orjson
 import pytest
 
 from mlframe.feature_selection._benchmarks.profiling import plan_from_ledger as pl
@@ -18,10 +17,10 @@ def _fit(tmp_path, *, cpu_percent, gpu_util):
     rows.append({"name": "stage:discretize_inputs", "t0": t + 5.0, "t1": t + 10.0, "thread_name": "MainThread"})
     rows.append({"name": "stage:fe_step", "t0": t + 10.0, "t1": t + 60.0, "thread_name": "MainThread"})
     ledger = tmp_path / "fit.ledger.jsonl"
-    ledger.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    ledger.write_bytes(b"\n".join(orjson.dumps(r) for r in rows))
     samples = [{"t": 1000.0 + s + 0.5, "cpu": cpu_percent, "gpus": [{"util": gpu_util}]} for s in range(0, 100)]
     timeline = tmp_path / "fit.timeline.jsonl"
-    timeline.write_text("\n".join(json.dumps(s) for s in samples), encoding="utf-8")
+    timeline.write_bytes(b"\n".join(orjson.dumps(s) for s in samples))
     return pl.read_jsonl(str(ledger)), pl.read_jsonl(str(timeline))
 
 

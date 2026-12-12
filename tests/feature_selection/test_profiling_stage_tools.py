@@ -1,6 +1,6 @@
 """The stage tools of the profiling directory: the dumps of the MainThread laid over the windows of the stage ledger, and two ledgers compared."""
 
-import json
+import orjson
 
 from mlframe.feature_selection._benchmarks.profiling import ledger_compare as lc
 from mlframe.feature_selection._benchmarks.profiling import stage_dump_profile as sp
@@ -8,9 +8,9 @@ from mlframe.feature_selection._benchmarks.profiling import stage_dump_profile a
 
 def _ledger(path, rows):
     """Write ledger rows ``(name, t0, t1)`` as the harness does."""
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "wb") as handle:
         for name, t0, t1 in rows:
-            handle.write(json.dumps({"name": name, "t0": t0, "t1": t1, "thread_name": "MainThread"}) + "\n")
+            handle.write(orjson.dumps({"name": name, "t0": t0, "t1": t1, "thread_name": "MainThread"}) + b"\n")
 
 
 def test_dumps_inside_the_windows_of_a_stage_are_ranked_by_their_innermost_frame(tmp_path):

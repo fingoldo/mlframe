@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import logging
 
 import numpy as np
+import orjson
 import pytest
 
 from mlframe.feature_selection._benchmarks.fit_null_threshold_booster import fit
@@ -26,7 +26,7 @@ def test_booster_fit_rejects_a_table_with_a_single_row_count(tmp_path) -> None:
         str(i): {"n": 1000, "bins": 8, "entropy": 0.5 + 0.01 * i, "candidates": 10 + i, "prior": [0.5, 0.5], "threshold": 0.01 + 0.001 * i} for i in range(5)
     }
     table = tmp_path / "t.json"
-    table.write_text(json.dumps({"entries": entries}), encoding="utf-8")
+    table.write_bytes(orjson.dumps({"entries": entries}))
     with pytest.raises(ValueError, match="single distinct n"):
         fit(table, None)
 

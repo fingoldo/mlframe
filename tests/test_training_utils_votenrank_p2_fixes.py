@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import warnings
 
 import numpy as np
+import orjson
 import pandas as pd
 import pytest
 
@@ -64,16 +64,16 @@ def test_param_oracle_global_fallback_not_dominated_by_small_n(tmp_path) -> None
     from mlframe.utils._param_oracle import ParamOracle
 
     o = ParamOracle(str(tmp_path / "s"), param_space={"a": ["A", "B"]}, min_observations=1)
-    ca, cb = json.dumps({"a": "A"}), json.dumps({"a": "B"})
+    ca, cb = orjson.dumps({"a": "A"}).decode(), orjson.dumps({"a": "B"}).decode()
 
     def row(bucket, combo, el):
         """Build a store row."""
         return {
             "fn_name": "f",
             "host": o.host,
-            "fp_bucket_json": json.dumps({"n": bucket}),
+            "fp_bucket_json": orjson.dumps({"n": bucket}).decode(),
             "param_combo_json": combo,
-            "objective_json": json.dumps({"elapsed_s": el}),
+            "objective_json": orjson.dumps({"elapsed_s": el}).decode(),
             "n_obs": 1,
         }
 
@@ -90,7 +90,7 @@ def test_param_oracle_global_fallback_not_dominated_by_small_n(tmp_path) -> None
         row(11, ca, 25.0),
     ]
     best = o._cross_bucket_best(rows, require_confident=True)
-    assert json.loads(best["param_combo_json"]) == {"a": "B"}
+    assert orjson.loads(best["param_combo_json"]) == {"a": "B"}
 
 
 def test_hash_array_summary_sees_interior_with_nan() -> None:

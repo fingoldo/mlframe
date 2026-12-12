@@ -44,6 +44,18 @@ _STDLIB_JSON_WHITELIST = {
     # Writes ``features.dump.json`` fixtures parsed by production ``_load_features_file`` (stdlib-json loader);
     # the fixture writer mirrors that loader's format.
     "inference/test_predict_load_features_and_branches.py",
+    # Child interpreters started with ``python -c`` whose printed line the parent parses: json is the IPC serializer of the fresh process, like the workers above.
+    "feature_selection/test_package_lazy_exports.py",
+    "feature_selection/mrmr/core/test_fit_independent_of_string_hash_seed.py",
+    # The behaviour under test is stdlib json's own: ``allow_nan=False`` must raise on a non-finite float that ``_strict_json`` was supposed to clean, which orjson cannot express
+    # (it writes null for NaN and never refuses).
+    "feature_selection/test_cluster12_sweep_strict_json.py",
+    # Proves the plan's ``as_dict`` survives a stdlib-json round trip (what a consumer without orjson reads); orjson would also accept values stdlib json rejects.
+    "feature_selection/test_code_storage_plan.py",
+    # Reads back the file the parity script wrote with stdlib json, whose error rows carry bare ``NaN`` (not strict JSON): orjson refuses to parse those.
+    "feature_selection/test_cluster12_ablation_scripts.py",
+    # Patches ``loads`` on the production module's own stdlib ``json`` binding to count the parses; the patch must target that same module.
+    "feature_selection/test_cluster12_bootstrap_chunks_and_store_cache.py",
 }
 
 

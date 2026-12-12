@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import time
 
+import orjson
 import pytest
 
 from mlframe.feature_selection._benchmarks.profiling import stage_idle_report as R
@@ -73,7 +73,7 @@ def test_a_path_in_the_variable_dumps_the_events_at_the_end_of_a_fit(monkeypatch
     with T.fe_family_timer("second"):
         pass
     T.log_fe_family_summary()
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = [orjson.loads(line) for line in path.read_bytes().splitlines()]
     assert [r["name"] for r in rows] == ["first", "second"] and L.snapshot() == []
 
 
