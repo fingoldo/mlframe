@@ -617,8 +617,8 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
     # _DISCRETIZE_2D_CUDA_MIN_CELLS (default 500_000) so the dispatcher actually routes to CUDA - a smaller frame would hit the CPU njit path and skip the warm.
     try:
         from .discretization import discretize_2d_array
-        # 600 rows x 1000 cols = 600_000 cells, above the 500_000 dispatch threshold; tiny in absolute terms (~5 MB double precision). Intentional float64: numba warmup /
-        # self-test input; must match the kernel's typed f64 signature
+        # 600 rows x 1000 cols = 600_000 cells, above the 500_000 dispatch threshold; tiny in absolute terms (~5 MB double precision).
+        # Intentional float64: numba warmup / self-test input; must match the kernel's typed f64 signature
         cont_warm = rng.normal(size=(600, 1000)).astype(np.float64)
         _ = discretize_2d_array(arr=cont_warm, n_bins=10, method="quantile")
     except Exception as _exc:

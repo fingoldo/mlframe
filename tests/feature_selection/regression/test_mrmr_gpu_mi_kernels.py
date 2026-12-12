@@ -42,8 +42,9 @@ def test_regression_compute_pairs_mis_canonicalizes_pair_key_order(monkeypatch):
 
 # ---------------------------------------------------------------------------
 # SCREEN_CONFIRM_A-1 (P1): evaluate_candidate's baseline mi_direct/mi_direct_gpu calls never received a seed derived from random_seed, so the per-candidate
-# relevance permutation-null gate was CPU-seed-insensitive (always base_seed=0) and GPU-nondeterministic (fresh OS entropy every call). SCREEN_CONFIRM_A-3 (P1):
-# _cmi_plugin_njit's dense (K_x,K_y,K_z) histogram cap was 1_000_000 (K_x=K_y=10 alone -> ~800MB per call, rebuilt every permutation draw) -- lowered to 10_000.
+# relevance permutation-null gate was CPU-seed-insensitive (always base_seed=0) and GPU-nondeterministic (fresh OS entropy every call).
+# SCREEN_CONFIRM_A-3 (P1): _cmi_plugin_njit's dense (K_x,K_y,K_z) histogram cap was 1_000_000 (K_x=K_y=10 alone -> ~800MB per call, rebuilt every permutation
+# draw) -- lowered to 10_000.
 # ---------------------------------------------------------------------------
 
 
@@ -492,8 +493,9 @@ def test_regression_fit_constant_key_hashes_full_buffer_not_sample():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-5 (P2): threading.stack_size() is process-global; concurrent run_in_big_stack_thread() callers racing on save/set/restore could have the loser's
-# finally restore a stale value. USABILITY_A-6 (P2, coverage_gap): zero direct unit tests exercised run_in_big_stack_thread by name.
+# USABILITY_A-5 (P2): threading.stack_size() is process-global; concurrent run_in_big_stack_thread()
+# callers racing on save/set/restore could have the loser's finally restore a stale value.
+# USABILITY_A-6 (P2, coverage_gap): zero direct unit tests exercised run_in_big_stack_thread by name.
 # ---------------------------------------------------------------------------
 
 

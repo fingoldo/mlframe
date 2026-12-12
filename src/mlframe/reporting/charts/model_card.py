@@ -198,11 +198,12 @@ def _headline_bar(metric_fmt: List[Tuple[str, float, bool]], verdict_color: str)
     cats: List[str] = []
     vals: List[float] = []
     for name, raw, higher in metric_fmt:
-        # The RAW value rides the category label. The bar length is a rescaled "quality" -- an error metric is shown as 1 - metric so a long bar always reads as good --
-        # which makes the lengths comparable but the NUMBERS unreadable: a reader cannot tell a 1-Brier of 0.76 from a Brier of 0.24 by looking, and those are the same
-        # measurement. Naming the raw value next to the bar costs nothing and removes the guess. Name the metric the raw value BELONGS to. ``metric_fmt`` calls an
-        # inverted entry "1-ECE" because that is what the bar LENGTH shows, but the number beside it is the ECE itself -- printing "1-ECE 0.275" next to a bar of length
-        # 0.725 states something false. The bar stays inverted (long = good, which is the whole point of the panel) and the label names ECE, as the title explains.
+        # The RAW value rides the category label. The bar length is a rescaled "quality" -- an error metric is
+        # shown as 1 - metric so a long bar always reads as good -- which makes the lengths comparable but the
+        # NUMBERS unreadable: a reader cannot tell a 1-Brier of 0.76 from a Brier of 0.24 by looking, and those are the same measurement. Naming the raw value next to the
+        # bar costs nothing and removes the guess. Name the metric the raw value BELONGS to. ``metric_fmt`` calls an inverted entry "1-ECE" because that is what the bar
+        # LENGTH shows, but the number beside it is the ECE itself -- printing "1-ECE 0.275" next to a bar of length 0.725 states something false. The bar stays inverted
+        # (long = good, which is the whole point of the panel) and the label names ECE, as the title explains.
         cats.append(f"{name.removeprefix('1-')}  {raw:.3f}")
         q = raw if higher else (1.0 - raw)
         vals.append(float(np.clip(q, 0.0, 1.0)))

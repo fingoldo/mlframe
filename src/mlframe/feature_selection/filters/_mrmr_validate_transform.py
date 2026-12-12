@@ -255,9 +255,9 @@ def _validate_inputs(self, X, y):
     # after), and each is scanned ONE AT A TIME so at most one column's worth of memory is ever materialized, with an early exit on the first inf found - never a `(n,
     # p)` dense copy.
     _check_input_columns(X)
-    # All-same y: raise (symmetric with RFECV.fit's single-class y validation). Constant y has H(y)=0 so every MI(X_j, y) = 0; the entire MRMR pipeline produces
-    # zero-information output. Multilabel y is (N, K): require that AT LEAST ONE label column has variation (a single dead label is normal; all dead labels means the
-    # whole y is constant).
+    # All-same y: raise (symmetric with RFECV.fit's single-class y validation). Constant y has H(y)=0 so
+    # every MI(X_j, y) = 0; the entire MRMR pipeline produces zero-information output.
+    # Multilabel y is (N, K): require that AT LEAST ONE label column has variation (a single dead label is normal; all dead labels means the whole y is constant).
     try:
         _y_arr = np.asarray(y)
         # pd.unique hashes instead of sorting, so an object target of unorderable values (None, mixed types) is counted too.
@@ -573,8 +573,8 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
     elif hasattr(X, "schema") and hasattr(X, "columns"):
         # Polars DataFrame. ``support`` indexes the FIT-TIME feature set positionally, but the polars frame passed at transform time may be narrower / reordered (e.g. a
         # multi-model suite reuses one fitted MRMR across models after an upstream step narrowed the frame). Positional ``X[:, support]`` then indexes the wrong columns
-        # or raises ``IndexError`` when a fit-time index exceeds the narrower input width. Mirror the pandas-by-name branch: remap support -> fit-time names, validate
-        # them against the input, select by name.
+        # or raises ``IndexError`` when a fit-time index exceeds the narrower input width. Mirror the
+        # pandas-by-name branch: remap support -> fit-time names, validate them against the input, select by name.
         _support_idx = np.asarray(support)
         if _support_idx.dtype == bool:
             _support_idx = np.flatnonzero(_support_idx)
@@ -806,10 +806,11 @@ def _recipe_replay_frame(self: Any, X: Any) -> Any:
         # Polars input: bridge to a zero-copy (Arrow-backed) pandas VIEW for recipe resolution only (base_out below stays polars-native; only this local variable
         # changes). Without this, a polars frame fell into the single-pass "ndarray / polars path" branch below, which cannot resolve a CHAINED recipe (one whose
         # src_names are another recipe's output, e.g. a fe_max_steps>=2 nested unary_binary-of-unary_binary) - it raised RuntimeError on every chained recipe even though
-        # the recipe is perfectly reconstructable via the multi-pass topological replay a couple lines below. Confirmed live (2026-07): CompositeCrossTargetEnsemble's
-        # k-fold OOF refit passes the polars train_df through this path, so EVERY chained recipe MRMR selected made the refit + CompositeMoE evaluation fail for the whole
-        # target. get_pandas_view_of_polars_df is the project's sanctioned zero-copy polars->pandas bridge (see CLAUDE.md "polars FE path is ALREADY optimal"); using it
-        # here costs no extra copy and reuses the identical chained-resolution code the pandas branch already has, instead of duplicating it for polars.
+        # the recipe is perfectly reconstructable via the multi-pass topological replay a couple lines below.
+        # Confirmed live (2026-07): CompositeCrossTargetEnsemble's k-fold OOF refit passes the polars train_df through this path, so EVERY chained recipe MRMR selected
+        # made the refit + CompositeMoE evaluation fail for the whole target. get_pandas_view_of_polars_df is the project's sanctioned zero-copy polars->pandas bridge
+        # (see CLAUDE.md "polars FE path is ALREADY optimal"); using it here costs no extra copy and reuses the identical chained-resolution code the pandas branch
+        # already has, instead of duplicating it for polars.
         try:
             import polars as _pl
             if isinstance(X, _pl.DataFrame):

@@ -601,14 +601,15 @@ def _apply_auto_tune(self, X, y):
 
 def _stash_prescreen_universe(self, _prescreen, original_features, X, y, verbose):
     """Stash the pre-prescreen feature universe for the per-fold prescreen."""
-    # L7: optional prescreen pass. Restricts the MBH search universe to a smaller pre-filtered candidate set so the outer loop converges faster on high-p data. The
-    # prescreen sees the (X[original_features], y) AFTER must_include filtering, so pinned features always remain in the final support_ regardless of prescreen
-    # output. SELECTION-OPTIMISM CAVEAT (audit4-C): the prescreen pre-filters the feature UNIVERSE using the WHOLE (X, y) - including the rows that later serve as CV
-    # test folds - so the ``cv_mean_perf`` that drives the nfeatures pick is an IN-UNIVERSE estimate, mildly OPTIMISTIC vs a fully-nested one (the surviving
-    # candidates were chosen with full-y knowledge). This is a leakage into the SELECTION METRIC, not the final fitted model. A fully-honest estimate would nest the
-    # prescreen inside each CV fold, but the outer optimiser searches nfeatures over a FIXED universe, so per-fold prescreening is architecturally incompatible here.
-    # Treat ``cv_mean_perf`` with a prescreen as a ranking signal, not an unbiased generalisation estimate; take the honest number from a truly held-out evaluation.
-    # Default is prescreen=None (no optimism).
+    # L7: optional prescreen pass. Restricts the MBH search universe to a smaller pre-filtered candidate set so the
+    # outer loop converges faster on high-p data. The prescreen sees the (X[original_features], y) AFTER must_include filtering, so
+    # pinned features always remain in the final support_ regardless of prescreen output.
+    # SELECTION-OPTIMISM CAVEAT (audit4-C): the prescreen pre-filters the feature UNIVERSE using the WHOLE (X, y) - including the rows that later serve as CV test
+    # folds - so the ``cv_mean_perf`` that drives the nfeatures pick is an IN-UNIVERSE estimate, mildly OPTIMISTIC vs a fully-nested one (the surviving candidates
+    # were chosen with full-y knowledge). This is a leakage into the SELECTION METRIC, not the final fitted model. A fully-honest estimate would nest the prescreen
+    # inside each CV fold, but the outer optimiser searches nfeatures over a FIXED universe, so per-fold prescreening is architecturally incompatible here. Treat
+    # ``cv_mean_perf`` with a prescreen as a ranking signal, not an unbiased generalisation estimate; take the honest number from a truly held-out evaluation. Default
+    # is prescreen=None (no optimism).
     if _prescreen is not None and len(original_features) > 0:
         # Stash the PRE-prescreen universe so the nested per-fold prescreen (below) can re-derive, on each fold's train rows, which of these features would survive - a
         # feature kept globally only via test-fold leakage then drops out of the folds where it fails the train-only prescreen.

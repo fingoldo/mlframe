@@ -480,12 +480,12 @@ def _score_aggregate_method(
         member_mean=mean, member_std=std, signs=signs, weights=weights,
         quantization=_q_local, diagnostics={"representative": cols[rep]},
     )
-    # Fit-time column IS the replay output (parity by construction). The discarded-work fast path: ``apply_recipe`` would re-extract the member columns from ``X``,
-    # re-nan_to_num, re-standardize with the stored mean/std/signs, re-combine into the SAME ``_agg_continuous`` we already hold, then bin it. We already have
-    # ``_agg_continuous`` and the fit-time ``edges``, so bin directly with the SAME ``searchsorted(edges[1:-1], side="right")`` reduction ``_apply_cluster_aggregate``
-    # uses -> bit-identical column, skipping the full member re-extract/re-standardize/re-combine round trip (9 methods x k cols of pandas getitem + nan_to_num +
-    # column_stack per cluster). Only the edges path (the default whenever quantization nbins>=2) is shortcut; the no-quantization / no-edges branch still defers to
-    # ``apply_recipe`` for exact behaviour.
+    # Fit-time column IS the replay output (parity by construction). The
+    # discarded-work fast path: ``apply_recipe`` would re-extract the member columns from ``X``, re-nan_to_num, re-standardize with the stored mean/std/signs,
+    # re-combine into the SAME ``_agg_continuous`` we already hold, then bin it. We already have ``_agg_continuous`` and the fit-time ``edges``, so bin directly with
+    # the SAME ``searchsorted(edges[1:-1], side="right")`` reduction ``_apply_cluster_aggregate`` uses -> bit-identical column, skipping the full member
+    # re-extract/re-standardize/re-combine round trip (9 methods x k cols of pandas getitem + nan_to_num + column_stack per cluster). Only the edges path (the default
+    # whenever quantization nbins>=2) is shortcut; the no-quantization / no-edges branch still defers to ``apply_recipe`` for exact behaviour.
     _edges_local = None if _q_local is None else _q_local.get("edges")
     if _edges_local is not None:
         _edges_arr = np.asarray(_edges_local, dtype=np.float64)  # Intentional float64: edge vector output contract

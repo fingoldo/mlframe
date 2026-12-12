@@ -203,11 +203,12 @@ def _fit_prewarp_and_gate_med_part1(
 
     # JOINT per-pair ALS pre-fit. For each prospective pair fit BOTH operand warps together (rank-1 ALS); an independent 1-D fit cannot recover the b-side of a
     # product target whose b-marginal is ~0. First pairing wins for a var shared across pairs (pairs are processed most-prospective-first, so a shared var binds to
-    # its strongest interaction). None specs leave the pseudo-unary unregistered for that var. Q8: route the prewarp operand extraction through the SHARED
-    # ``_extval_raw_col`` memo (the single {var: raw-ndarray} cache) instead of a second un-memoised ``X.iloc[...].values`` per call. The prewarp loop reads each
-    # pair's two operands, and a var shared across many prospective pairs was previously re-extracted once PER pair; the shared memo extracts each distinct var ONCE.
-    # Bit-identical: ``_extval_raw_col`` performs the IDENTICAL ``.values`` / ``.to_numpy()`` extract (same None-on-missing guard) - only the redundant re-reads are
-    # removed.
+    # its strongest interaction). None specs leave the pseudo-unary unregistered for that var.
+    # Q8: route the prewarp operand extraction through the SHARED ``_extval_raw_col`` memo (the single {var: raw-ndarray} cache) instead of a second un-memoised
+    # ``X.iloc[...].values`` per call. The prewarp loop reads each pair's two operands, and a var shared across many prospective pairs was previously re-extracted
+    # once PER pair; the shared memo extracts each distinct var ONCE.
+    # Bit-identical: ``_extval_raw_col`` performs the IDENTICAL ``.values`` / ``.to_numpy()``
+    # extract (same None-on-missing guard) - only the redundant re-reads are removed.
     _operand_vals = _extval_raw_col
 
     # OUT-OF-SAMPLE PREWARP VALIDATION. The ALS prewarp is a SUPERVISED per-operand fit; at small n it overfits noise operands (the in-sample uplift is inflated by

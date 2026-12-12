@@ -48,8 +48,9 @@ def _compute_drift_rows(
     ctx: Any | None,
 ) -> list[tuple[str, int, int, int]]:
     """Count val/test categories absent from train per column: rows of (col, train_card, val_only, test_only)."""
-    # Per-col anti-join was 3 selects + 2 joins = ~5 eager passes; on 100 cols that's ~500 passes ~10-30 s. Batched implode pattern: one lazy collect per frame
-    # yielding a 1-row frame whose cells are the imploded unique-value lists. Anti-set is then a pure-Python set-difference on the materialised lists.
+    # Per-col anti-join was 3 selects + 2 joins = ~5 eager passes; on 100 cols that's ~500 passes ~10-30 s.
+    # Batched implode pattern: one lazy collect per frame yielding a 1-row frame whose cells are the
+    # imploded unique-value lists. Anti-set is then a pure-Python set-difference on the materialised lists.
     drift_cols = [c for c, card in pairs if card <= _DRIFT_SKIP_CARD and c in val_df.columns and c in test_df.columns]
     drift_rows: list[tuple[str, int, int, int]] = []
     if drift_cols:
@@ -228,8 +229,9 @@ def _log_cardinality_and_drift_snapshot(
         train_df, val_df, test_df = train_df_polars_pre, val_df_polars_pre, test_df_polars_pre
     try:
         is_polars = isinstance(train_df, pl.DataFrame)
-        # Single lazy collect for ALL train cardinalities (was: N eager n_unique() calls -> N kernel launches). Reference: helpers.py:1040-1047 -- the same implode-batch
-        # pattern that collapsed 14 collects to 1 in trainset_features_stats. Here on 100 cat cols this drops ~100 eager kernels to 1 collect.
+        # Single lazy collect for ALL train cardinalities (was: N eager n_unique() calls -> N kernel launches).
+        # Reference: helpers.py:1040-1047 -- the same implode-batch pattern that collapsed 14 collects to 1
+        # in trainset_features_stats. Here on 100 cat cols this drops ~100 eager kernels to 1 collect.
         cols_present = [c for c in all_cat_cols if c in train_df.columns]
         if is_polars:
             if cols_present:

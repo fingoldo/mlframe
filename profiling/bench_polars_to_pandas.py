@@ -276,8 +276,9 @@ def run_catboost_end_to_end() -> None:
     print(f"  train={train_pl.shape}, test={test_pl.shape}, "
           f"cat_features={len(cat_cols)}, dropped_datetime={len(dt_cols)}")
 
-    # Build pandas-view *once per repeat* to fairly include conversion cost. Note: pre-2026-04-17 the "mlframe-pandas" path cast dict->string, which was ~37% slower
-    # and OOMed at 450k+ rows. That variant was removed after the optimization landed in get_pandas_view_of_polars_df.
+    # Build pandas-view *once per repeat* to fairly include conversion cost.
+    # Note: pre-2026-04-17 the "mlframe-pandas" path cast dict->string, which was ~37% slower and OOMed at 450k+ rows. That variant was removed after the optimization
+    # landed in get_pandas_view_of_polars_df.
     timings: Dict[str, Dict[str, List[float]]] = {
         "polars-native":   {"convert": [], "fit": [], "predict": [], "total": []},
         "mlframe-pandas":  {"convert": [], "fit": [], "predict": [], "total": []},

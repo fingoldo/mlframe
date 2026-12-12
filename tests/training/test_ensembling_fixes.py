@@ -214,9 +214,9 @@ def test_w9e_f5_rrf_k_only_stamped_when_rrf_used():
         _finalize_per_target_ensembling,
     )
 
-    # Fake "two-member" scenario; we intercept score_ensemble to short-circuit it -- the metadata logic itself is what we're testing, independent of the actual
-    # ensemble math. Simpler: bypass and exercise the metadata branch by calling with method list excluding rrf. Stub ens_models with two SimpleNamespace members
-    # carrying preds.
+    # Fake "two-member" scenario; we intercept score_ensemble to short-circuit it -- the metadata
+    # logic itself is what we're testing, independent of the actual ensemble math.
+    # Simpler: bypass and exercise the metadata branch by calling with method list excluding rrf. Stub ens_models with two SimpleNamespace members carrying preds.
     rng = np.random.default_rng(42)
     n = 30
     m1 = _reg_member(rng.normal(size=n))
@@ -407,7 +407,8 @@ def test_w9e_f8_uniformity_mix_detector_inspects_oof_probs():
         model_name=None,
         model=None,
     )
-    # Pre-fix: m_oof_only is classified as regressor (matching m_reg); no ValueError. Post-fix: m_oof_only is classifier; mixed-types ValueError fires.
+    # Pre-fix: m_oof_only is classified as regressor (matching m_reg); no ValueError.
+    # Post-fix: m_oof_only is classifier; mixed-types ValueError fires.
     with pytest.raises(ValueError) as exc_info:
         score_ensemble(
             models_and_predictions=[m_oof_only, m_reg],

@@ -66,7 +66,8 @@ class TestWavedecBatched:
         # Verify each signal: batched approx must match loop's [0] coeff; batched details (level-1 first in flat layout) must match loop coeffs reversed (loop is [approx,
         # det_N, ..., det_1]).
         for i in range(64):
-            # Loop format: [approx, det_max, ..., det_1] (pywt order). Batched: approx + concatenated details level-1-first.
+            # Loop format: [approx, det_max, ..., det_1] (pywt order).
+            # Batched: approx + concatenated details level-1-first.
             np.testing.assert_allclose(
                 approx[i],
                 loop_coeffs[i][0],

@@ -228,9 +228,9 @@ def _fill_categorical_nans(df: pd.DataFrame, var: str, na_filler: Any) -> None:
 
 def _clear_extension_na(df: pd.DataFrame, var: str, skipped_columns: Optional[list]) -> None:
     """Convert a nullable extension column to numpy floats so pd.NA becomes np.nan, which CatBoost accepts."""
-    # Nullable extension dtypes (Int64, Float64, boolean, etc.) use pd.NA, which CatBoost cannot handle — convert to numpy floats so pd.NA → np.nan. Preserve
-    # precision: Float32Dtype must stay float32 (callers explicitly chose narrow precision for memory/GPU); Int8/16/32 and Boolean fit exactly into float32, only
-    # Int64/UInt64/Float64 need float64.
+    # Nullable extension dtypes (Int64, Float64, boolean, etc.) use pd.NA, which CatBoost cannot handle — convert to numpy floats so pd.NA → np.nan.
+    # Preserve precision: Float32Dtype must stay float32 (callers explicitly chose narrow precision for memory/GPU); Int8/16/32 and Boolean fit exactly into float32,
+    # only Int64/UInt64/Float64 need float64.
     try:
         src = df[var].dtype
         target: type

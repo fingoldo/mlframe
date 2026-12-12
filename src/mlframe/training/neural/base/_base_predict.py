@@ -236,14 +236,14 @@ class _PredictMixin:
         # state either. Validated (see test_predict_trainer_cache_reuse.py):
         # 100+ sequential predicts, a real multi-feature permutation_importance sweep, a multilabel model, and 8-thread concurrent predict -- all clean. Cache key matches
         # the F-67 design (accelerator, precision); a mid-suite device/precision flip still rebuilds. ``_prediction_trainer_cache`` is pickle-excluded at __getstate__
-        # (F-73b) since a cached Trainer isn't picklable -- the next predict() after a load() rebuilds it lazily. CUDA-broken-host guard (mirrors ``_base_fit.py``'s
-        # primary-trainer construction): resolve via ``safe_accelerator`` BEFORE building the Trainer, not after. Without this, a caller/test that lands
-        # "cuda"/"gpu"/"auto" in ``trainer_params["accelerator"]`` (the cached ``_last_predict_accelerator``, a ``device="cuda"`` override, or a live trainer whose
-        # accelerator reflects a prior GPU fit) went straight into ``L.Trainer(accelerator="cuda")`` on a host with no usable CUDA device, and Lightning raises
-        # ``MisconfigurationException: CUDAAccelerator can not run on your system`` at CONSTRUCTION time -- before ``run_with_cuda_cpu_fallback`` below ever gets a chance
-        # to catch anything, since it only wraps the ``.predict()`` call, not building ``prediction_trainer`` itself. ``_requested_accelerator`` (the pre-downgrade value)
-        # is kept for the fallback gate below so a caller who explicitly asked for CUDA (e.g. these CPU-fallback regression tests) still gets the CUDA-fingerprint retry
-        # semantics even once the probe has downgraded the trainer to "cpu".
+        # (F-73b) since a cached Trainer isn't picklable -- the next predict() after a load() rebuilds it lazily.
+        # CUDA-broken-host guard (mirrors ``_base_fit.py``'s primary-trainer construction): resolve via ``safe_accelerator`` BEFORE building the Trainer, not after.
+        # Without this, a caller/test that lands "cuda"/"gpu"/"auto" in ``trainer_params["accelerator"]`` (the cached ``_last_predict_accelerator``, a ``device="cuda"``
+        # override, or a live trainer whose accelerator reflects a prior GPU fit) went straight into ``L.Trainer(accelerator="cuda")`` on a host with no usable CUDA
+        # device, and Lightning raises ``MisconfigurationException: CUDAAccelerator can not run on your system`` at CONSTRUCTION time -- before
+        # ``run_with_cuda_cpu_fallback`` below ever gets a chance to catch anything, since it only wraps the ``.predict()`` call, not building ``prediction_trainer``
+        # itself. ``_requested_accelerator`` (the pre-downgrade value) is kept for the fallback gate below so a caller who explicitly asked for CUDA (e.g. these
+        # CPU-fallback regression tests) still gets the CUDA-fingerprint retry semantics even once the probe has downgraded the trainer to "cpu".
         _requested_accelerator = str(trainer_params.get("accelerator", "auto"))
         _resolved_accelerator = safe_accelerator(_requested_accelerator)
         if _resolved_accelerator != _requested_accelerator and _requested_accelerator in ("cuda", "gpu"):

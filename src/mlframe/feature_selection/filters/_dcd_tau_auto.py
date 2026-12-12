@@ -100,9 +100,10 @@ def _detect_valley_between_modes(scores: np.ndarray) -> Optional[float]:
     # SU. Picking the two TALLEST peaks (the legacy rule) systematically misses the redundancy mode whenever it is a SMALL tail peak relative to the broad low-SU
     # bulk - both tall peaks then fall INSIDE the bulk and the shallow valley between them fails the depth gate, so a real high-SU cluster mode is reported as
     # unimodal (scenario-A sensor mesh: bulk peak at SU~0.05, cluster tail at SU~0.55-0.75 of only ~5 pairs, legacy rule paired the two tallest bulk-internal bins and
-    # returned None). Robust rule: anchor p1 = the tallest peak (the bulk), then among all peaks at least 3 bins away pick the one whose SEPARATING valley is deepest
-    # relative to the smaller of the pair; tie-break toward the HIGHEST-SU bin so the chosen valley sits between the bulk and the redundancy mode. This still recovers
-    # the two real modes on textbook bimodal data (the second mode IS the well-separated deep-valley peak) while catching a small high-SU tail.
+    # returned None).
+    # Robust rule: anchor p1 = the tallest peak (the bulk), then among all peaks at least 3 bins away pick the one whose SEPARATING valley is deepest relative to the
+    # smaller of the pair; tie-break toward the HIGHEST-SU bin so the chosen valley sits between the bulk and the redundancy mode. This still recovers the two real
+    # modes on textbook bimodal data (the second mode IS the well-separated deep-valley peak) while catching a small high-SU tail.
     bin_width = 1.0 / n_bins
     p1 = max(peaks, key=lambda t: (t[1], -t[0]))
     best = None  # (valley_bin, valley_count, depth_ratio, p2_bin)

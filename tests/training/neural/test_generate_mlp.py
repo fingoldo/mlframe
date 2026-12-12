@@ -710,7 +710,8 @@ def test_expanding_architecture_multiplicative_scaling():
         verbose=0,
     )
     arch = get_model_architecture(model)
-    # With multiplicative ratio 2.0: 10 -> 20 -> 40 With additive: 10 -> 12 -> 14
+    # With multiplicative ratio 2.0: 10 -> 20 -> 40
+    # With additive: 10 -> 12 -> 14
     assert arch[0][1] == 10  # First hidden layer
     assert arch[1][1] == 20  # Second layer should be 2x first
     assert arch[2][1] == 40  # Third layer should be 4x first
@@ -732,7 +733,8 @@ def test_declining_architecture_multiplicative_scaling():
         verbose=0,
     )
     arch = get_model_architecture(model)
-    # With multiplicative ratio 2.0: 80 -> 40 -> 20 With additive: 80 -> 78 -> 76
+    # With multiplicative ratio 2.0: 80 -> 40 -> 20
+    # With additive: 80 -> 78 -> 76
     assert arch[0][1] == 80
     assert arch[1][1] == 40  # Should be halved
     assert arch[2][1] == 20  # Should be quartered

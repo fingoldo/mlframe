@@ -375,8 +375,8 @@ def _gpu_resident_discretize_codes(cand_gpu, nbins: int, out_dtype=None, cm_hint
     # float64 and so matches the CPU reference exactly (np.percentile upcasts float32->float64); a native-float32 cp.percentile here interpolates in float32 and
     # diverges by ~1e-6, which flips a code by 1 at a bin boundary (breaking the radix<->percentile bit-identity lock AND CPU parity). Interpolating the edges in
     # float64 costs a transient f64 view only on this rare fallback (radix is the sort-free default); the float32 candidate VALUES are still binned natively via
-    # searchsorted (edges are widened to f64 there anyway). Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by
-    # design); kernel refactor deferred.
+    # searchsorted (edges are widened to f64 there anyway).
+    # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     edge_src = cand_gpu if cand_gpu.dtype == cp.float64 else cand_gpu.astype(cp.float64)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     qs = _quantile_levels_dev(cp, nbins, cp.float64)

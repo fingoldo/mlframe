@@ -306,7 +306,8 @@ def iter_candidates(
                         yield (c,), tname
 
     if include_binary:
-        # Commutative transforms: emit only one ordering per pair. Non-commutative: emit both orderings.
+        # Commutative transforms: emit only one ordering per pair.
+        # Non-commutative: emit both orderings.
         commutative = {"add", "mul", "max", "min", "abs_diff"}
         for i, col_i in enumerate(cols):
             for j, col_j in enumerate(cols):

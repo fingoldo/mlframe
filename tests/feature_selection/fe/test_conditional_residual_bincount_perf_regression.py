@@ -38,10 +38,11 @@ def _make_df(n: int = 5000) -> tuple[pd.DataFrame, list[str]]:
 
 
 def test_conditional_residual_generate_uses_fused_njit_kernel(monkeypatch):
-    # np.add.at is a ufunc METHOD and is READ-ONLY in current numpy -- it cannot be monkeypatched (setattr raises "'numpy.ufunc' object attribute 'at' is read-only").
-    # Pin the current rewrite by its POSITIVE signal instead: the fused njit kernel IS called (it replaced iter111's two per-pair np.bincount calls, which themselves
-    # replaced the original np.add.at scatter). Bit-identical accumulation is pinned by the reference test below; together they guarantee the
-    # scatter-free/bincount-free fused path is what actually runs.
+    # np.add.at is a ufunc METHOD and is READ-ONLY in current numpy -- it cannot be monkeypatched
+    # (setattr raises "'numpy.ufunc' object attribute 'at' is read-only"). Pin the current rewrite by its
+    # POSITIVE signal instead: the fused njit kernel IS called (it replaced iter111's two per-pair np.bincount calls, which themselves replaced the original np.add.at
+    # scatter). Bit-identical accumulation is pinned by the reference test below; together they guarantee the scatter-free/bincount-free fused path is what actually
+    # runs.
     """Conditional residual generate uses the fused njit sum+count kernel."""
     calls = {"n": 0}
     orig = _extra_fe_families._bin_sum_count_masked_njit

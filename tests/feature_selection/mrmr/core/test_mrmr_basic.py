@@ -444,7 +444,8 @@ class TestMRMRWave14Regressions:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # Pre-fix: raised ``KeyError: <int>`` from ``feature_engineering.py:131 X[:, original_cols[var]]``. Post-fix: completes without error.
+            # Pre-fix: raised ``KeyError: <int>`` from ``feature_engineering.py:131 X[:, original_cols[var]]``.
+            # Post-fix: completes without error.
             mrmr.fit(X, y)
         assert mrmr._cat_fe_state_ is not None
         assert len(mrmr.support_) >= 1

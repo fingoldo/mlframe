@@ -461,8 +461,9 @@ def _align_mbh_optimizer_target(self, top_predictors_search_method, scores_mean,
         # S8: align optimizer target with the 1-SE rule semantics in select_optimal_nfeatures_, which threshold on RAW cv_mean_perf. The optimizer used to maximise
         # final_score = mean*w_mean - std*w_std - feature_cost*N
         # (a UCB-of-noise scalar). Post-processing then picked 1-SE on the raw mean -> two criteria that can disagree, especially when the user keeps default
-        # std_perf_weight=0.1 and feature_cost=0.0 but switches the rule. Default: optimizer maximises ``scores_mean`` (consistent with both 'argmax' (after multiplying
-        # by mean_perf_weight=1 default) and 'one_se_*' (raw mean threshold)). Opt-out via ``optimizer_target='final_score'`` (legacy).
+        # std_perf_weight=0.1 and feature_cost=0.0 but switches the rule.
+        # Default: optimizer maximises ``scores_mean`` (consistent with both 'argmax' (after multiplying by mean_perf_weight=1 default) and 'one_se_*' (raw mean
+        # threshold)). Opt-out via ``optimizer_target='final_score'`` (legacy).
         _target_name = getattr(self, "optimizer_target", "mean")
         if _target_name == "mean":
             _target_value = scores_mean

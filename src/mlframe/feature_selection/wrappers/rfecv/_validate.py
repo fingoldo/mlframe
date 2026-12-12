@@ -74,9 +74,9 @@ def _id_like_description(ser: pd.Series, verdict) -> str:
 
 def _warn_fit_preconditions(self, X):
     """Warn on fit preconditions that leave the search unbounded or degenerate: p >> n without a cap, sub-second runtime, cv >= n_samples."""
-    # p >> n with no max_nfeatures cap - MBH search space is O(p) and each iter is a CV fit, so runtime is unbounded. W9: unconditional (was gated on verbose, default
-    # 0, so this never fired under default settings) - a one-time O(1) per-fit diagnostic, not per-iteration noise, matching the unconditional leakage-scan warning a
-    # few paragraphs below in this same file.
+    # p >> n with no max_nfeatures cap - MBH search space is O(p) and each iter is a CV fit, so runtime is unbounded.
+    # W9: unconditional (was gated on verbose, default 0, so this never fired under default settings) - a one-time O(1) per-fit diagnostic, not per-iteration noise,
+    # matching the unconditional leakage-scan warning a few paragraphs below in this same file.
     if X.shape[1] >= 5000 and self.max_nfeatures is None:
         logger.warning(
             "RFECV: p=%d features with no max_nfeatures cap. The "
@@ -167,10 +167,11 @@ def _sanitize_X_inputs(self, X, y):
     # as the "copy" and vanish with it), and a name auto-dropped as constant/duplicate is still a valid must_exclude name, not a typo.
     X = _drop_must_exclude_columns(self, X)
 
-    # Drop zero-variance / all-null columns BEFORE recording ``feature_names_in_``. Otherwise a constant column can land in support_ and downstream pipeline steps
-    # that silently drop it (e.g. SimpleImputer with keep_empty_features=False) cause transform-time column-set drift. Vectorised across ALL dtypes via
-    # DataFrame.nunique() so constant categorical / string / bool columns are also caught. E6: also treat numeric columns with variance < 1e-12 as zero-variance (e.g.
-    # constant floats with numerical noise around the same value, or near-constant categorical encodings). Pre-fix used strict nunique<=1 only and missed these.
+    # Drop zero-variance / all-null columns BEFORE recording ``feature_names_in_``. Otherwise a constant column can land in support_ and
+    # downstream pipeline steps that silently drop it (e.g. SimpleImputer with keep_empty_features=False) cause transform-time column-set
+    # drift. Vectorised across ALL dtypes via DataFrame.nunique() so constant categorical / string / bool columns are also caught.
+    # E6: also treat numeric columns with variance < 1e-12 as zero-variance (e.g. constant floats with numerical
+    # noise around the same value, or near-constant categorical encodings). Pre-fix used strict nunique<=1 only and missed these.
     X = _drop_degenerate_columns(self, X)
 
     # Drop exact-duplicate columns (numeric AND categorical). Without this, RFECV's voting splits the importance of a duplicated feature across all copies, biasing

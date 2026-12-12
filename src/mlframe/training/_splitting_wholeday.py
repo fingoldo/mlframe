@@ -28,8 +28,8 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
 
     # Map dates -> split label once, then derive all index arrays from the cached label array. ``dates.map(dict)`` triggers a per-row Python apply path on pandas
     # Series of datetime values when the lookup dict is small, measured ~6x slower than factorize+gather on a 1M-row daily span. We factorize once to get integer
-    # codes per unique date, then build a (n_unique,)-sized label LUT and gather labels[codes] in pure NumPy. Label convention: 0=train, 1=val, 2=test, -1=dropped by
-    # aging.
+    # codes per unique date, then build a (n_unique,)-sized label LUT and gather labels[codes] in pure NumPy.
+    # Label convention: 0=train, 1=val, 2=test, -1=dropped by aging.
     codes, uniq_index = pd.factorize(dates, sort=False)
     # uniq_index is a pandas Index of unique dates in first-occurrence order; build a O(1) lookup from datetime -> position via a dict. normalise keys + lookups to
     # int64 nanoseconds so the ``dict.get(d)`` calls below work regardless of whether ``train_dates`` is a numpy datetime64 array (default on most pandas versions) or

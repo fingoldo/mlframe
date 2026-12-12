@@ -334,10 +334,10 @@ def _materialise_and_fina_step3_cols_space_index(self, prospective_additions, en
                         X[col] = new_vals[:, _jc]
 
                 # ENGINEERED-OPERAND FEED-FORWARD: stash the CONTINUOUS engineered values (``transformed_vals``) keyed by column name. The augmented frame ``X`` only carries the
-                # DISCRETISED bin codes (needed for screening), but the NEXT FE step's pair search must combine the CONTINUOUS values: ``add(bin_codes(eng1), bin_codes(eng2))``
-                # is severely lossy (measured: the additive composite of the two real step-1 features keeps MI 0.88 from bin codes vs 1.81 - the full signal - from continuous
-                # values, so the code form fails the engineered-MI gate). ``check_prospective_fe_pairs`` reads this store (threaded as ``engineered_operand_values``) so ``(eng_i,
-                # eng_j)`` composites are built on the continuous values and recover the signal.
+                # DISCRETISED bin codes (needed for screening), but the NEXT FE step's pair search must combine the
+                # CONTINUOUS values: ``add(bin_codes(eng1), bin_codes(eng2))`` is severely lossy (measured: the additive composite of the two real step-1 features keeps MI 0.88
+                # from bin codes vs 1.81 - the full signal - from continuous values, so the code form fails the engineered-MI gate). ``check_prospective_fe_pairs`` reads this
+                # store (threaded as ``engineered_operand_values``) so ``(eng_i, eng_j)`` composites are built on the continuous values and recover the signal.
                 st._eng_cont_store = getattr(self, "_engineered_continuous_", None)
                 if st._eng_cont_store is None:
                     st._eng_cont_store = {}

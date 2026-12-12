@@ -150,7 +150,8 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
         base = len(cl)
         tree_scale = 1.0 if tree_weights is None else tree_weights[tree_index]
         tree_roots.append(base)
-        # Flatten this tree depth-first; map local nodeid -> global id via a per-tree dict. First pass: collect nodes by nodeid so children can be resolved to global ids.
+        # Flatten this tree depth-first; map local nodeid -> global id via a per-tree dict.
+        # First pass: collect nodes by nodeid so children can be resolved to global ids.
         nodes: dict = {}
 
         def _collect(node, depth, nodes=nodes):

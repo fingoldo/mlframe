@@ -153,7 +153,8 @@ def get_metric_direction(
 #
 # The lookup is case-insensitive and strips common prefixes (val_, test_, oof_, train_) and `@k` rank-cutoff suffixes (NDCG@10 -> NDCG).
 #
-# Higher-is-better metrics: rank quality, classification quality, R^2. Lower-is-better metrics: regression losses, calibration losses, probabilistic losses.
+# Higher-is-better metrics: rank quality, classification quality, R^2.
+# Lower-is-better metrics: regression losses, calibration losses, probabilistic losses.
 #
 # Names should be stored canonicalised (lowercase, prefix-stripped, @k-stripped) in the table; lookup canonicalises the query the same way.
 _KNOWN_METRIC_DIRECTIONS_HIGHER: frozenset[str] = frozenset({

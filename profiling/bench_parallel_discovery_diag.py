@@ -98,7 +98,8 @@ def diag_thread_overlap(n_jobs: int = 4) -> None:
         print(f"  >>> joblib did NOT dispatch in parallel! single thread "
               f"executed all transforms <<<")
     else:
-        # Are there overlapping intervals across threads? Simplification: count how many transforms each thread handled.
+        # Are there overlapping intervals across threads?
+        # Simplification: count how many transforms each thread handled.
         from collections import Counter
         per_thread = Counter(e[1] for e in events)
         print(f"  transforms per thread: {dict(per_thread)}")

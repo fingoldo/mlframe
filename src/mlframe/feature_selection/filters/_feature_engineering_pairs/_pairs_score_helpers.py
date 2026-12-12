@@ -197,10 +197,10 @@ def _score_one_pair_fe_mi_arr_none(_fe_mi_arr, _disc_2d, final_transformed_vals,
     """Block of _score_one_pair starting at ``if _fe_mi_arr is None:``."""
     if _fe_mi_arr is None:
         # ``_disc_2d`` may ALREADY be the codes from the GPU FUSED materialise+bin path (Phase 1 above) - in that case skip re-binning (the fused kernel produced the SAME
-        # codes ``gpu_discretize_codes_host`` would). Only bin here when it is None. GPU BINNING: the per-pair Phase-2 binning gets the SAME dedicated binning crossover
-        # the chunk path now uses. ``gpu_discretize_codes_host`` is bit-identical to the CPU njit binning (verified maxdiff 0) and 17-24x faster at n=100k; it was
-        # previously reachable here ONLY through the full ``gpu_pairs_fe_mi`` path (declined on the non-analytic branch -> CPU njit). Any GPU failure falls back to the
-        # CPU discretise below (never a regression; selection bit-identical).
+        # codes ``gpu_discretize_codes_host`` would). Only bin here when it is None.
+        # GPU BINNING: the per-pair Phase-2 binning gets the SAME dedicated binning crossover the chunk path now uses. ``gpu_discretize_codes_host`` is bit-identical to
+        # the CPU njit binning (verified maxdiff 0) and 17-24x faster at n=100k; it was previously reachable here ONLY through the full ``gpu_pairs_fe_mi`` path (declined
+        # on the non-analytic branch -> CPU njit). Any GPU failure falls back to the CPU discretise below (never a regression; selection bit-identical).
         if _disc_2d is None:
             try:
                 from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_core import _fe_gpu_binning_enabled

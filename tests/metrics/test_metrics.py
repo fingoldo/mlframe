@@ -892,8 +892,9 @@ class TestCalibration:
             recall=0.0,
             f1=0.0,
         )
-        # 0.1234 -> 12.3%, 0.05 -> 5.0%, 0.10 -> 10.0%, 0.21 -> 21.0%. New compact form: BR=X%(RL<rel>%+U<unc>%-RS<res>%) Per-cent metrics use ``ndigits-1`` (here 2-1=1)
-        # — ``%`` adds two chars per metric and the headline already runs long.
+        # 0.1234 -> 12.3%, 0.05 -> 5.0%, 0.10 -> 10.0%, 0.21 -> 21.0%.
+        # New compact form: BR=X%(RL<rel>%+U<unc>%-RS<res>%) Per-cent metrics use ``ndigits-1`` (here 2-1=1) — ``%`` adds two chars per metric and the headline already
+        # runs long.
         assert out == "BR=12.3%(RL5.0%+U21.0%-RS10.0%)"
 
     def test_render_token_ll_skipped_when_none(self):

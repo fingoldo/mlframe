@@ -15,8 +15,8 @@ from mlframe.feature_selection.wrappers import RFECV
 
 
 # ----------------------------------------------------------------------------
-# C15: 100 collinear copies + 1 noise Contract: dedup at fit entry (B6) drops 99 of the 100 copies; selector then has 1 informative signal vs 1 noise to choose
-# from.
+# C15: 100 collinear copies + 1 noise
+# Contract: dedup at fit entry (B6) drops 99 of the 100 copies; selector then has 1 informative signal vs 1 noise to choose from.
 # ----------------------------------------------------------------------------
 class TestC15_ManyCollinearCopies:
     """Groups tests covering TestC15_ManyCollinearCopies."""
@@ -46,8 +46,8 @@ class TestC15_ManyCollinearCopies:
 
 
 # ----------------------------------------------------------------------------
-# C16: block-diagonal correlation (5 groups of 10 features each) Contract: voting-based ranking should pick at least one representative from each
-# strongly-informative block.
+# C16: block-diagonal correlation (5 groups of 10 features each)
+# Contract: voting-based ranking should pick at least one representative from each strongly-informative block.
 # ----------------------------------------------------------------------------
 class TestC16_BlockDiagonal:
     """Groups tests covering TestC16_BlockDiagonal."""
@@ -82,8 +82,8 @@ class TestC16_BlockDiagonal:
 
 
 # ----------------------------------------------------------------------------
-# C17: nested redundancy (f0 = f1 + f2 + f3) Contract: at most 3 of the 4 nested-redundant features in support_ (not all 4, since f0 is fully determined by the
-# others).
+# C17: nested redundancy (f0 = f1 + f2 + f3)
+# Contract: at most 3 of the 4 nested-redundant features in support_ (not all 4, since f0 is fully determined by the others).
 # ----------------------------------------------------------------------------
 class TestC17_NestedRedundancy:
     """Groups tests covering TestC17_NestedRedundancy."""
@@ -116,8 +116,8 @@ class TestC17_NestedRedundancy:
 
 
 # ----------------------------------------------------------------------------
-# D19: y = uniform random (no signal anywhere) Contract: selector should pick a small subset (random fluke captures a few features but distribution should be
-# tight).
+# D19: y = uniform random (no signal anywhere)
+# Contract: selector should pick a small subset (random fluke captures a few features but distribution should be tight).
 # ----------------------------------------------------------------------------
 class TestD19_NoSignal:
     """Groups tests covering TestD19_NoSignal."""
@@ -143,7 +143,8 @@ class TestD19_NoSignal:
 
 
 # ----------------------------------------------------------------------------
-# D20: y derived from one feature, then shuffled Contract: post-shuffle, no feature is informative; same as D19.
+# D20: y derived from one feature, then shuffled
+# Contract: post-shuffle, no feature is informative; same as D19.
 # ----------------------------------------------------------------------------
 class TestD20_ShuffledTruePredictor:
     """Groups tests covering TestD20_ShuffledTruePredictor."""
@@ -170,7 +171,8 @@ class TestD20_ShuffledTruePredictor:
 
 
 # ----------------------------------------------------------------------------
-# D21: XOR labels (no marginal signal, only joint) Contract: marginal-correlation methods (LR with linear effects) can't detect XOR; tree-based estimators can.
+# D21: XOR labels (no marginal signal, only joint)
+# Contract: marginal-correlation methods (LR with linear effects) can't detect XOR; tree-based estimators can.
 # ----------------------------------------------------------------------------
 class TestD21_XORLabels:
     """Groups tests covering TestD21_XORLabels."""

@@ -413,7 +413,8 @@ class TestCombinatorialBound:
     def test_seed_k_5_max_degree_2_at_most_80_cells(self):
         """5 columns (C(5,4)=5 quadruplets) at max_degree=2 produces exactly 80 cells."""
         gen_quad, _, _ = _import_quad_fe()
-        # 5 columns: C(5,4) = 5 quadruplets; per quadruplet 2^4 = 16 cells. Total: 5 * 16 = 80 candidates.
+        # 5 columns: C(5,4) = 5 quadruplets; per quadruplet 2^4 = 16 cells.
+        # Total: 5 * 16 = 80 candidates.
         rng = np.random.default_rng(0)
         n = 800
         X = pd.DataFrame({f"c{i}": rng.standard_normal(n) for i in range(5)})

@@ -74,8 +74,8 @@ class _FittableSelector:
         return self
 
 
-# --------------------------------------------------------------------------- # UNIT: matrix / Jaccard / consensus correct on a constructed agreement pattern.
 # --------------------------------------------------------------------------- #
+# UNIT: matrix / Jaccard / consensus correct on a constructed agreement pattern. --------------------------------------------------------------------------- #
 def _frame(names, n=50):
     """Helper that frame."""
     rng = np.random.default_rng(0)
@@ -171,9 +171,9 @@ def test_duplicate_class_names_disambiguated():
     assert len(set(r.agreement.columns)) == 2  # de-duplicated
 
 
-# --------------------------------------------------------------------------- # BIZ VALUE: real MRMR vs RFECV on a madelon-like frame; the documented disagreement
-# (MRMR under-selects redundant copies, RFECV over-selects noise) must be visible in the matrix + Jaccard.
 # --------------------------------------------------------------------------- #
+# BIZ VALUE: real MRMR vs RFECV on a madelon-like frame; the documented disagreement (MRMR under-selects redundant copies, RFECV over-selects noise) must be
+# visible in the matrix + Jaccard. --------------------------------------------------------------------------- #
 def _madelon_like(n=600, n_informative=4, n_redundant=4, n_noise=20, seed=7):
     """Madelon like."""
     rng = np.random.default_rng(seed)

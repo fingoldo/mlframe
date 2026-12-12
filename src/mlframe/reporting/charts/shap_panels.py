@@ -71,10 +71,10 @@ KERNEL_MAX_ROWS: int = 500
 # vertically, so a top_k=6 run is ONE 2x3 figure rather than six stacked plots wasting screen height.
 DEPENDENCE_GRID_COLS: int = 2
 # A dependence curve is judged DISCONTINUOUS/STEP when the largest local jump in the value-sorted, smoothed SHAP curve exceeds this fraction of the curve's
-# overall SHAP range -- i.e. the model has a sharp threshold in that feature rather than a gradual effect. Visibility floor only: the jump must be a readable
-# fraction of the SHAP range before it is worth calling a step (a flat, noisy curve can produce a large z from nothing). Measured on the same synthetics:
-# 0.058-0.062 for a real step, 0.019-0.021 for a smooth curve. This was 0.33, which SMOOTHING makes unreachable -- a step spread over the running-mean window
-# never produces a single diff that large, so the step branch effectively never fired.
+# overall SHAP range -- i.e. the model has a sharp threshold in that feature rather than a gradual effect.
+# Visibility floor only: the jump must be a readable fraction of the SHAP range before it is worth calling a step (a flat, noisy curve can produce a large z from
+# nothing). Measured on the same synthetics: 0.058-0.062 for a real step, 0.019-0.021 for a smooth curve. This was 0.33, which SMOOTHING makes unreachable -- a
+# step spread over the running-mean window never produces a single diff that large, so the step branch effectively never fired.
 _STEP_JUMP_FRAC: float = 0.03
 # The real test: robust sigmas by which the largest jump exceeds the curve's own typical jump. Scale-free, so it
 # does not move with n the way the fraction rule did.

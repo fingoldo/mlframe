@@ -69,8 +69,9 @@ def _add_mrmr_graph_summaries(_report, selector):
     except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
         logger.debug("suppressed: %s", e)
 
-    # Clustered-feature aggregation summary (MRMR only). Lists each denoised aggregate built from a correlated-reflection cluster: its name, chosen combiner method,
-    # member features, and the MI(aggregate;y) vs best-member-MI gain. Already JSON-serializable. Read must never abort the run.
+    # Clustered-feature aggregation summary (MRMR only). Lists each denoised aggregate built from a
+    # correlated-reflection cluster: its name, chosen combiner method, member features, and the
+    # MI(aggregate;y) vs best-member-MI gain. Already JSON-serializable. Read must never abort the run.
     try:
         _ca = getattr(selector, "cluster_aggregate_", None)
         if _ca:
@@ -135,8 +136,9 @@ def _build_feature_selection_report(
     # fills fields the hard-coded branches left empty -- the built-in MRMR/RFECV/BorutaShap branches still win.
     _apply_registry_report_extract(_report, _kind, selector, kept_columns)
 
-    # Friend-graph post-analysis summary (MRMR only; absent on other selectors). Compact, JSON-serializable: per-class counts, suspected-sink / pruned feature names,
-    # and per-node entropy / relevance / redundancy stats. A failed read must never abort the run.
+    # Friend-graph post-analysis summary (MRMR only; absent on other selectors). Compact,
+    # JSON-serializable: per-class counts, suspected-sink / pruned feature names, and per-node
+    # entropy / relevance / redundancy stats. A failed read must never abort the run.
     _add_mrmr_graph_summaries(_report, selector)
 
     return _report

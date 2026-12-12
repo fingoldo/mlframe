@@ -500,8 +500,9 @@ def _rolling_median(arr: np.ndarray, k: int) -> np.ndarray:
             _shift = (k - 1) // 2  # forward index j = i + (k-1)//2 (NOT k//2)
             _left = k // 2
             out = np.empty(n, dtype=np.float64)
-            # Interior positions ``i`` carry the full ``k_eff`` window AND are forward-readable: i >= _left, i + _shift >= k_eff - 1 (full kernel window), i + _shift <= n - 1
-            # (in range). These are a single vectorised slice of the kernel output -- no per-row Python work.
+            # Interior positions ``i`` carry the full ``k_eff`` window AND are
+            # forward-readable: i >= _left, i + _shift >= k_eff - 1 (full kernel window), i + _shift <= n - 1 (in range). These are a single vectorised slice of the kernel
+            # output -- no per-row Python work.
             lo_i = max(_left, k_eff - 1 - _shift)
             hi_i = n - 1 - _shift
             if hi_i >= lo_i:

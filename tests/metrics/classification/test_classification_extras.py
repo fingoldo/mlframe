@@ -585,7 +585,8 @@ def test_spiegelhalter_z_miscalibrated_high_z():
     # Predict everything at 0.5 -> calibration off because mean(y) = 0.5 but variance of y is much higher than the model implies.
     _z, _pv = spiegelhalter_z(y, np.full(N, 0.5))
     # Z for perfect average-calibration with no resolution is 0 (predicting the marginal everywhere matches the global mean). What we need is a case where prediction
-    # is genuinely off the local mean. Better case: predict 0.1 everywhere when the base rate is 0.5.
+    # is genuinely off the local mean.
+    # Better case: predict 0.1 everywhere when the base rate is 0.5.
     z2, pv2 = spiegelhalter_z(y, np.full(N, 0.1))
     assert abs(z2) > 3.0
     assert pv2 < 0.01

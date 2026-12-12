@@ -169,8 +169,8 @@ def _jackknife_metric_idx(
     sel = np.arange(n) if n <= max_n else np.linspace(0, n - 1, max_n).astype(np.int64)
     full = np.arange(n, dtype=np.int64)
     # CPX24: boolean mask-flip gather instead of per-iter np.delete(full, i). np.delete allocates a fresh length-(n-1) array AND pays searchsorted / range-rebuild
-    # dispatch every iteration; full[mask] is a single fancy-index gather with the mask flipped in/out per iter (no per-call delete dispatch). Bit-identical:
-    # full[mask] yields the same ascending indices delete did (mirrors the already-mask-based _jackknife_metric above). No RNG here.
+    # dispatch every iteration; full[mask] is a single fancy-index gather with the mask flipped in/out per iter (no per-call delete dispatch).
+    # Bit-identical: full[mask] yields the same ascending indices delete did (mirrors the already-mask-based _jackknife_metric above). No RNG here.
     keep_mask = np.ones(n, dtype=bool)
     out = np.empty(sel.shape[0], dtype=np.float64)
     w = 0

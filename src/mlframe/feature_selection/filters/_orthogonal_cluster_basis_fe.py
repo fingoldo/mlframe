@@ -284,8 +284,8 @@ def compute_cluster_aggregate(
     if stats is not None:
         # REPLAY. Standardize the test members with the STORED fit-time per-member mean/std/signs (fill NaNs with the stored mean - which equals the fit-time fill), then
         # apply the STORED combiner weights (or the stateless non-linear row-reducer). No refit on the (possibly drifted) test distribution -> a given input row maps to
-        # the same aggregate value as at fit. Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay
-        # match
+        # the same aggregate value as at fit.
+        # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
         member_mean = np.asarray(stats["member_mean"], dtype=np.float64)
         # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
         member_std = np.asarray(stats["member_std"], dtype=np.float64)
@@ -364,8 +364,8 @@ def _cluster_survivors(
     reject_sink: Optional[Callable[..., None]],
 ) -> list:
     """Uplift gate (vs the MAX cluster-member baseline) plus the noise-aware MAD floor; returns the surviving candidates."""
-    # ---- Step 4: uplift gate (vs MAX cluster-member baseline) + noise-aware MAD floor + global top-K. Intentional float64: statistic vector (MI / null max / p-value
-    # inputs), exact permutation ties
+    # ---- Step 4: uplift gate (vs MAX cluster-member baseline) + noise-aware MAD floor + global top-K.
+    # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     raw_baselines = np.asarray(list(raw_mi_map.values()), dtype=np.float64)
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max_raw_baseline

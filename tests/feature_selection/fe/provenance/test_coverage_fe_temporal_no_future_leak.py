@@ -59,8 +59,9 @@ def test_lag_uses_only_past_values(lag_recipe):
         ]
     )
     out = apply_recipe(lag_recipe, X)
-    # Merged time order for e0: history [10,20] then test [1@t5, 2@t6]. Row t5: predecessor is the last history value 20.0. Row t6: predecessor is the test value at
-    # t5 = 1.0.
+    # Merged time order for e0: history [10,20] then test [1@t5, 2@t6].
+    # Row t5: predecessor is the last history value 20.0.
+    # Row t6: predecessor is the test value at t5 = 1.0.
     assert out[0] == pytest.approx(20.0)
     assert out[1] == pytest.approx(1.0)
 

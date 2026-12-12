@@ -259,7 +259,8 @@ class TestMissingCountKernel:
             apply_missingness_count,
         )
 
-        # Recipe references columns 'a' AND 'b' but X_test only has 'a'. Graceful schema drift: count only what's present.
+        # Recipe references columns 'a' AND 'b' but X_test only has 'a'.
+        # Graceful schema drift: count only what's present.
         X = pd.DataFrame({"a": [np.nan, 1.0, np.nan]})
         out = apply_missingness_count(X, {"cols": ("a", "b")})
         np.testing.assert_array_equal(out, np.array([1, 0, 1], dtype=np.int32))

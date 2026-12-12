@@ -227,8 +227,8 @@ def test_hhus11_lgb_shim_length_mismatch_raises():
     clf = LGBMClassifier(n_estimators=4, verbose=-1)
     clf.fit(X, y)
     # Cached train Dataset still has 100 rows. Refit with a shorter y on the SAME X to trigger the cache-hit + length-mismatch path. Use a tiny X of the SAME
-    # signature to force the same train_key. Simpler: refit with a y of wrong length on the same X (we keep X identical so signature matches; the bug is num_data() vs
-    # y.shape[0]).
+    # signature to force the same train_key.
+    # Simpler: refit with a y of wrong length on the same X (we keep X identical so signature matches; the bug is num_data() vs y.shape[0]).
     short_y = y[:50]
     with pytest.raises(ValueError, match="lgb_shim"):
         clf.fit(X, short_y)
@@ -295,7 +295,8 @@ def test_hhus14_intraday_span_yields_nonuniform_weights():
 
     ts = pd.Series(pd.date_range("2024-01-01 09:00", "2024-01-01 16:00", freq="1h"))
     weights = get_sample_weights_by_recency(ts)
-    # Pre-fix: span_days = (max - min).days = 0 -> uniform min_weight everywhere. Post-fix: span_days > 0 (fractional day) -> non-uniform.
+    # Pre-fix: span_days = (max - min).days = 0 -> uniform min_weight everywhere.
+    # Post-fix: span_days > 0 (fractional day) -> non-uniform.
     assert np.asarray(weights).std() > 0, "weights collapsed to uniform; intraday span lost"
 
 

@@ -85,8 +85,8 @@ def _evaluate_mlp_extreme_ar_gate(
             ("mlp",),
         )
     )
-    # Only read the (raw-target) AR signal when it could matter for THIS model: a skip candidate, or the MLP (which uses the flag for its weight_decay /
-    # output-activation protections even when the hard skip is off).
+    # Only read the (raw-target) AR signal when it could matter for
+    # THIS model: a skip candidate, or the MLP (which uses the flag for its weight_decay / output-activation protections even when the hard skip is off).
     if mlframe_model_name in _skip_models or mlframe_model_name == "mlp":
         _td_report = metadata.get("target_distribution_report", {}) or {}
         _td_diag = _td_report.get("diagnostics", {}) or {}
@@ -258,7 +258,8 @@ def _run_per_model_post_train_tail(
     _run_uncertainty_eval(behavior_config, test_df_transformed, current_test_target, ctx, target_type, cur_target_name, mlframe_model_name, metadata)
     _emit_composite_yscale_per_model(ctx, target_type, cur_target_name, mlframe_model_name, metadata, test_df_pd, _train_idx)
     # Reclaim this model's transient bloat (float64 pre_pipeline copies, intermediate frames) before the next model so they don't stack with the next fit + the
-    # PipelineCache toward OOM. Adaptive: a no-op unless RSS actually grew past the threshold.
+    # PipelineCache toward OOM.
+    # Adaptive: a no-op unless RSS actually grew past the threshold.
     try:
         from ..utils import maybe_clean_ram_adaptive as _mclean
 

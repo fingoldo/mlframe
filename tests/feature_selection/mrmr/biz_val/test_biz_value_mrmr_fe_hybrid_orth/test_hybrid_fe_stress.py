@@ -272,7 +272,8 @@ class TestMultiCollinearSources:
         )
         m.fit(X, y)
         # Count He_2 columns -- one per source max would be 10; we expect the top_k cap to bound the count but the constructor itself does NOT de-duplicate near-identical
-        # sources. The contract is on the FINAL support: MRMR's redundancy term should prune dups.
+        # sources. The contract is on the
+        # FINAL support: MRMR's redundancy term should prune dups.
         he2_cols = [c for c in m.hybrid_orth_features_ if c.endswith("__He2") or "He2" in c]
         # The constructor honors top_k so even with 10 sources we cap at the configured ceiling (top_k=10 explicit -- equals the dup count). Pin instead that the FINAL
         # support pruning works downstream.

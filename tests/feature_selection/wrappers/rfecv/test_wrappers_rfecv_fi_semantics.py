@@ -67,7 +67,8 @@ class TestTieBreaker:
 class TestFiDecay:
     """Groups tests covering TestFiDecay."""
     def test_decay_weights_shift_ranking_toward_recent_runs(self):
-        # Earlier run says A best, latest run says B best. Without decay: tied. With decay rate=0.5 (heavy): latest run wins -> B first.
+        # Earlier run says A best, latest run says B best.
+        # Without decay: tied. With decay rate=0.5 (heavy): latest run wins -> B first.
         """Decay weights shift ranking toward recent runs."""
         fi = {
             "r0_oldest": {"A": 1.0, "B": 0.0, "C": 0.5},

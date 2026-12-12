@@ -135,8 +135,8 @@ def _cb_val_pool_cache_lookup(X: Any, method: str) -> Any | None:
     return None
 
 
-# ═══════════════════════════════════════════════════════════════════════════ Shared: recover CB feature names from fitted model
 # ═══════════════════════════════════════════════════════════════════════════
+# Shared: recover CB feature names from fitted model ═══════════════════════════════════════════════════════════════════════════
 
 
 def _recover_cb_feature_names(model: Any) -> tuple[list[str], list[str]]:
@@ -153,8 +153,8 @@ def _recover_cb_feature_names(model: Any) -> tuple[list[str], list[str]]:
     return _recover(model)
 
 
-# ═══════════════════════════════════════════════════════════════════════════ Shared: CB Polars → pandas conversion (used by sticky-pandas + fallback)
 # ═══════════════════════════════════════════════════════════════════════════
+# Shared: CB Polars → pandas conversion (used by sticky-pandas + fallback) ═══════════════════════════════════════════════════════════════════════════
 
 
 def _cb_polars_to_pandas(

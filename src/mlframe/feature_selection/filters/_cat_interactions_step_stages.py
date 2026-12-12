@@ -255,8 +255,8 @@ def _stage_confirm_pairs(
     # are dropped from ``selected_idx``. The resulting ``confidence_dict`` is surfaced via diagnostics for user inspection. ``n_search_pairs`` is the family size for
     # FWER correction - the count of pairs CONSIDERED in the search phase, NOT the top-K count. Full Westfall-Young requires the per-shuffle max-II across ALL search
     # pairs, materially more expensive than per-survivor permutation. To get the full WY behaviour, we substitute the per-pair p-values from the joint-independence
-    # test with the WY-corrected versions BEFORE the orchestrator applies the floor. Memory budget: full WY pre-merges m * n cells of the caller's dtype; if that
-    # exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
+    # test with the WY-corrected versions BEFORE the orchestrator applies the floor.
+    # Memory budget: full WY pre-merges m * n cells of the caller's dtype; if that exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
     st.use_full_wy = cfg.fwer_correction == "westfall_young" and cfg.full_npermutations > 0 and _wy_buffer_fits(len(pairs_a), st.n_samples, dtype)
 
     # perm_budget_strategy defaults to "bandit_ucb1" (not "fixed"), and the bandit allocator's bulk-shuffle kernels have no weighted variant - so the DEFAULT

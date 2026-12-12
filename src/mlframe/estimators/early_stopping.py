@@ -221,8 +221,9 @@ class EarlyStoppingWrapper(BaseEstimator):
             self.no_improvement_count_ += 1
         # Count every scored iteration so callers / tests can see the work the stop saved.
         self.n_iterations_ += 1
-        # Monotonic strict-decline streak (greater-is-better -- the wrapper's scorer is always greater-is-better: accuracy or negative-RMSE). Fires independently of
-        # patience; best_model_ already holds the global-best snapshot so a streak-stop keeps the right model.
+        # Monotonic strict-decline streak (greater-is-better -- the wrapper's scorer is always
+        # greater-is-better: accuracy or negative-RMSE). Fires independently of patience; best_model_
+        # already holds the global-best snapshot so a streak-stop keeps the right model.
         monotonic_stop = self._monotonic_stopper.update(score)
         return (self.no_improvement_count_ >= self.patience) or monotonic_stop
 

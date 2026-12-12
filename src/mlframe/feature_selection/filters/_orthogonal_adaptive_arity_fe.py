@@ -116,9 +116,9 @@ def _coerce_y_classif(y) -> np.ndarray:
 def _select_arity_winners(tuple_best: dict, max_arity: int) -> dict:
     """Pass 2: arity 2 candidates plus every higher-arity tuple whose best MI strictly beats all of its (k-1)-subsets."""
     # Pass 2: for each arity k >= 3, prune tuples whose best MI does not strictly exceed the max best MI over its (k-1)-subsets. Track which tuples win at SOME arity
-    # so the lower-arity prefix that is dominated by a higher-arity winner can still be reported. Adaptive contract: emit the arity at which MI is best AND lower
-    # arity does not already match. Concretely we emit a tuple at arity k iff (a) MI(k) > max MI(k-1 subsets), AND (b) the tuple is not itself a strict subset of a
-    # higher-arity winner that ALSO beats it.
+    # so the lower-arity prefix that is dominated by a higher-arity winner can still be reported.
+    # Adaptive contract: emit the arity at which MI is best AND lower arity does not already match. Concretely we emit a tuple at arity k iff (a) MI(k) > max MI(k-1
+    # subsets), AND (b) the tuple is not itself a strict subset of a higher-arity winner that ALSO beats it.
     # (b) is automatic when (a) holds at the higher arity.
     winners: dict[frozenset, tuple[int, float, tuple[int, ...], str, np.ndarray]] = {}
     # arity 2: always candidates (no lower arity to compare against). We still gate on absolute MI > 0 to skip degenerate / constant cells.

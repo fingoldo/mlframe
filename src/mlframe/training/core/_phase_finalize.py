@@ -99,9 +99,9 @@ def _persist_ct_ensemble_entries(ctx: "TrainingContext") -> None:
                 continue
             _tt_slug = slugify(str(_tt).lower())
             # The outer guard already enforces ``_tname.startswith("_CT_ENSEMBLE__")``, so the value IS the literal directory name we want. (The earlier slice-and-splice was
-            # a no-op rewrite of the same string -- the comment about slugify dropping the leading underscore did not match the actual code.) defence-in-depth: a key like
-            # "_CT_ENSEMBLE__../../evil" would bypass the prefix gate and traverse out of _base; slugify keeps the prefix as a literal marker while neutralising any path
-            # separators / parent-dir refs inside the rest.
+            # a no-op rewrite of the same string -- the comment about slugify dropping the leading underscore did not match the actual code.)
+            # defence-in-depth: a key like "_CT_ENSEMBLE__../../evil" would bypass the prefix gate and traverse out of _base; slugify keeps the prefix as a literal marker
+            # while neutralising any path separators / parent-dir refs inside the rest.
             _dir_name = "_CT_ENSEMBLE__" + slugify(_tname[len("_CT_ENSEMBLE__") :])
             _target_dir = join(_base, _tt_slug, _dir_name)
             try:

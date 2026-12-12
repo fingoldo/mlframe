@@ -165,11 +165,11 @@ def _fe_min_free_ram_bytes() -> int:
 
 # ABSOLUTE BUFFER CEILING. The RELATIVE budget above (``0.3*(available-reserve)/(3.0*nw)``) re-measures ``available`` via the 0.25s-TTL psutil cache on every
 # call, so on a large-RAM host (or one where a sibling process transiently frees memory) the computed budget - and the chunk width the caller derives from it -
-# can re-inflate to tens of GB between calls within the SAME fit, then shrink again once RAM pressure returns: a RAM sawtooth, not a bug in any single call's
-# math. An absolute cap bounds a SINGLE hoisted FE buffer regardless of how much RAM is momentarily free. 8 GiB is chosen as a defensible ceiling: it already
-# exceeds every measured peak buffer in this file's own history (the 4.2 GiB tracemalloc snapshot cited above, the 17.6 GiB pre-fix crash this dispatcher exists
-# to prevent), so it never binds on a host that needed the relative sizing anyway, while still capping the pathological large-RAM case. The recompute fallback
-# (bit-identical survivors, see the block comment above) absorbs any decline this causes.
+# can re-inflate to tens of GB between calls within the SAME fit, then shrink again once
+# RAM pressure returns: a RAM sawtooth, not a bug in any single call's math. An absolute cap bounds a SINGLE hoisted FE buffer regardless of how much RAM is
+# momentarily free. 8 GiB is chosen as a defensible ceiling: it already exceeds every measured peak buffer in this file's own history (the 4.2 GiB tracemalloc
+# snapshot cited above, the 17.6 GiB pre-fix crash this dispatcher exists to prevent), so it never binds on a host that needed the relative sizing anyway, while
+# still capping the pathological large-RAM case. The recompute fallback (bit-identical survivors, see the block comment above) absorbs any decline this causes.
 _FE_BUFFER_ABSOLUTE_MAX_GB: float = 8.0
 
 

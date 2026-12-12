@@ -375,8 +375,8 @@ def _resident_mi_candidates(X_gpu, n_bins: int, *, keep_dtype: bool, relax_binni
     # half the bytes and runs 1.3-1.8x on the real F2 candidate shapes (max|val| ~7.5e5, no f32 overflow) with
     # 0.29% boundary-row code drift - SELECTION-EQUIVALENT, the same contract keep_dtype's f32 FE-batch path relies on. OPT-IN only: the SELECTION callers
     # (op-candidate / binagg / dispersion gates) pass True; the generic entry stays f64 so the CUDA==njit bit-close contract (test_batch_cuda_matches_njit) is
-    # unchanged. Gated on MLFRAME_CRIT_DTYPE_RELAXED (default ON) so =0 restores strict f64 everywhere. Intentional float64: dtype identity check against the f64
-    # producer output.
+    # unchanged. Gated on MLFRAME_CRIT_DTYPE_RELAXED (default ON) so =0 restores strict f64 everywhere.
+    # Intentional float64: dtype identity check against the f64 producer output.
     if relax_binning and X_gpu.dtype == cp.float64:
         try:
 
@@ -666,11 +666,11 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         # Net: the tuner says "cuda" at n>=100k yet the ground-truth end-to-end fit is njit 3x faster (114 vs 368s, 1.6 vs 5.0 GB peak, byte-identical selection on the
         # canonical 5-feature/n=100k fit). An isolated MI microbench cannot model the full pipeline, so we trust the end-to-end measurement. The principled way to
         # actually WIN on GPU here is to make FE candidates GPU-RESIDENT (eliminating the per-call H2D/D2H the microbench omits) - the larger matrix-native FE replatform,
-        # tracked separately. MLFRAME_MI_BACKEND=cuda forces GPU (handled above) for a caller whose own end-to-end profile shows it. bench-rejected (2026-07-06): the
-        # 1M-wellbore .prof attributes 65.6s tottime to THIS dispatch frame, but that is cProfile mis-attribution - numba's compiled C body of
-        # _plugin_mi_classif_batch_njit has no python frame, so its compute time rolls into this plain-python caller's tottime. Isolated wrapper routing (the 2 cached
-        # imports + 2 env reads + gpu_globally_disabled + shape) = 10.1 us/call -> 0.075% at the real ~157-call F2 count; full-vs-njit A/B aggregate -0.78% (noise).
-        # COMPUTE-FLOOR: no wrapper/wasted-work/hoist win here; see _benchmarks/bench_plugin_mi_batch_dispatch_overhead.py for the numbers.
+        # tracked separately. MLFRAME_MI_BACKEND=cuda forces GPU (handled above) for a caller whose own end-to-end profile shows it.
+        # bench-rejected (2026-07-06): the 1M-wellbore .prof attributes 65.6s tottime to THIS dispatch frame, but that is cProfile mis-attribution - numba's compiled C
+        # body of _plugin_mi_classif_batch_njit has no python frame, so its compute time rolls into this plain-python caller's tottime. Isolated wrapper routing (the 2
+        # cached imports + 2 env reads + gpu_globally_disabled + shape) = 10.1 us/call -> 0.075% at the real ~157-call F2 count; full-vs-njit A/B aggregate -0.78%
+        # (noise). COMPUTE-FLOOR: no wrapper/wasted-work/hoist win here; see _benchmarks/bench_plugin_mi_batch_dispatch_overhead.py for the numbers.
         from ._plugin_mi_batch_ktc import use_device_plugin_mi_batch
 
         if X_cols.ndim == 2 and use_device_plugin_mi_batch(int(X_cols.shape[0]), int(X_cols.shape[1])):

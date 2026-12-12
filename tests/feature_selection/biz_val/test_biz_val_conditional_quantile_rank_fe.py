@@ -51,9 +51,9 @@ class TestBizValueSkewedDistributionZScoreFails:
         normal vs a heavy-tailed Pareto bin; quantile-rank still resolves each bin's true max as 1.0."""
         rng = np.random.default_rng(0)
         n = 200000
-        # Bin 0: standard normal (z and percentile move together in the textbook way). Bin 1: Pareto (heavy power-law right tail) -- empirically verified to give a >0.05
-        # gap in true percentile at a fixed z=1.0 vs the normal bin (a lognormal's tail is not fat enough at moderate z to produce a robustly-detectable gap; Pareto's
-        # power-law tail is).
+        # Bin 0: standard normal (z and percentile move together in the textbook way).
+        # Bin 1: Pareto (heavy power-law right tail) -- empirically verified to give a >0.05 gap in true percentile at a fixed z=1.0 vs the normal bin (a lognormal's tail
+        # is not fat enough at moderate z to produce a robustly-detectable gap; Pareto's power-law tail is).
         x_normal = rng.standard_normal(n)
         x_pareto = rng.pareto(3.0, size=n)
         x_i = np.concatenate([x_normal, x_pareto])

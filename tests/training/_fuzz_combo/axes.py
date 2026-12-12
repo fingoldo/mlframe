@@ -536,8 +536,9 @@ AXES: dict[str, tuple[Any, ...]] = {
     "shap_proxied_trust_guard_metric_cfg": ("proxy_fidelity_score", "spearman"),
     "shap_proxied_fidelity_floor_cfg": (0.5, 0.7),
     "shap_proxied_oof_shap_n_estimators_cfg": (100, None),
-    # 2026-07-20: ShapProxiedFS new-surface axes (gt_02/gt_09, added 2026-07-19). Gate: use_shap_proxied_fs=True (canonical_key collapses outside it). proxy_mode:
-    # source default "auto" (SNR-gated interaction rescue); "interaction" forces the tensor path (shap_proxied_fs/__init__.py:132).
+    # 2026-07-20: ShapProxiedFS new-surface axes (gt_02/gt_09, added 2026-07-19).
+    # Gate: use_shap_proxied_fs=True (canonical_key collapses outside it). proxy_mode: source default "auto" (SNR-gated interaction rescue); "interaction" forces the
+    # tensor path (shap_proxied_fs/__init__.py:132).
     "shap_proxied_proxy_mode_cfg": ("auto", "interaction"),
     # residual_passes: gt_09 two-phase residual SHAP attribution, OPT-IN (source default 0). 1 activates the second pass (__init__.py:158).
     "shap_proxied_residual_passes_cfg": (0, 1),
@@ -809,7 +810,8 @@ AXES: dict[str, tuple[Any, ...]] = {
     # Gate: target_type in {binary_classification, multilabel_classification}.
     "calibration_policy_auto_pick_cfg": (True, False),
     # CalibrationConfig.n_bootstrap (default 1000 at policy.py:467 via DEFAULT_N_BOOTSTRAP=1000). Bootstrap resample count for the OOF ECE CI. 100 exercises the
-    # fast-tiebreak branch with wider CIs. Gate: classification target AND calibration_policy_auto_pick_cfg=True.
+    # fast-tiebreak branch with wider CIs.
+    # Gate: classification target AND calibration_policy_auto_pick_cfg=True.
     "calibration_n_bootstrap_cfg": (1000, 100),
     # CalibrationConfig.candidates (default None at policy.py:469 -- None expands to the full CANDIDATE_NAMES=("Sigmoid","Isotonic","Beta","Spline") palette).
     # Restricted ("Sigmoid","Isotonic") drops the optional-dep Beta+Spline branch entirely (faster + reproducible on hosts without betacal / ml_insights). Gate:
@@ -1038,7 +1040,8 @@ AXES: dict[str, tuple[Any, ...]] = {
     # #7 mrmr_fe_hybrid_orth: MRMR(fe_hybrid_orth_enable=...) at
     # mrmr.py:656. Master switch defaults False (legacy byte-identical); True enables the univariate orth + cross-basis pair pipeline (new EngineeredRecipe kinds
     # "orth_univariate" / "orth_pair_cross"). Sub-axis pair_enable defaults True (mrmr.py:664) once the master is on; False disables the bilinear pair stage but keeps
-    # the univariate. Canon: master collapses to False outside use_mrmr_fs; pair_enable collapses to True outside (use_mrmr_fs AND master==True).
+    # the univariate.
+    # Canon: master collapses to False outside use_mrmr_fs; pair_enable collapses to True outside (use_mrmr_fs AND master==True).
     "mrmr_fe_hybrid_orth_enable_cfg": (False, True),
     "mrmr_fe_hybrid_orth_pair_enable_cfg": (False, True),
     # 2026-05-31 audit-pass-10 (W10) axes. Each extends iter615's master-on hybrid-orth axis with the per-stage tunables that were exposed in 8e385854 but never wired
@@ -1101,7 +1104,8 @@ AXES: dict[str, tuple[Any, ...]] = {
     # non-MTR combos that could not consume the metric value.
     "mtr_eval_metric_cfg": (None, "rmse_macro"),
     # Group B -- MRMR FE layer master switches (all default-OFF per filters/mrmr.py; legacy bit-identical at False). B1 Layer 33 K-fold target encoding (mrmr.py:705
-    # fe_kfold_te_enable). Gate: use_mrmr_fs=True AND combo has categorical column.
+    # fe_kfold_te_enable).
+    # Gate: use_mrmr_fs=True AND combo has categorical column.
     "mrmr_fe_kfold_te_enable_cfg": (False, True),
     # B2 Layer 37 missingness-aware FE three sub-master switches. mrmr.py:749/751/752 (indicator / count / pattern). Compound gate:
     # use_mrmr_fs=True AND (inject_inf_nan OR inject_all_nan_col OR cat columns with null_fraction_cats > 0 -- any source of NaNs in the frame).
@@ -1112,8 +1116,9 @@ AXES: dict[str, tuple[Any, ...]] = {
     # fe_cat_num_interaction_enable). Gate:
     # use_mrmr_fs=True AND categorical column present.
     "mrmr_fe_cat_aux_enable_cfg": ("off", "count", "freq", "interaction"),
-    # B4 Layer 32 spline + Fourier extra bases (mrmr.py:676 default ()). Compound gate: use_mrmr_fs=True AND mrmr_fe_hybrid_orth_enable_cfg=True (extra-basis stage
-    # runs after the polynomial stages at the hybrid entry point; no-op when master is off).
+    # B4 Layer 32 spline + Fourier extra bases (mrmr.py:676 default ()).
+    # Compound gate: use_mrmr_fs=True AND mrmr_fe_hybrid_orth_enable_cfg=True (extra-basis stage runs after the polynomial stages at the hybrid entry point; no-op
+    # when master is off).
     "mrmr_fe_hybrid_orth_extra_bases_cfg": ((), ("spline",), ("fourier",)),
     # B5 Layer 38 ratio + grouped-delta + lagged-diff FE. Single 4-way axis maps to mrmr.py:769/772/774/777 master switches. Gate: use_mrmr_fs=True. "grouped_delta"
     # requires fe_grouped_delta_group_col (None today in fuzz frame builder); "lagged_diff" requires fe_lagged_diff_time_col (None today). Both kinds canon-collapse
@@ -1167,9 +1172,10 @@ AXES: dict[str, tuple[Any, ...]] = {
     "mrmr_partial_fit_decay_cfg": (0.0, 0.3),
     "mrmr_partial_fit_min_recompute_cfg": (100, 50),
     "mrmr_partial_fit_window_cfg": (None, 500),
-    # F14-4 [MED new auto-mode] MRMR.dcd_tau_cluster (mrmr.py:621, Layer 47). Type pin dropped: now accepts ``'auto'`` to enable bimodal SU valley detection, falling
-    # back to 0.7 on unimodal / degenerate. The _dcd_tau_auto.calibrate_tau path is unreached without this axis. Gate: use_mrmr_fs=True AND mrmr_dcd_enable_cfg=True;
-    # canon to 0.7 outside that compound gate.
+    # F14-4 [MED new auto-mode] MRMR.dcd_tau_cluster (mrmr.py:621, Layer 47).
+    # Type pin dropped: now accepts ``'auto'`` to enable bimodal SU valley detection, falling back to 0.7 on unimodal / degenerate. The _dcd_tau_auto.calibrate_tau
+    # path is unreached without this axis.
+    # Gate: use_mrmr_fs=True AND mrmr_dcd_enable_cfg=True; canon to 0.7 outside that compound gate.
     "mrmr_dcd_tau_cluster_cfg": (0.7, "auto"),
     # F14-5 [MED new auto-mode] MRMR.dcd_distance (mrmr.py:622, Layer 46). "auto" runs SU + VI per pair and returns max; "su" is the legacy default. Gate:
     # use_mrmr_fs=True AND mrmr_dcd_enable_cfg=True; canon to "su" outside the gate.
@@ -1289,9 +1295,9 @@ AXES: dict[str, tuple[Any, ...]] = {
     # =====================================================================
     # embedding/free-text passthrough through MRMR (commits b896abbf / 3eb0a564). embedding_passthrough=True (source default, mrmr/_mrmr_class.py:2404) routes
     # detected embedding (pl.List) + free-text columns AROUND the selector core; False forces MRMR to try to consume them, exercising the consume/coerce path the
-    # passthrough was built to avoid. The two detect-* sub-knobs only bite when the master is on and the frame actually carries an embedding / text column. Compound
-    # gate (canonical_key): use_mrmr_fs=True AND (embedding_col_count>0 OR text_col_count>0) -- otherwise there is nothing to passthrough and the axis canon-collapses
-    # to the source default.
+    # passthrough was built to avoid. The two detect-* sub-knobs only bite when the master is on and the frame actually carries an embedding / text column.
+    # Compound gate (canonical_key): use_mrmr_fs=True AND (embedding_col_count>0 OR text_col_count>0) -- otherwise there is nothing to passthrough and the axis
+    # canon-collapses to the source default.
     "mrmr_embedding_passthrough_cfg": (True, False),
     "mrmr_embedding_passthrough_detect_embeddings_cfg": (True, False),
     "mrmr_embedding_passthrough_detect_text_cfg": (True, False),

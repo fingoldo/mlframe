@@ -80,7 +80,7 @@ def _codes_from_edges_gpu(cp, xj_g, edges_g):  # the cupy-op reference of ``disp
     n_edges = int(edges_g.shape[0])
     hi = max(0, n_edges - 2)  # == edges.size - 2, the top bin index
     interior = edges_g[1:-1]
-    # The host digitiser rounds x to the criterion dtype before it compares with the (float64) edges, so a value that sits on an edge falls into the same bin only if it is rounded the same way.
+    # The host digitiser rounds x to the criterion dtype before it compares with the (double) edges, so a value that sits on an edge falls into the same bin only if it is rounded the same way.
     xj_g = xj_g.astype(_crit_np_dtype(), copy=False)
     codes = cp.searchsorted(interior, xj_g, side="right").astype(cp.int64)
     codes = cp.clip(codes, 0, hi)
@@ -180,7 +180,7 @@ void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {EDGE}* __restrict_
                     long long* __restrict__ out) {
     // The bin codes of every distinct x_j in ONE launch over the (J, n) output (rows fastest): the number of interior edges (edges[1:-1] of the stored quantile edges) that are <= x, i.e.
     // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). The value is read at the criterion dtype, as the host digitiser
-    // rounds x, and compared at the width of the stored edges ({EDGE}, float64), as the host compares it: an edge narrowed to float32 rounded onto one of two adjacent float32 values.
+    // rounds x, and compared at the width of the stored edges ({EDGE}, double), as the host compares it: an edge narrowed to float32 rounded onto one of two adjacent float32 values.
     for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < J * n; t += (long long)gridDim.x * blockDim.x) {
         const long long j = t / n;
         const {REAL} x = xj_all[t];

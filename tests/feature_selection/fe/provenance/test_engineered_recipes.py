@@ -542,7 +542,8 @@ class TestApplyRecipeFactorize:
             extra={"lookup_table": lookup, "n_uniq_post_prune": 2},
         )
         df = pd.DataFrame({"x1": [0, 1], "x2": [0, 1]})
-        # Row 0: (0, 0) -> code 0 -> class 0. Fine. Row 1: (1, 1) -> code 3 -> -1. Should raise.
+        # Row 0: (0, 0) -> code 0 -> class 0. Fine.
+        # Row 1: (1, 1) -> code 3 -> -1. Should raise.
         with pytest.raises(ValueError, match="not seen during fit"):
             apply_recipe(recipe, df)
 

@@ -21,15 +21,17 @@ BASELINE = Path(__file__).resolve().parent / "_loc_over_1k_baseline.json"
 
 # Why each file in the baseline is still over the limit, and what carving it would take. FIXME(carve-wave-next): filters/mrmr/_mrmr_class.py at ~4.76k LOC -- the
 # irreducible ``MRMR`` estimator class body after the mrmr subpackage split (class moved verbatim; the package ``__init__.py`` facade re-exports it + runs the
-# method bindings). Carved 2026-06-22: the Gate-A SIS front-screen ``_apply_sis_screen`` method (~76 LOC) lifted verbatim into filters/_mrmr_sis_apply.py and
-# bound the same way as ``_fit_impl`` / ``_run_fe_step`` (4836 -> 4760 LOC; still exempt). Carved 2026-06-22 (constants drain): the ``_VALID_*`` / ``_DEMOTED_*``
-# ctor-param validation allow-lists -> filters/mrmr/_mrmr_param_constants.py (re-bound onto the class so ``self._VALID_*`` stays byte-identical), and the
-# ~354-line ``__setstate__`` legacy default-injection dict literal -> filters/mrmr/_mrmr_setstate_defaults.py (re-imported via ``build_setstate_defaults()`` which
-# deep-copies per call; the D5 no-drift ctor overlay runs unchanged on the copy). 4794 -> ~4404 LOC; still exempt. Remaining carve candidates if it must shrink
-# further: the FE-flag plumbing block + the giant ``__init__`` attribute plumbing; the validate/transform/fit/fe-step/partial-fit/provenance method bodies already
-# live in sibling modules. Carved 2026-07-02 (mixin split): ~26 non-central methods moved verbatim into three sibling mixins the class inherits --
-# _mrmr_class_config.py (subsample/fast-search profiles, scorer/enabled-FE recommend, seed/prefix/dtype/cv-kwargs/ctor-defaults, clear_fit_cache),
-# _mrmr_class_transform.py (get_support,
+# method bindings).
+# Carved 2026-06-22: the Gate-A SIS front-screen ``_apply_sis_screen`` method (~76 LOC) lifted verbatim into filters/_mrmr_sis_apply.py and bound the same way as
+# ``_fit_impl`` / ``_run_fe_step`` (4836 -> 4760 LOC; still exempt).
+# Carved 2026-06-22 (constants drain): the ``_VALID_*`` / ``_DEMOTED_*`` ctor-param validation allow-lists -> filters/mrmr/_mrmr_param_constants.py (re-bound onto
+# the class so ``self._VALID_*`` stays byte-identical), and the ~354-line ``__setstate__`` legacy default-injection dict literal ->
+# filters/mrmr/_mrmr_setstate_defaults.py (re-imported via ``build_setstate_defaults()`` which deep-copies per call; the D5 no-drift ctor overlay runs unchanged
+# on the copy). 4794 -> ~4404 LOC; still exempt. Remaining carve candidates if it must shrink further: the FE-flag plumbing block + the giant ``__init__``
+# attribute plumbing; the validate/transform/fit/fe-step/partial-fit/provenance method bodies already live in sibling modules.
+# Carved 2026-07-02 (mixin split): ~26 non-central methods moved verbatim into three sibling mixins the
+# class inherits -- _mrmr_class_config.py (subsample/fast-search profiles, scorer/enabled-FE recommend,
+# seed/prefix/dtype/cv-kwargs/ctor-defaults, clear_fit_cache), _mrmr_class_transform.py (get_support,
 # transform, get_feature_names_out, transform_usability, discovered_structure_, usability-union,
 # __sklearn_is_fitted__), _mrmr_class_fit_helpers.py (_stability_outer_fit, _fit_multioutput,
 # _fit_identity_shortcut, _maybe_resample_for_sample_weight, _print_fit_summary, export_artifacts,
@@ -77,11 +79,11 @@ BASELINE = Path(__file__).resolve().parent / "_loc_over_1k_baseline.json"
 # ``_build_cross_target_ensemble_for_target`` (the CT_ENSEMBLE builder lifted out of the per-target training loop). Its three nested closures (``_get_train_pred``
 # / ``_compute_train_rmse_proxy`` / ``_drop_unscored_from_pool``) capture the build-local prediction cache + the candidate pool + ~20 frame/index locals, so they
 # are not cleanly liftable to module scope. Carve candidate if it must shrink: extract the honest-OOF split + per-candidate scoring block into a
-# ``_post_xt_score.py`` helper taking the pool + frames explicitly, leaving the assembly/mutate-in-place tail in the parent. Assessed 2026-06-22: NOT safely
-# carvable -- the OOF/scoring block mutably REBINDS the candidate pool (``_components``/``_component_names``/``_component_specs`` in the external_val pre-screen)
-# that the ``_compute_train_rmse_proxy``/``_get_train_pred`` closures close over AND that the post-block proxy-fallback re-reads; ``_get_train_pred`` is also
-# re-called in the assembly tail. Threading this out would require passing the 3 closures in + returning ~10 rebound locals, reproducing the whole local env as an
-# arg list -- an unvalidated training-behavior risk for no real decoupling. Left exempt by design.
+# ``_post_xt_score.py`` helper taking the pool + frames explicitly, leaving the assembly/mutate-in-place tail in the parent.
+# Assessed 2026-06-22: NOT safely carvable -- the OOF/scoring block mutably REBINDS the candidate pool (``_components``/``_component_names``/``_component_specs``
+# in the external_val pre-screen) that the ``_compute_train_rmse_proxy``/``_get_train_pred`` closures close over AND that the post-block proxy-fallback re-reads;
+# ``_get_train_pred`` is also re-called in the assembly tail. Threading this out would require passing the 3 closures in + returning ~10 rebound locals,
+# reproducing the whole local env as an arg list -- an unvalidated training-behavior risk for no real decoupling. Left exempt by design.
 # - src/mlframe/training/core/_phase_composite_post_xt_ensemble/__init__.py
 # FIXME(carve-wave-next): training/io.py at ~1.02k LOC -- crossed the ceiling via the perf-loop save/load work (asizeof precheck + sha256 reopen + lib-version
 # memoisation). Carve candidate: the ~380-line ``save_mlframe_model`` body (atomic-write + sidecar + version-stamp orchestration) lifts cleanly into a

@@ -501,8 +501,9 @@ def cheap_row_argmax_scan(
     # the triples were enumerated in raw input-column order, reversing the input columns would feed a DIFFERENT first-``budget`` set of triples into the pool, seed
     # different argmax candidates, and change the downstream greedy selection (column-order-invariance contract break). Enumerating over the NAME-sorted column order
     # makes the budgeted triple set identical under any input column permutation. ``hits`` is re-sorted by margin below, so per-hit output order is unaffected - only
-    # WHICH triples survive the budget is made deterministic. (``cols`` was already name-sorted above; no re-sort needed here.) bench-attempt-rejected (2026-06-26):
-    # batching the per-triple operand floor (one resident MI for the whole gate sweep instead of one per triple) is NOT suite-safe, in BOTH variants tried:
+    # WHICH triples survive the budget is made deterministic. (``cols`` was already name-sorted above; no re-sort needed here.)
+    # bench-attempt-rejected (2026-06-26): batching the per-triple operand floor (one resident MI for the whole
+    # gate sweep instead of one per triple) is NOT suite-safe, in BOTH variants tried:
     #   * HOST-built batch via _mi_classif_batch - routes on STRICT only, so under use_gpu-without-STRICT it
     #     switched the gate binning estimator (resident EDGE -> CPU RANK) vs the per-triple rescand_use_resident
     #     (KTC) routing, shifting the selected set (broke test_gpu_cpu_..._selection_identical[reg_mixed]).
@@ -789,8 +790,9 @@ def _gate_flush_pending(_pending: list, yi: np.ndarray, nbins: int, seed: int, _
         best_mi, best_tau = float(grid[best_j]), float(taus[best_j])
         baseline = _baseline(bkey)
         if (best_mi - baseline) >= _MIN_MARGIN:
-            # Recompute just the best column on host for the cheap permutation null (one column, not the grid). bench-attempt-rejected (2026-07-05): slicing the best column
-            # out of the already-built ``big`` (`np.ascontiguousarray(big[:, bstart+best_j])`) measured 0.3x (SLOWER, 0.692ms vs 0.214ms/spec @100k)
+            # Recompute just the best column on host for the cheap permutation null (one column, not the grid).
+            # bench-attempt-rejected (2026-07-05): slicing the best column out of the already-built ``big``
+            # (`np.ascontiguousarray(big[:, bstart+best_j])`) measured 0.3x (SLOWER, 0.692ms vs 0.214ms/spec @100k)
             # - ``big`` is row-major so a single column is strided and copies cache-unfriendly, while the fused
             # njit single-tau rebuild is contiguous + parallel. The rebuild is cheaper than the slice; kept.
             best_col = _gate_build_feats(mode, operands, np.asarray([taus[best_j]], dtype=_crit_np_dtype()))[:, 0]

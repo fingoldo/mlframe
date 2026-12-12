@@ -26,11 +26,11 @@ def _apply_sis_screen(self, X, y):
     ``k_target`` feeds the survivor floor (the requested number of finally-selected features)."""
     from ._mrmr_sis_screen import sis_screen  # filters-level sibling (was ``from .._mrmr_sis_screen`` in the class body)
 
-    # ndarray view of X for the screen (the screen reads it in column blocks; a memmap stays on disk). NON-NUMERIC SAFETY: the screen casts each column block to
-    # float32, so any string/object/categorical column would raise and the outer try would SILENTLY fall back to full-width MRMR (defeating the gate). Factorise
-    # non-numeric columns to integer codes here so categoricals are SCORED by the marginal-MI channel (codes are valid MI input) rather than crashing. Numeric columns
-    # pass through unchanged (float). The 2nd-moment channel will score nominal codes ~uninformatively, which is acceptable - categorical interaction is not what that
-    # channel targets.
+    # ndarray view of X for the screen (the screen reads it in column blocks; a memmap stays on disk).
+    # NON-NUMERIC SAFETY: the screen casts each column block to float32, so any string/object/categorical column would raise and the outer try would SILENTLY fall
+    # back to full-width MRMR (defeating the gate). Factorise non-numeric columns to integer codes here so categoricals are SCORED by the marginal-MI channel (codes
+    # are valid MI input) rather than crashing. Numeric columns pass through unchanged (float). The 2nd-moment channel will score nominal codes ~uninformatively,
+    # which is acceptable - categorical interaction is not what that channel targets.
     def _numeric_matrix(df):
         """Coerce ``df`` to an all-float ndarray for the SIS scoring channels: numeric/bool-excluded columns pass through as double, non-numeric columns are factorized to integer codes so they're scored (not silently dropped or crashed on)."""
         cols_out = []

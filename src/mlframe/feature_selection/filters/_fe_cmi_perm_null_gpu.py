@@ -379,10 +379,11 @@ def _marginal_null_floor_mean(cp, rs, dev_seed: int, dx, y_h: np.ndarray, n: int
     """MARGINAL (seed-step) null: free within-column shuffles of the device codes, returning the (floor, mean) pair."""
     from ._fe_batched_mi import batched_cmi_gpu
 
-    # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm) key matrix on device and argsort each column -> nperm
-    # independent free permutations, all resident. INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was the dominant per-call
-    # cost, micro-bench 305ms at n=1M nperm=25). A 32-bit random key ties within a column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a
-    # microscopically non-uniform but valid permutation (this is a NULL estimate; selection-equivalent, same bar as the device-RNG stream itself).
+    # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm)
+    # key matrix on device and argsort each column -> nperm independent free permutations, all resident.
+    # INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was the dominant per-call cost, micro-bench 305ms at n=1M nperm=25). A
+    # 32-bit random key ties within a column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a microscopically non-uniform but valid permutation
+    # (this is a NULL estimate; selection-equivalent, same bar as the device-RNG stream itself).
     perm = _marginal_permutations(cp, rs, dev_seed, n, nperm)  # (n, nperm) free permutations
     Xp_d = dx[perm]  # (n, nperm) shuffled candidate columns
     nulls_dev = batched_cmi_gpu(Xp_d, y_h, None, return_device=True)  # null CMI vector stays RESIDENT
@@ -407,12 +408,13 @@ def _conditional_perm_null_device(
     """The within-stratum (conditional) half of :func:`conditional_perm_null_gpu`: the candidate ``dx`` shuffled inside the strata of ``z_i`` on the device and the null CMI of every permutation, as ``(floor, null_mean)``."""
     # CONDITIONAL null: within-stratum uniform shuffle via the single-key argsort (z_rank + key), SAME as CPU. order / z_rank are per-support derivations (argsort +
     # stratum-rank). Measured DISTINCT across the gate's perm-null calls (the conditioning support grows as features are selected), so they are NOT resident-cached
-    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below. RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy
-    # gate's ``_renumber_joint_gpu`` of the resident candidate codes) is handed in AS a cupy array -> derive the stratum grouping (``order``) and dense stratum rank
-    # ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups
-    # rows by stratum with a DIFFERENT tie-order than the host ``np.argsort(kind='stable')``, but this GPU-resident null is ALREADY selection-equivalent (its shuffle
-    # keys are device-RNG, not numpy's), and any valid stratum grouping yields the same conditional null in distribution -> the floor/mean agree within the gate's
-    # razor tolerance. Host z_i keeps the passed-in host order/z_rank (byte path unchanged).
+    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below.
+    # RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy gate's ``_renumber_joint_gpu`` of the resident candidate codes) is handed in AS a cupy array ->
+    # derive the stratum grouping (``order``) and dense stratum rank ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the
+    # ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups rows by stratum with a DIFFERENT tie-order than the host ``np.argsort(kind='stable')``, but
+    # this GPU-resident null is ALREADY selection-equivalent (its shuffle keys are device-RNG, not numpy's), and any valid stratum grouping yields the same
+    # conditional null in distribution -> the floor/mean agree within the gate's razor tolerance. Host z_i keeps the passed-in host order/z_rank (byte path
+    # unchanged).
     z_for_cmi, order_d, z_rank_d = _stratum_layout(cp, z_i, order, z_rank, n)
     x_sorted_d = dx[order_d]  # x reordered into contiguous stratum blocks
 
@@ -501,11 +503,12 @@ def conditional_perm_null_gpu(
     dev_seed = _device_seed(seed, salt)
     rs = _DeviceRng(cp, dev_seed)
 
-    # x is held resident on device; y/z stay host (``batched_cmi_gpu`` consumes the (n,nperm) candidate matrix on device but reads y/z as host ndarrays - it does its
-    # own H2D for them, once per call, not per perm). RESIDENT-INPUT fast path (device-born candidate-code foundation): the CMI-redundancy gate device-bins each
-    # candidate ONCE (``_quantile_bin_gpu_resident``) and hands the ALREADY-RESIDENT int64 codes here - use them as-is so the candidate never re-crosses H2D at the
-    # ``permnull_cand_x`` site (and ``np.asarray`` on a cupy array would raise, so the host path below must NOT run for a device input). A host candidate takes the
-    # content-keyed cache path (uploaded once per fit; the cache hits the copy the per-candidate CMI scorer made).
+    # x is held resident on device; y/z stay host (``batched_cmi_gpu`` consumes the (n,nperm) candidate matrix
+    # on device but reads y/z as host ndarrays - it does its own H2D for them, once per call, not per perm).
+    # RESIDENT-INPUT fast path (device-born candidate-code foundation): the CMI-redundancy gate device-bins each candidate ONCE (``_quantile_bin_gpu_resident``) and
+    # hands the ALREADY-RESIDENT int64 codes here - use them as-is so the candidate never re-crosses H2D at the ``permnull_cand_x`` site (and ``np.asarray`` on a cupy
+    # array would raise, so the host path below must NOT run for a device input). A host candidate takes the content-keyed cache path (uploaded once per fit; the
+    # cache hits the copy the per-candidate CMI scorer made).
     dx = x.astype(cp.int64, copy=False).ravel() if isinstance(x, cp.ndarray) else None
     if dx is None:
         from ._fe_resident_operands import resident_code_operand

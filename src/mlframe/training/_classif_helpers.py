@@ -302,8 +302,9 @@ def _maybe_wrap_multilabel(estimator, target_type, multilabel_config=None, strat
         #   n=200000 K=10: parallel=6.47s  manual-loop=7.53s (~equal)
         #   n=50000  K=50: parallel=2.54s  manual-loop=6.71s (2.6x parallel win)
         # Pre-fix the unconditional ``min(K, cpu//2)`` always spawned the worker pool, paying spawn overhead even when K=3+small-n means sequential wins. The new rule
-        # routes tiny workloads to n_jobs=1. SAVING: c0023 iter190 attributed 90s to time.sleep waiting on joblib workers for K=3 multilabel at 200k -- expected ~10-30s
-        # saved depending on inner estimator's per-label fit time.
+        # routes tiny workloads to n_jobs=1.
+        # SAVING: c0023 iter190 attributed 90s to time.sleep waiting on joblib workers for K=3 multilabel at 200k -- expected ~10-30s saved depending on inner estimator's
+        # per-label fit time.
         n_jobs = _auto_wrapper_n_jobs(n_labels=n_labels)
     return MultiOutputClassifier(estimator, n_jobs=n_jobs)
 

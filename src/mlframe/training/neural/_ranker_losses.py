@@ -119,7 +119,8 @@ def ranknet_pairwise_loss(scores: torch.Tensor, relevance: torch.Tensor) -> torc
             if cached is None:
                 i_idx, j_idx = torch.where(rel.unsqueeze(1) > rel.unsqueeze(0))
                 if len(_ranknet_pair_cache) >= _RANKNET_PAIR_CACHE_SIZE:
-                    # FIFO eviction (Python 3.7+ dict preserves insertion order). evict-ok: memo; a miss recomputes the value
+                    # FIFO eviction (Python 3.7+ dict preserves insertion order).
+                    # evict-ok: memo; a miss recomputes the value
                     _ranknet_pair_cache.pop(next(iter(_ranknet_pair_cache), None), None)
                 _ranknet_pair_cache[cache_key] = (i_idx, j_idx)
             else:

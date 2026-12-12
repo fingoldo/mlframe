@@ -310,7 +310,8 @@ def test_mlp_on_train_end_commits_slow_to_fast_when_use_lookahead():
     reg.fit(X_tr, y_tr)
 
     # After fit, every param tensor must match its corresponding slow entry in the Lookahead optimizer. If they differ the F-B fix didn't fire (or the optimizer
-    # wasn't a Lookahead). Note: the Lookahead is a configure_optimizers return that Lightning may have wrapped further; reach through if so.
+    # wasn't a Lookahead).
+    # Note: the Lookahead is a configure_optimizers return that Lightning may have wrapped further; reach through if so.
     opts = reg.model.optimizers()
     opt_iter = opts if isinstance(opts, (list, tuple)) else [opts]
     found_lookahead = False

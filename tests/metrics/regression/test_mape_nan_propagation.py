@@ -41,7 +41,8 @@ def test_mape_clean_input_unchanged():
 
 
 def test_mape_empty_input_returns_nan_instead_of_crashing():
-    # Pre-fix, np.nanmax on the kernel's empty `mape` array raised ValueError: zero-size array to reduction operation fmax which has no identity.
+    # Pre-fix, np.nanmax on the kernel's empty `mape` array raised
+    # ValueError: zero-size array to reduction operation fmax which has no identity.
     """Mape empty input returns nan instead of crashing."""
     y = np.array([], dtype=float)
     p = np.array([], dtype=float)

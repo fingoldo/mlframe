@@ -332,10 +332,10 @@ def _finalize_report(
             from ..evaluation import plot_model_feature_importances
 
             # Thread df + targets through to power the permutation-FI fallback for estimators without native ``feature_importances_`` / ``coef_`` (PyTorch-Lightning MLP,
-            # Keras nets, custom predict-only wrappers). When the inner exposes a native source the permutation path is skipped automatically. NOTE: report_model_perf itself
-            # has no genuine per-row sample_weight parameter (its own ``use_weights`` is bin-count weighting, unrelated -- see this function's docstring), so the
-            # permutation-FI fallback's own ``sample_weight`` support (see ``_permutation_feature_importances``) can only be reached by a caller passing ``sample_weight=...``
-            # explicitly via ``fi_kwargs``, not automatically from this scope.
+            # Keras nets, custom predict-only wrappers). When the inner exposes a native source the permutation path is skipped automatically.
+            # NOTE: report_model_perf itself has no genuine per-row sample_weight parameter (its own ``use_weights`` is bin-count weighting, unrelated -- see this function's
+            # docstring), so the permutation-FI fallback's own ``sample_weight`` support (see ``_permutation_feature_importances``) can only be reached by a caller passing
+            # ``sample_weight=...`` explicitly via ``fi_kwargs``, not automatically from this scope.
             _fi_X = df[list(columns)] if (df is not None and columns is not None and len(columns) > 0) else None
             feature_importances = plot_model_feature_importances(
                 model=model,

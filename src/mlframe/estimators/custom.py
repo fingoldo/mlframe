@@ -390,8 +390,8 @@ class MyDecorrelator(TransformerMixin, BaseEstimator):
         # Canonical form: always INTEGER POSITIONS, resolved against the fit-time column order, regardless of whether `fit` saw a DataFrame (string names) or an ndarray
         # (already positions). Pre-fix, correlated_features_ was keyed by whatever `fit` happened to see, so calling `transform` with the OTHER container type (e.g. fit
         # on a DataFrame, transform on an ndarray) made `j not in correlated_features_` True for every j (a string set never contains an int) -- every column was silently
-        # kept, defeating the transformer with no error. Greedy pass (audit 03-F7): a column is dropped only when it correlates with a column that was KEPT, so a chain
-        # A~B~C does not also drop C.
+        # kept, defeating the transformer with no error.
+        # Greedy pass (audit 03-F7): a column is dropped only when it correlates with a column that was KEPT, so a chain A~B~C does not also drop C.
         kept: list[int] = []
         dropped: set[int] = set()
         for c in range(abs_corr.shape[0]):

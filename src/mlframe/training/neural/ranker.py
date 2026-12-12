@@ -724,8 +724,8 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         # Seed the network weight-init / dropout draws so two fit() calls with the same `seed` are bit-identical, as the constructor's own docstring promises -- pre-fix
         # only GroupBatchSampler's query-shuffle order (a local numpy RNG, per the note above) was seeded; torch's global RNG (weight init / dropout) drew from whatever
         # process-wide state happened to exist at call time. Save/restore (not a permanent torch.manual_seed) keeps this from polluting sibling code in the same process,
-        # honouring the original "no global RNG mutation" concern while still making THIS estimator's own repeated fit() calls reproducible. NaN relevance labels: torch
-        # comparisons with NaN silently drop those pairs from training. Refuse them here, before the global RNG is touched (audit 40-F22).
+        # honouring the original "no global RNG mutation" concern while still making THIS estimator's own repeated fit() calls reproducible.
+        # NaN relevance labels: torch comparisons with NaN silently drop those pairs from training. Refuse them here, before the global RNG is touched (audit 40-F22).
         if not np.all(np.isfinite(np.asarray(y, dtype=np.float64))):
             raise ValueError("MLPRanker.fit: relevance labels y contain NaN or inf; drop or impute those rows first.")
         _prior_torch_rng_state = torch.get_rng_state()

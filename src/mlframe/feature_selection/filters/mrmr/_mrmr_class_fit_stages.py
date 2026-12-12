@@ -366,8 +366,9 @@ class _MRMRFitStagesMixin:
         # FAST-SEARCH PROFILE. Apply the fast FE-search overrides for the duration of this fit, recording each pre-fit value so the ``finally`` restores constructor-arg
         # semantics (clone / pickle / repeated-fit stability). Only knobs the user left at their package default are overridden - an explicit user value always wins. See
         # the ``fe_fast_search`` docstring in __init__ for the rationale + measured wins. DEFAULT SCREEN SUBSAMPLE. Apply the feature-recovery screen-subsample for large
-        # n on EVERY fit (not just fe_fast_search): the FE MI-sweep / polynom-pair / conditional-gate DETECTION are rank-stable under subsampling and the survivors replay
-        # at full n, so the default MRMR() fit can screen on ~30k rows at n=100k (168.8s -> ~75s, both compounds still recovered). Only knobs at their package default are
+        # n on
+        # EVERY fit (not just fe_fast_search): the FE MI-sweep / polynom-pair / conditional-gate DETECTION are rank-stable under subsampling and the survivors replay at
+        # full n, so the default MRMR() fit can screen on ~30k rows at n=100k (168.8s -> ~75s, both compounds still recovered). Only knobs at their package default are
         # shrunk; restored in ``finally``. n below the screen size is a no-op.
         st._default_screen_saved = {}
         st._default_screen_saved = self._fit_body_their_package_default_shrunk(X, st._default_screen_saved)

@@ -43,8 +43,9 @@ def test_oof_does_not_leak_under_cell_clustered_input():
     cell = np.concatenate([np.zeros(n_per, np.int64), np.ones(n_per, np.int64)])  # sorted/clustered
     y = cell.astype(np.int64)  # cell 0 -> y=0, cell 1 -> y=1 (perfectly separable)
     te, _ = _call(y, cell, n_uniq=2, n_oof_folds=5, seed=0)
-    # honest OOF on a perfectly separable target STILL recovers the cell mean (each fold has both cells) -- the point of the shuffle is that it does so via random
-    # folds, not via positional aliasing. The discriminating assertion: te must be finite, in [0,1], and reproduce the separation.
+    # honest OOF on a perfectly separable target STILL recovers the cell mean (each fold has both cells)
+    # -- the point of the shuffle is that it does so via random folds, not via positional aliasing.
+    # The discriminating assertion: te must be finite, in [0,1], and reproduce the separation.
     assert np.isfinite(te).all()
     assert te[cell == 0].mean() < 0.5 < te[cell == 1].mean(), "OOF lost the separable signal"
 

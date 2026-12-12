@@ -223,8 +223,9 @@ def _drop_outlier_members(
     # the code claimed "weighted via ``inverted_cdf``" but never passed a ``weights=`` kwarg in either try/except branch, so the supposed weighting silently degraded
     # to unweighted; the comment was a no-op promise. If the gate ever needs per-row weighting it must aggregate along axis=1 separately, not via this anchor.
     # Document the choice here so downstream readers don't re-add the broken weighted-quantile call. The downstream per-member MAE in ``_per_member_mae_std`` still
-    # weights rows when sample_weight is propagated via ``_ensembling_quality_gate``. CPX17: median + per-member MAE/STD + threshold decision are flavour-invariant;
-    # computed once per member-set and memoised so the n_flavours fan-out in ``score_ensemble`` reuses one gate per split instead of recomputing it.
+    # weights rows when sample_weight is propagated via ``_ensembling_quality_gate``.
+    # CPX17: median + per-member MAE/STD + threshold decision are flavour-invariant; computed once per member-set and
+    # memoised so the n_flavours fan-out in ``score_ensemble`` reuses one gate per split instead of recomputing it.
     (
         _gate_skipped,
         median_mae,

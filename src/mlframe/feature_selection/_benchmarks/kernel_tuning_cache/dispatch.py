@@ -351,9 +351,9 @@ def lookup_pairwise_corr_backend(p: int, n: int) -> str:
         return "numpy"
     try:
         # PURE read (no get_or_tune) so a cache miss does NOT log a spurious "sweep starting" or run a tuner -- a contention-aware sweep is not registered yet, so this is
-        # a per-host OVERRIDE hook: if an operator/offline sweep has written a region, honor it; otherwise fall through to the measured numpy default. NOTE: p=p, n=n (not
-        # dims={"p": p, "n": n}) -- lookup() takes **dims, so a wrapped "dims" kwarg would be seen as one dim literally named "dims" and every region would match
-        # unconstrained (silently ignoring p/n region caps and always returning the first region regardless of size).
+        # a per-host OVERRIDE hook: if an operator/offline sweep has written a region, honor it; otherwise fall through to the measured numpy default.
+        # NOTE: p=p, n=n (not dims={"p": p, "n": n}) -- lookup() takes **dims, so a wrapped "dims" kwarg would be seen as one dim literally named "dims" and every region
+        # would match unconstrained (silently ignoring p/n region caps and always returning the first region regardless of size).
         result = cache.lookup("fe_pairwise_complete_corr", p=p, n=n)
         bc = result if isinstance(result, str) else str((result or {}).get("backend_choice", "")) if result else ""
         if bc in ("numpy", "cupy", "njit"):

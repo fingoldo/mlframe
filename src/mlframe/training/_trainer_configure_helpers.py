@@ -158,9 +158,9 @@ def _configure_training_ngb_params_none(_should_create_model, configs, use_regre
     # ``CompositeClassificationEstimator`` registry entry: base-margin (init-score) residual composite for classification. Also genuinely generic -- when
     # ``base_margin_column`` is left unset (the default), it auto-fits a ``LogisticRegression`` base-margin model directly on ``X`` (no dataset-specific column
     # needed), then boosts the inner GBDT on the residual log-odds via its native init-score hook. Only ``base_estimator`` has no in-class default (``fit`` raises on
-    # ``None``), so the registry supplies a standalone-safe LGBM classifier default, same rationale as ``gated_outlier``/``bagging`` above. Explicit-allowlist-only:
-    # no generic auto-detection trigger (unlike gated_outlier's point-mass signal) -- every classification target benefits from *some* base margin, so there is no
-    # principled "only some targets need this" heuristic to gate a default-ON auto-append on.
+    # ``None``), so the registry supplies a standalone-safe LGBM classifier default, same rationale as ``gated_outlier``/``bagging`` above.
+    # Explicit-allowlist-only: no generic auto-detection trigger (unlike gated_outlier's point-mass signal) -- every classification target benefits from *some* base
+    # margin, so there is no principled "only some targets need this" heuristic to gate a default-ON auto-append on.
     composite_classification_params = None
     if _should_create_model("composite_classification") and not use_regression and LGBMClassifier is not None:
         from mlframe.training.composite.classification import CompositeClassificationEstimator

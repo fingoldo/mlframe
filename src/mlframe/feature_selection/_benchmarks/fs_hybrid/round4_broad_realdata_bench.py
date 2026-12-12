@@ -61,10 +61,10 @@ def _chk(msg: str):
         logger.debug("progress-log write failed: %s", e)
 
 
-# ---------------------------------------------------------------------------- dataset loading Each entry: (display_name, fetch_openml kwargs). Tried in order;
-# any failure is skipped (logged), not fatal. A spread of FS-relevant real classification beds: madelon (the anchor / interaction+noise benchmark), gina_agnostic
-# (round-3 fallback), gisette (5000-feat wide stress test), plus several more real ones. sklearn breast_cancer is the guaranteed-offline fallback so the bench
-# always produces at least one real comparison.
+# ---------------------------------------------------------------------------- dataset loading
+# Each entry: (display_name, fetch_openml kwargs). Tried in order; any failure is skipped (logged), not fatal. A spread of FS-relevant real classification beds:
+# madelon (the anchor / interaction+noise benchmark), gina_agnostic (round-3 fallback), gisette (5000-feat wide stress test), plus several more real ones. sklearn
+# breast_cancer is the guaranteed-offline fallback so the bench always produces at least one real comparison.
 OPENML_SETS = [
     ("madelon", dict(name="madelon", version=1)),
     ("gina_agnostic", dict(name="gina_agnostic", version=1)),

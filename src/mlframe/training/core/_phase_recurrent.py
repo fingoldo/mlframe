@@ -543,9 +543,10 @@ def _predict_recurrent_splits(
     ctx: Any,
 ) -> tuple[Any, Any, Any]:
     """Predict train/val/test with a fitted recurrent member; a split whose prediction fails (or has no data) comes back None."""
-    # ctx-aware path: compute preds on each split, build a member entry, append. test_df_pd is threaded through the kwarg (main.py passes it); fallback to None if
-    # missing. POLARS-PANDAS-CHURN: ``ctx`` + ``split`` enable the per-frame numpy-coercion cache so the (train/val/test) features arrays aren't re-coerced for each
-    # recurrent member.
+    # ctx-aware path: compute preds on each split, build a member entry, append.
+    # test_df_pd is threaded through the kwarg (main.py passes it); fallback to None if missing.
+    # POLARS-PANDAS-CHURN: ``ctx`` + ``split`` enable the per-frame numpy-coercion cache
+    # so the (train/val/test) features arrays aren't re-coerced for each recurrent member.
     train_preds = _safe_predict_recurrent(
         model=model_clone, sequences=train_sequences,
         features=train_df_pd if train_df_pd is not None else None,

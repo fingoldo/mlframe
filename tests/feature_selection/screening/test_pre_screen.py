@@ -144,8 +144,8 @@ def test_compute_drops_sparse_column_with_nan_fill_value_kept():
         fill_value=np.nan,
     )
     df = pd.DataFrame({"tfidf_term": sp, "ok": np.arange(n, dtype=float)})
-    # 5 stored values, all non-null → null_count uses sp_values path → ~0 nulls counted Module logic: null_count = (n_unfilled if fill_is_nan else 0) +
-    # stored_nan_count = 195 + 0 = 195; 195 > 0.99*200=198? No: 195 < 198. So column kept.
+    # 5 stored values, all non-null → null_count uses sp_values path → ~0 nulls counted
+    # Module logic: null_count = (n_unfilled if fill_is_nan else 0) + stored_nan_count = 195 + 0 = 195; 195 > 0.99*200=198? No: 195 < 198. So column kept.
     drops = compute_unsupervised_drops(df, null_fraction_threshold=0.99)
     assert "tfidf_term" not in drops, f"sparse TF-IDF-like col with non-null sp_values must be preserved; got {drops!r}"
 

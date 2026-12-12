@@ -450,8 +450,8 @@ def build_cluster_hierarchy(
         components = _components_from_pair_sus(
             resolved_names, pair_sus, super_tau,
         )
-        # Keep only non-trivial components (size >= 2) for the level map. Singletons stay implicit: an anchor not present in any level-N value list means it didn't merge
-        # with anything at this level.
+        # Keep only non-trivial components (size >= 2) for the level map.
+        # Singletons stay implicit: an anchor not present in any level-N value list means it didn't merge with anything at this level.
         level_dict: dict = {}
         for comp in components:
             if len(comp) < 2:

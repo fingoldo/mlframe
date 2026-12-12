@@ -1,5 +1,5 @@
 """Measurement-only bench for joblib site 1: ``permutation.py``'s outer-parallel ``Parallel(n_jobs=n_workers, **parallel_kwargs)(delayed(parallel_mi)(...))`` pool
-(``permutation.py:881-928``), gated by ``npermutations > NMAX_NONPARALLEL_ITERS`` (=2).
+(``permutation._permutation_test_mi``), gated by ``npermutations > NMAX_NONPARALLEL_ITERS`` (=2).
 
 Production MRMR defaults ``fe_npermutations=3`` / ``baseline_npermutations=2`` (see ``mrmr/_mrmr_class.py:427-428``, ``_screen_predictors.py:104-105``) -- both
 AT or BARELY above the ``NMAX_NONPARALLEL_ITERS=2`` gate, so this pool almost never dispatches in a real fit. This bench measures (a) the realistic case

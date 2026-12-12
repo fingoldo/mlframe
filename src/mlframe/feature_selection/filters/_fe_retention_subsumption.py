@@ -90,7 +90,7 @@ def replay_candidate_continuous(recipe: Any, X: Any, apply_fn: Any) -> Any:
 def replay_candidate_host(recipe: Any, X: Any, apply_fn: Any) -> np.ndarray:
     """:func:`replay_candidate_continuous` on the host: a host copy this fit already made of the replay (the replay memo of ``apply_recipe``) is reused, else the
     column is replayed (on the device where the strict path can) and read back once, that copy recorded for the next reader of the same column."""
-    from .engineered_recipes._recipe_dispatch import record_replayed_host_values, replayed_host_values
+    from .engineered_recipes import record_replayed_host_values, replayed_host_values
 
     hit = replayed_host_values(recipe, X)
     if hit is not None:

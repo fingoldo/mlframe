@@ -61,13 +61,21 @@ def test_replay_candidate_host_reuses_the_scope_copy_and_does_not_replay(monkeyp
     assert out[3] == 0.0 and np.array_equal(np.delete(out, 3), np.delete(values, 3))
 
 
+def _has_cuda_device() -> bool:
+    """True when cupy imports and a CUDA device is usable (evaluated at collection time, so the skip is declared rather than raised mid-test)."""
+    try:
+        import cupy as cp
+
+        return cp.cuda.runtime.getDeviceCount() >= 1
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _has_cuda_device(), reason="needs cupy and a CUDA device")
 def test_a_device_replay_is_read_back_once_for_two_readers(monkeypatch):
     """The first reader copies the device column back and records it; the second reuses that copy."""
-    cp = pytest.importorskip("cupy")
-    try:
-        cp.zeros(1)
-    except Exception:
-        pytest.skip("no usable CUDA device")
+    import cupy as cp
+
     X, rec = _frame(), _recipe()
     replays = []
 

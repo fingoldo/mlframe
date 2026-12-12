@@ -315,10 +315,11 @@ def _downstream_quality(X: pd.DataFrame, y: np.ndarray, selected: set, gt: Multi
     n_test = max(1, round(0.25 * n))
     test_idx, train_idx = perm[:n_test], perm[n_test:]
     X_train, X_test = Xs.iloc[train_idx], Xs.iloc[test_idx]
-    # CatBoost requires cat_features columns to be int/string dtype (real-number float64 raises CatBoostError: "cat_features must be integer or string ... NaN values
-    # should be converted to string") -- our synthetic categorical columns are stored as float64 codes like every other numeric column, so build a CatBoost-only view
-    # with those columns stringified. A LITERAL np.nan still raises the SAME error even in an object-dtype column (verified: "bad object for id: nan" / "NaN values
-    # should be converted to string") -- CatBoost wants missingness in a categorical column represented as its OWN string sentinel, not a float NaN passthrough.
+    # CatBoost requires cat_features columns to be int/string dtype (real-number float64 raises
+    # CatBoostError: "cat_features must be integer or string ... NaN values should be converted to string") -- our synthetic categorical columns are stored as float64
+    # codes like every other numeric column, so build a CatBoost-only view with those columns stringified. A LITERAL np.nan still raises the SAME error even in an
+    # object-dtype column (verified: "bad object for id: nan" / "NaN values should be converted to string") -- CatBoost wants missingness in a categorical column
+    # represented as its OWN string sentinel, not a float NaN passthrough.
     X_train_cb, X_test_cb = X_train.copy(), X_test.copy()
     for c in cat_cols:
         X_train_cb[c] = X_train_cb[c].map(lambda v: str(int(v)) if pd.notna(v) else "__missing__")

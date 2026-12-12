@@ -81,8 +81,8 @@ def create_fairness_subgroups(
         # StringDtype / pyarrow large_string slip past ("string" is none of those names) and pd.qcut then crashed deep in pyarrow with ``ArrowNotImplementedError:
         # Function 'quantile' has no kernel matching input types (large_string)`` (observed on S:
         # in fuzz_3way c0133_7257609a-cb_hgb_lgb_linear-pl_utf8-n5000; the ``pl_utf8`` input type converted to pyarrow-backed large_string on the pandas side). Switch to
-        # ``is_numeric_dtype`` so the gate is whitelist-style: only int/float/bool/numeric extension types reach qcut; everything else uses the value_counts categorical
-        # path below.
+        # ``is_numeric_dtype`` so the gate is
+        # whitelist-style: only int/float/bool/numeric extension types reach qcut; everything else uses the value_counts categorical path below.
         if pd.api.types.is_numeric_dtype(feature_vals):
             # An infinite value becomes an infinite quantile edge, and pandas then fails building the interval labels ("missing values must be
             # missing in the same location both left and right sides"). Rows with no finite value belong to no bin, the same as NaN rows.

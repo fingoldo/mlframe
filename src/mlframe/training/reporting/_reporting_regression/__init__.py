@@ -195,8 +195,8 @@ def _is_t_scale_composite_chart_name(model_name: Any) -> bool:
     """Whether ``model_name`` marks a T-scale composite chart, which the chart stage skips (the y-scale chart comes from the wrap pass)."""
     # Composite-target reports compute MAE/RMSE/R2 on the T-scale residual (e.g. T = cbrt(y) - alpha*X for monres-cbrt-X), not on raw y. The numbers look unrelated to
     # leaderboard quality and the scatter / residual-hist plots on T-space carry no useful information for the operator (the y-scale wrap pass emits its own
-    # ``[CompositeTargetEstimator] y-scale metrics`` log block which IS comparable to raw-target reports). Default behaviour: skip the chart + per-target log block
-    # entirely for composite targets, emit one short line pointing at the y-scale source.
+    # ``[CompositeTargetEstimator] y-scale metrics`` log block which IS comparable to raw-target reports).
+    # Default behaviour: skip the chart + per-target log block entirely for composite targets, emit one short line pointing at the y-scale source.
     #
     # Detection: parse the embedded canonical composite target name via ``is_composite_target_name`` -- it recognises the registry-defined
     # ``{target}-{transform_short}-{base}`` form for every known transform (and the legacy double-underscore variant). Robust against label-format drift; previously
@@ -592,8 +592,9 @@ def _report_regression__carry_per_output_aggregated(
 def _report_regression__print_report(print_report, model_name, report_title, MAE, report_ndigits, RMSE, MaxError, R2, _residual_audit, _audit_log_enabled):
     """Block of report_regression_model_perf starting at ``if print_report:``."""
     if print_report:
-        # Route through logger so file handlers (e.g. pyutilz.logginglib.init_logging) capture the report block. Pre-fix: bare print() bypassed the logging system
-        # entirely -> cell output ok but file handler not. Operators using init_logging in jupyter notebooks lost the metric blocks from on-disk logs.
+        # Route through logger so file handlers (e.g. pyutilz.logginglib.init_logging) capture the report block.
+        # Pre-fix: bare print() bypassed the logging system entirely -> cell output ok but file handler not. Operators using init_logging in jupyter notebooks lost the
+        # metric blocks from on-disk logs.
         from mlframe.training._format import format_metric as _fmt
 
         # Annotate composite-target reports as T-scale. Composite targets carry ``MTRESID=`` in the model_name (stamped by ``select_target``); this indicates the printed metrics live on the RESIDUAL scale, not the raw y-scale. The wrap pass separately emits y-scale numbers via ``[CompositeTargetEstimator] ... y-scale metrics:`` so the operator can compare apples-to-apples with raw-target reports.

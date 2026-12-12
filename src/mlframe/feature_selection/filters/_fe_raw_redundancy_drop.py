@@ -369,9 +369,9 @@ def _raw_conditioning(st: Any, cols: Sequence[str], ri: int, rname: str, seed: i
     rb_cand = rb_dev if rb_dev is not None else rb
     # Per-consumer conditioning column: prefer the CLEAN nested ``rname``-containing sub-expression (BUG1) when it was successfully isolated/replayed above, else the
     # whole consuming survivor's bin. The clean sub-expression isolates the raw's capture from the fused composite's second signal term so a fully-subsumed operand's
-    # conditional excess collapses (DROP) while a genuine private term keeps its residual (KEEP). LEAF-PAIR gate: True iff EVERY consumer conditions this raw on the
-    # tightest possible subsumption evidence - a DIRECT elementary sub-expression over exactly {rname, one other raw}, not a further-nested composite. See
-    # ``_LEAF_PAIR_RETAIN_FRAC`` below.
+    # conditional excess collapses (DROP) while a genuine private term keeps its residual (KEEP).
+    # LEAF-PAIR gate: True iff EVERY consumer conditions this raw on the tightest possible subsumption evidence - a DIRECT elementary sub-expression over exactly
+    # {rname, one other raw}, not a further-nested composite. See ``_LEAF_PAIR_RETAIN_FRAC`` below.
     _all_leaf_pair = bool(consumers) and all(st._clean_subexpr_leaf_pair.get((rname, ei), False) for ei in consumers)
     _cond_bins = [st._clean_subexpr_bin.get((rname, ei), st.eng_bin[ei]) for ei in consumers]
     # RESIDENT twin of each conditioning column (clean sub-expr dev if that column used one, else eng dev),

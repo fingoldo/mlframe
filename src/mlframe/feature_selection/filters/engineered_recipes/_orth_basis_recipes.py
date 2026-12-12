@@ -179,7 +179,8 @@ def _eval_orth_basis_column(
     fit_fn = basis_info["fit"]
     # NaN-safe: mirror fit-time finite-mask behaviour. Fit-time uses the COLUMN mean to fill NaN before z-score / min-max. Test-time must use the SAME fill so the
     # basis-evaluation parity holds row-by-row when the train and test frames disagree on which rows are NaN. The hybrid FE path uses ``np.nanmean`` on the column at
-    # fit time; we replicate. Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
+    # fit time; we replicate.
+    # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     x = _as_float64(x)
     finite_mask = np.isfinite(x)
     if not finite_mask.all():

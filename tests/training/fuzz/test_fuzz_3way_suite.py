@@ -33,10 +33,10 @@ import traceback
 import pytest
 
 # Fuzz combos run hundreds of train_mlframe_models_suite iterations and are deselected from the default test run; pass pytest --run-fuzz to include. Also marked
-# `slow` (3-way covering suite: ~400 combos, 45min-5.5h wall-clock depending on -n) so explicit `-m slow` selectors include it. IMPORTANT: both markers must live
-# in a single list assignment - a second `pytestmark = ...` further down would silently OVERWRITE this one and lose the `fuzz` gate (the conftest `--run-fuzz`
-# filter checks the `fuzz` keyword), leading to surprising behaviour where the file's tests run by default. Observed 2026-05-20 on S: when an earlier duplicate
-# `pytestmark = pytest.mark.slow` at line ~79 had nuked the fuzz marker.
+# `slow` (3-way covering suite: ~400 combos, 45min-5.5h wall-clock depending on -n) so explicit `-m slow` selectors include it.
+# IMPORTANT: both markers must live in a single list assignment - a second `pytestmark = ...` further down would silently OVERWRITE this one and lose the `fuzz`
+# gate (the conftest `--run-fuzz` filter checks the `fuzz` keyword), leading to surprising behaviour where the file's tests run by default. Observed 2026-05-20 on
+# S: when an earlier duplicate `pytestmark = pytest.mark.slow` at line ~79 had nuked the fuzz marker.
 pytestmark = [pytest.mark.fuzz, pytest.mark.slow]
 
 from tests.training._fuzz_combo import (

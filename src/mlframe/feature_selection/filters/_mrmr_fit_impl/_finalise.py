@@ -572,7 +572,8 @@ def _finalise_fs_results_part1(
     # collapse / redundancy / cluster-aggregate exclusion / p>=n cap / UAED elbow trim, LONGER when FE / retention / pseudo-remix re-add appended features the greedy
     # log never scored. The public contract + downstream expect ``len(mrmr_gains_) == n_features_`` (TestSupportGainsAlignment). Reconcile HERE, after every
     # support/n_features_ mutation above is final: keep the top screening gains (descending - what the UAED elbow already consumed) and pad any FE tail with 0.0.
-    # Byte-identical when already aligned. NB: re-run once more after the group-aware demotion below (the last n_features_ mutation).
+    # Byte-identical when already aligned.
+    # NB: re-run once more after the group-aware demotion below (the last n_features_ mutation).
     _align_mrmr_gains(self)
 
     # SUPPORT_NONLINEAR_ ALIAS RE-SYNC. ``support_nonlinear_`` is set right after the FIRST support_ assignment as an alias of the pure-MI support_, but several later

@@ -32,9 +32,10 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import prox
 
 logger = logging.getLogger(__name__)
 
-# Min proxy width at which the custom numba interaction kernel is selected over the ``shap`` library. Measured (xgboost regr, 1000 rows, 200 trees): numba beats
-# shap's ``shap_interaction_values`` at every width from P=10 (~1.5x) upward, so the interaction crossover is far LOWER than the main-effect one (the shap
-# interaction call is much heavier than its main-effect call). We keep a small floor so the numba JIT warmup is not paid on trivial widths.
+# Min proxy width at which the custom numba interaction kernel is selected over the ``shap`` library.
+# Measured (xgboost regr, 1000 rows, 200 trees): numba beats shap's ``shap_interaction_values`` at every width from P=10 (~1.5x) upward, so the interaction
+# crossover is far LOWER than the main-effect one (the shap interaction call is much heavier than its main-effect call). We keep a small floor so the numba JIT
+# warmup is not paid on trivial widths.
 _INTERACTION_NUMBA_MIN_FEATURES = 8
 
 # The device-or-host choice of the interaction tensor is the kernel_tuner entry ``shap_proxy_treeshap_interactions_backend`` (``_shap_proxy_treeshap_interactions_ktc``). The dispatcher
@@ -586,8 +587,8 @@ def sparse_interaction_candidates(
             continue
         nm = f"_suprod_{k}__{col_a}__x__{col_b}"
         # IX2: a single NaN/inf product (overflow on large-magnitude operands, or a NaN operand) poisons the whole in-sample SHAP fit on the augmented frame. Sanitise to
-        # finite values up front so one bad pair cannot take down the entire sparse-interaction ranking; nan->0, +-inf->float bounds. Intentional float64: shap-package
-        # import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
+        # finite values up front so one bad pair cannot take down the entire sparse-interaction ranking; nan->0, +-inf->float bounds.
+        # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
         prod = X_proxy[col_a].values.astype(np.float64) * X_proxy[col_b].values.astype(np.float64)
         # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
         # Clipped to the float32 range: XGBoost / LightGBM cast features to float32, where float64's max (or any product above float32's) is inf again.

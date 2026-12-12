@@ -41,8 +41,9 @@ _PERMITTED_PRIVATE_IMPORTS: set[str] = {
     "test_no_unguarded_nested_parallel::mlframe._numba_parallel_guard",
     # mlframe meta-tests touching internal helpers — these are the surface under audit, so importing the underscore-prefixed name is part of the test's purpose.
     # log_only_except / baseline-debt wave regression tests touching a private helper directly -- each one is a targeted regression test for that exact function, not
-    # reachable via the public API. FS_BENCHMARKS_A-1: regression test pinning that _datasets' consumable bindings (SCENARIOS, make_scenario_data, ...) are real
-    # module-level attributes, not trapped inside an `if __name__ == "__main__":` guard -- the private module IS the surface under test.
+    # reachable via the public API.
+    # FS_BENCHMARKS_A-1: regression test pinning that _datasets' consumable bindings (SCENARIOS, make_scenario_data, ...) are real module-level attributes, not
+    # trapped inside an `if __name__ == "__main__":` guard -- the private module IS the surface under test.
     "test_benchmarks_datasets_importable::mlframe.feature_selection._benchmarks._datasets",
     # The GPU-gated sweep test monkeypatches the sweep's private grid constants and calls its private runner:
     # those are the surface under test (which backend the sweep picks per shape), not reachable via the public API.

@@ -42,8 +42,9 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Default log-spaced fractions of the train pool (after the holdout is removed). Six points span the bias-variance story without the per-size cost ballooning;
-# integer-rounded + de-duplicated downstream. literal-set-ok: train-pool fractions of the learning curve, unrelated to the other tuples that share 0.2 and 0.8
+# Default log-spaced fractions of the train pool (after the holdout is removed). Six points span the
+# bias-variance story without the per-size cost ballooning; integer-rounded + de-duplicated downstream.
+# literal-set-ok: train-pool fractions of the learning curve, unrelated to the other tuples that share 0.2 and 0.8
 DEFAULT_SIZES: Tuple[float, ...] = (0.1, 0.2, 0.4, 0.6, 0.8, 1.0)
 
 # A learner is treated as warm-startable only when it exposes one of these incremental controls AND a

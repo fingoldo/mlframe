@@ -180,8 +180,8 @@ class TemporalAuditResult:
 
         # pre-fix the ``ts`` Series and the ``start_ts/end_ts`` Timestamps could have mismatched tz state. If ``bin_start`` was built from a tz-aware polars Datetime
         # (``Datetime(time_zone="UTC")``), the kept[..].bin_start values are tz-aware while ``coerce_timestamps_for_audit`` returns tz-naive datetime64[ns]. Direct ``ts
-        # >= start_ts`` then raises ``TypeError: Cannot compare tz-naive and tz-aware``. Coerce ``ts`` to a pandas Series and normalise BOTH sides to tz-naive (the
-        # documented audit invariant): the ``coerce_timestamps_for_audit`` helper above already enforces this for the LHS; the RHS needs symmetric handling.
+        # >= start_ts`` then raises ``TypeError: Cannot compare tz-naive and tz-aware``. Coerce ``ts`` to a pandas Series and normalise BOTH sides to
+        # tz-naive (the documented audit invariant): the ``coerce_timestamps_for_audit`` helper above already enforces this for the LHS; the RHS needs symmetric handling.
         ts = pd.Series(coerce_timestamps_for_audit(timestamps))
 
         mask = np.zeros(len(ts), dtype=bool)

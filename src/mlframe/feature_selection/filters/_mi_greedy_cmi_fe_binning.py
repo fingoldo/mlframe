@@ -108,10 +108,10 @@ def _quantile_bin_gpu(a: np.ndarray, nbins: int):
     try:
 
         from ._fe_resident_operands import resident_qbin_codes_host
-        # The same candidate column is re-binned across greedy steps with identical content (H2D audit of a 1M strict-resident fit: 42 calls / 20 distinct).
-        # resident_qbin_codes content-caches BOTH the float upload (via resident_operand) AND the codes, so a repeat bin of identical content skips the re-upload AND the
-        # O(n log n) sort (the cub DeviceMergeSort hotspot); bit-identical (same values -> same edges -> same codes). Distinct columns compute once (genuine data).
-        # sync-free device dedup (was cp.unique + size check, two D2H syncs); only the bulk (n,) result copies.
+        # The same candidate column is re-binned across greedy steps with identical content (H2D audit of a 1M
+        # strict-resident fit: 42 calls / 20 distinct). resident_qbin_codes content-caches BOTH the float upload (via resident_operand) AND the codes, so a repeat bin of
+        # identical content skips the re-upload AND the O(n log n) sort (the cub DeviceMergeSort hotspot); bit-identical (same values -> same edges -> same codes).
+        # Distinct columns compute once (genuine data). sync-free device dedup (was cp.unique + size check, two D2H syncs); only the bulk (n,) result copies.
         return resident_qbin_codes_host(a, nbins, _qbin_float_dtype(), _sync_free_qbin_codes)  # int16 over the bus, host-cached by content
     except Exception as exc:
         reraise_oom(exc)
@@ -172,10 +172,10 @@ def _quantile_bin(col: np.ndarray, nbins: int, *, host_only: bool = False) -> np
     break the rank-invariance the CMI numbers rely on (see the bench-attempt-rejected note below for why rank-based rebinning was rejected too).
     """
     # bench-attempt-rejected (2026-06-01): replacing np.quantile value-edge binning with a numba argsort rank-based equi-frequency binner was BOTH slower (0.60x:
-    # 1222ms vs 730ms / 411 calls - numpy np.quantile uses introselect partition, not a full sort, and beats numba argsort) AND NOT MI-equivalent here: on
-    # tied/discrete columns rank-binning splits ties across bins, shifting MI(X;y) ~2x (disc: 5.8e-5 -> 1.1e-4) and thus the CMI-greedy selection. The
-    # "binning-tie-invariance" note at _orthogonal_univariate_fe.py:451 applies only to that hermite MI kernel, NOT to this CMI-greedy path. Keep the value-edge
-    # np.quantile binning.
+    # 1222ms vs 730ms / 411 calls - numpy np.quantile uses introselect partition, not a full sort, and beats numba argsort) AND
+    # NOT MI-equivalent here: on tied/discrete columns rank-binning splits ties across bins, shifting MI(X;y) ~2x (disc: 5.8e-5 -> 1.1e-4) and thus the CMI-greedy
+    # selection. The "binning-tie-invariance" note at _orthogonal_univariate_fe.py:451 applies only to that hermite MI kernel, NOT to this CMI-greedy path. Keep the
+    # value-edge np.quantile binning.
     a = np.asarray(col, dtype=_crit_np_dtype())
     qs = np.linspace(0.0, 1.0, nbins + 1)
     # Fast path: an all-finite column (the production nan-filled case) skips the boolean-mask materialisation + the ``a[finite_mask]`` gather copy and bins ``a`` in

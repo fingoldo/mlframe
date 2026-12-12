@@ -99,8 +99,8 @@ class TestMultiTargetPanelE2E:
                 verbose=0,
             )
         # Multiclass panel files must appear in tmp_path/charts/... The exact subdirectory layout depends on plot_file resolution inside core.py (build_paths ->
-        # data_dir/charts/...). Search recursively for the suffix. Smart-naming policy: single backend × single fmt -> base.fmt; otherwise base.<backend>.<fmt>. Match
-        # either.
+        # data_dir/charts/...). Search recursively for the suffix.
+        # Smart-naming policy: single backend × single fmt -> base.fmt; otherwise base.<backend>.<fmt>. Match either.
         emitted = list(tmp_path.rglob("*_multiclass_panels.png")) + list(tmp_path.rglob("*_multiclass_panels.*.png"))
         assert emitted, (
             "no multiclass panel file emitted -- ReportingConfig "

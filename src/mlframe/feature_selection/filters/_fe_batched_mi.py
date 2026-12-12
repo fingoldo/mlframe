@@ -398,10 +398,10 @@ def binned_mi_from_values_gpu(
     import cupy as cp
 
     # DTYPE-CHURN KILL: keep an f32 candidate matrix at f32 through the transpose + kernel (feed the f32-X kernel twin, edges stay f64) instead of upcasting the whole
-    # (n,K) matrix back to f64. The f32 X is fed to the SELECTION callers' f32 radix-edge path; re-upcasting it here undid that (nsys F2 1M STRICT: 562
-    # cupy_copy__float32_float64 + 199 transpose_f64). BIT-IDENTICAL: the kernel's only use of X is ``double v = Xc[i]`` (widening float->double promotion == the
-    # exact f64 the f64 path stored via X.astype(f64)); edges kept f64 so the comparison is byte-for-byte the f64 path's. Non-f32 input upcasts to f64 as before (the
-    # generic contract). The transpose runs in f32 (transpose_f32, half the bytes).
+    # (n,K) matrix back to f64. The f32 X is fed to the SELECTION callers' f32 radix-edge path; re-upcasting it here undid that (nsys
+    # F2 1M STRICT: 562 cupy_copy__float32_float64 + 199 transpose_f64). BIT-IDENTICAL: the kernel's only use of X is ``double v = Xc[i]`` (widening float->double
+    # promotion == the exact f64 the f64 path stored via X.astype(f64)); edges kept f64 so the comparison is byte-for-byte the f64 path's. Non-f32 input upcasts to
+    # f64 as before (the generic contract). The transpose runs in f32 (transpose_f32, half the bytes).
     if x_vals is None:
         # column-major only: the (K, n) block is all there is, the row-major matrix never exists
         _is_f32 = x_cm.dtype == cp.float32

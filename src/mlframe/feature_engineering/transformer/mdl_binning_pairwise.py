@@ -142,7 +142,8 @@ def _mdl_bin_edges(x: np.ndarray, y_class: np.ndarray, n_classes: int, max_bins=
         best_idx, best_thresh, best_gain, E_left_best, E_right_best, _H_S_sorted = _best_mdl_split_kernel(y_sorted, x_sorted, n_classes, min_size)
         if best_idx < 0:
             return
-        # MDL stop criterion Fayyad-Irani (1993): delta = log2(3^k - 2) - [k*Ent(S) - k1*Ent(S1) - k2*Ent(S2)] with k, k1, k2 the classes PRESENT in S and its two parts.
+        # MDL stop criterion
+        # Fayyad-Irani (1993): delta = log2(3^k - 2) - [k*Ent(S) - k1*Ent(S1) - k2*Ent(S2)] with k, k1, k2 the classes PRESENT in S and its two parts.
         k = int(np.count_nonzero(np.bincount(y_sorted, minlength=n_classes)))
         k1 = int(np.count_nonzero(np.bincount(y_sorted[:best_idx], minlength=n_classes)))
         k2 = int(np.count_nonzero(np.bincount(y_sorted[best_idx:], minlength=n_classes)))

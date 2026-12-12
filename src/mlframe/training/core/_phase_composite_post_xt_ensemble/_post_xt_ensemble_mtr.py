@@ -53,7 +53,8 @@ class MTRPerColumnEqualMeanEnsemble:
         self._component_names = list(component_names) if component_names else [f"comp{i}" for i in range(len(self._components))]
         self._n_targets = int(n_targets)
         self._strategy = strategy
-        # Pre-supplied weights take precedence (e.g. a future PR that computes honest-OOF weights externally and injects them). Shape contract: (n_components, n_targets).
+        # Pre-supplied weights take precedence (e.g. a future PR that computes honest-OOF weights externally and injects them).
+        # Shape contract: (n_components, n_targets).
         if weights is not None:
             weights = np.asarray(weights, dtype=np.float64)
             if weights.shape != (len(self._components), self._n_targets):
@@ -148,8 +149,8 @@ class MTRPerColumnEqualMeanEnsemble:
             if w_sum > 0:
                 # Keep RAW NNLS weights (not normalised to sum to 1). Normalising distorts the optimal fit when component predictions don't bracket the target -- e.g. if all
                 # components emit values smaller than y, optimal NNLS may produce weights that sum to >1 (boosting the prediction); normalising would force a convex-combination
-                # interpretation that loses the optimum. Trade: the per-column weights are no longer interpretable as "probabilities" / a "convex combination", but the
-                # predictions stay optimal.
+                # interpretation that loses the optimum.
+                # Trade: the per-column weights are no longer interpretable as "probabilities" / a "convex combination", but the predictions stay optimal.
                 weights[:, k] = w_k
             else:
                 # Degenerate: NNLS returned all-zero (e.g. all component preds are exactly zero for this column). Fall back to equal-mean for THIS column only.

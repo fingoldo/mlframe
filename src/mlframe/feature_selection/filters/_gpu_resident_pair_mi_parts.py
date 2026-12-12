@@ -216,8 +216,9 @@ def _grand_fused_pair_mi_fused_part1(
     for start in range(0, len(_COMBOS), k_chunk):
         block = _COMBOS[start : start + k_chunk]
         blk = len(block)
-        # PASS 1: transient generate -> exact percentile edges -> discard the float matrix. Generate directly COLUMN-MAJOR (blk, n): the ONLY consumer here is the
-        # per-candidate percentile, and cp.percentile over a (blk, n) C-contiguous buffer along the CONTIGUOUS axis=1 sorts each candidate's n values coalesced
+        # PASS 1: transient generate -> exact percentile edges -> discard the float matrix. Generate directly
+        # COLUMN-MAJOR (blk, n): the ONLY consumer here is the per-candidate percentile, and cp.percentile over
+        # a (blk, n) C-contiguous buffer along the CONTIGUOUS axis=1 sorts each candidate's n values coalesced
         # - vs axis=0 over the (n, blk) row-major matrix, which sorts the STRIDED axis (cupy copies/transposes
         # it internally). Same value set per candidate -> BIT-IDENTICAL edges (and the (blk, nbins-1) edges_int
         # below is unchanged). cand is discarded straight after, so no (n, K) consumer sees the flipped layout.

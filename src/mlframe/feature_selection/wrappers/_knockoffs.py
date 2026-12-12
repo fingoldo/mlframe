@@ -94,9 +94,10 @@ def make_gaussian_knockoffs(X: pd.DataFrame | np.ndarray, random_state: int | No
     # Equicorrelated s: s_j = s for all j, where s = min(2*lambda_min, 1).
     eigvals = np.linalg.eigvalsh(Sigma)
     lam_min = float(max(eigvals[0], 1e-8))
-    # When Sigma is near-singular (anti-correlated pairs X_j = -X_k or 100% collinear copies), lam_min ~ 1e-8 -> s_val ~ 2e-8 -> X_tilde becomes ~ X (self-corr ~ 1,
-    # useless as knockoff). E8: when ``strict_lam_min=True``, RAISE instead of just warning - callers explicitly opting into knockoff selection get a hard signal that
-    # the knockoffs are degenerate; otherwise they get an empty support_ with no obvious cause.
+    # When Sigma is near-singular (anti-correlated pairs X_j = -X_k or 100% collinear copies),
+    # lam_min ~ 1e-8 -> s_val ~ 2e-8 -> X_tilde becomes ~ X (self-corr ~ 1, useless as knockoff).
+    # E8: when ``strict_lam_min=True``, RAISE instead of just warning - callers explicitly opting into knockoff
+    # selection get a hard signal that the knockoffs are degenerate; otherwise they get an empty support_ with no obvious cause.
     if lam_min < 1e-4:
         _msg = (
             "make_gaussian_knockoffs: input correlation matrix has "

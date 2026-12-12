@@ -83,8 +83,8 @@ def bench_rank(n_pos, n_neg):
         ry_self = stats.rankdata(y, method="average")
         return rx_all, ry_all, rx_self, ry_self
 
-    # Attempt: derive self-ranks from pooled argsort? Not possible in general. Document feasibility: self-rank of x depends only on x's internal order, pooled rank
-    # mixes y in -> no shared sort reuse without re-ranking.
+    # Attempt: derive self-ranks from pooled argsort? Not possible in general.
+    # Document feasibility: self-rank of x depends only on x's internal order, pooled rank mixes y in -> no shared sort reuse without re-ranking.
     res = old3()
     t_old = _best_of(old3, 1, repeats=5)
     return t_old, res

@@ -280,9 +280,9 @@ def _dispatch_batch_mi_with_noise_gate_impl_part1(
                 analytic_batch_noise_gate, analytic_null_enabled, analytic_null_applicable, pair_gate_min_n,
             )
             # Candidates are quantised to ``quantization_nbins`` (low, fixed cardinality); each column's OCCUPIED bins are <= that, so checking applicability with the
-            # declared count + occupied y bins is conservative (worst-case sparsest table) - if it passes here it passes per column. NOTE (P1-6): this APPLICABILITY check
-            # uses the DECLARED nbins (worst-case densest df -> smallest n/cells -> hardest to pass, i.e. safe direction), while ``analytic_batch_noise_gate`` later uses each
-            # column's OCCUPIED bx for the actual chi2 df. The two intentionally differ:
+            # declared count + occupied y bins is conservative (worst-case sparsest table) - if it passes here it passes per column.
+            # NOTE (P1-6): this APPLICABILITY check uses the DECLARED nbins (worst-case densest df -> smallest n/cells -> hardest to pass, i.e. safe direction), while
+            # ``analytic_batch_noise_gate`` later uses each column's OCCUPIED bx for the actual chi2 df. The two intentionally differ:
             # the gate-on check is the conservative bound, the per-column df is the exact one. freqs_y is the y-class frequency vector (bincount(classes_y)/total; zero for
             # absent labels), so its nonzero count IS the occupied-class count == np.unique( classes_y).size - O(nbins) instead of an O(n log n) np.unique over all n rows,
             # recomputed on every per-pair-batch analytic-gate dispatch (~1000x cheaper/call).

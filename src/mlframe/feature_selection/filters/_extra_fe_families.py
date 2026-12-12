@@ -678,7 +678,8 @@ def hybrid_conditional_residual_fe(
 # only beats a 16-knot over-parameterised spline that mlframe does NOT ship (and explicitly chose against - see the supervised-knots bench-reject in
 # _orth_extra_basis_fe._fit_spline_for_col). The cubic spline's own regularisation already subsumes the monotone prior, exactly as it subsumes RankGauss.
 # Complementarity control passes (isotonic loses on non-monotone y=x^2); noise control passes (admits 0). So NO Family-D isotonic kind / fe_isotonic_enable was
-# added. Don't re-attempt as a default-on feature. Numbers: D:/Temp/isotonic_results.md.
+# added. Don't re-attempt as a default-on feature.
+# Numbers: D:/Temp/isotonic_results.md.
 
 def engineered_name_rankgauss(col: str) -> str:
     """Canonical engineered-feature name for the rank-Gauss transform derived from ``col``."""

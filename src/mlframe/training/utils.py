@@ -173,7 +173,8 @@ def drop_columns_from_dataframe(
     return df
 
 
-# NOTE: save_mlframe_model and load_mlframe_model are in io.py Use: from .io import save_mlframe_model, load_mlframe_model
+# NOTE: save_mlframe_model and load_mlframe_model are in io.py
+# Use: from .io import save_mlframe_model, load_mlframe_model
 
 
 _NESTED_DTYPE_WARN_SEEN: set = set()

@@ -683,8 +683,9 @@ def _quadruplet_cross_recipe(X: pd.DataFrame, name: str, legs: list, basis: str)
         )
         return None
     col_i, col_j, col_k, col_l = legs
-    # Value-construction (recovers the basis preprocess params for recipe replay): always double precision, matching the fresh-path's own dtype (see
-    # generate_quadruplet_cross_basis_features). Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
+    # Value-construction (recovers the basis preprocess params for recipe replay): always
+    # double precision, matching the fresh-path's own dtype (see generate_quadruplet_cross_basis_features).
+    # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
     x_i, x_j, x_k, x_l = (_filled_f64(X[c]) for c in (col_i, col_j, col_k, col_l))
     if basis == "auto":
         try:

@@ -107,12 +107,13 @@ def _initialize_training_defaults(
 
 def _wrap_pipeline_for_pickle(metadata: dict) -> None:
     """Replace a polars-ds Pipeline in ``metadata`` by its JSON-serialising proxy when the JSON round-trip validates; otherwise leave it to standard pickling."""
-    # Wrap the polars-ds Pipeline with a JSON-serializing proxy BEFORE pickling. Pre-fix: pickle descended through every internal pl.Expr in the Pipeline, and on
-    # complex Pipeline state (Yeo-Johnson + dim_reducer + ordinal_encode over many categories) each PyExpr.__setstate__ took 100-200ms in polars' Rust deserializer.
-    # 19 such PyExprs = 2.2s load wall. Surfaced by a 100k binary_classification x lgb profile: load 2.27s, of which 2.21s sat in PyExpr.__setstate__. The proxy
-    # stores Pipeline.to_json() and reconstructs via from_json() on load -- 10x speedup on the same combo (2.27s -> 0.21s measured). Validate round-trip BEFORE
-    # wrapping: polars-ds from_json doesn't support all step types (e.g. some encoder variants raise ComputeError "could not deserialize input into an expression").
-    # When from_json roundtrip fails, fall through to standard pickle so correctness is never sacrificed for speed.
+    # Wrap the polars-ds Pipeline with a JSON-serializing proxy BEFORE pickling.
+    # Pre-fix: pickle descended through every internal pl.Expr in the Pipeline, and on complex Pipeline state (Yeo-Johnson + dim_reducer + ordinal_encode over many
+    # categories) each PyExpr.__setstate__ took 100-200ms in polars' Rust deserializer. 19 such PyExprs = 2.2s load wall. Surfaced by a 100k binary_classification x
+    # lgb profile: load 2.27s, of which 2.21s sat in PyExpr.__setstate__. The proxy stores Pipeline.to_json() and reconstructs via from_json() on load -- 10x speedup
+    # on the same combo (2.27s -> 0.21s measured). Validate round-trip BEFORE wrapping: polars-ds from_json doesn't support all step types (e.g. some encoder variants
+    # raise ComputeError "could not deserialize input into an expression"). When from_json roundtrip fails, fall through to standard pickle so correctness is never
+    # sacrificed for speed.
     _pipeline_orig = metadata.get("pipeline")
     if _pipeline_orig is not None:
         try:

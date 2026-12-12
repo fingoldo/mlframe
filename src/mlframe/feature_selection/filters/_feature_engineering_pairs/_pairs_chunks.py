@@ -394,10 +394,10 @@ def _compute_one_fe_chunk_part1(
                     int(quantization_nbins),
                     dtype=_code_dtype_gpu,
                     # The downstream survivor / usability / ext-val stages read the CONTINUOUS candidate columns from the chunk buffer, so fill it with the GPU-materialised float
-                    # matrix (this is the bandwidth-bound op the GPU replaces). The buffer is then exactly what the CPU njit path would have produced (bit-identical). RESIDENCY
-                    # DEFERRAL (gated, ``defer_float``): skip this (n,K) float D2H entirely; the caller RE-MATERIALISES on the GPU (``_fe_materialise_block_gpu``) only the few buffer
-                    # columns it actually reads, from the (a_col,b_col,op_code) metadata returned below - BIT-IDENTICAL bytes (same kernel) so selection is unchanged. See the
-                    # residency map in _gpu_resident_fe.py.
+                    # matrix (this is the bandwidth-bound op the GPU replaces). The buffer is then exactly what the CPU njit path would have produced (bit-identical).
+                    # RESIDENCY DEFERRAL (gated, ``defer_float``): skip this (n,K) float D2H entirely; the caller RE-MATERIALISES on the GPU (``_fe_materialise_block_gpu``) only the
+                    # few buffer columns it actually reads, from the (a_col,b_col,op_code) metadata returned below - BIT-IDENTICAL bytes (same kernel) so selection is unchanged. See
+                    # the residency map in _gpu_resident_fe.py.
                     out_cand=None if defer_float else chunk_buffer[:, :col],
                 )
                 _gpu_materialise_done = True

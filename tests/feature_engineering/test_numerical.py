@@ -667,7 +667,8 @@ class TestFunctionalCorrectness:
 
     def test_profit_factor_known_trades(self):
         """Test profit factor with known gains/losses."""
-        # Gains: 10, 20 = 30 Losses: -5, -10 = -15 Profit factor = 30 / 15 = 2.0
+        # Gains: 10, 20 = 30
+        # Losses: -5, -10 = -15 Profit factor = 30 / 15 = 2.0
         arr = np.array([10.0, -5.0, 20.0, -10.0], dtype=np.float64)
         result = compute_numerical_aggregates_numba(arr, return_profit_factor=True)
         names = get_basic_feature_names(return_profit_factor=True)

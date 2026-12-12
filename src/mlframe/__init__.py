@@ -287,9 +287,10 @@ def _disable_broken_cupy() -> None:
         # ``None`` entry as a negative-cache marker -- documented behaviour since Python 2.x, still maintained in 3.12+ and 3.13. The data-model deprecation note about
         # "non-module objects in sys.modules" applies to arbitrary objects, not the explicit ``None`` sentinel; the CPython ``_find_and_load`` path checks for ``None``
         # BEFORE the module-type assertion (see ``Lib/importlib/_bootstrap.py`` in 3.12 / 3.13 source: ``if spec is _NEEDS_LOADING and name in sys.modules: ... if module
-        # is None: raise ImportError(...)``). mlframe's 22 GPU call sites already handle ``ImportError`` as a CPU fallback signal, so the ``None`` poisoning is the
-        # cheapest primitive available -- cheaper than installing a ``_SoftBan`` proxy module that would intercept attribute access (the cost of which would be paid on
-        # every ``cupy.<thing>`` reference even where the caller already wrapped in ``try / except ImportError``).
+        # is
+        # None: raise ImportError(...)``). mlframe's 22 GPU call sites already handle ``ImportError`` as a CPU fallback signal, so the ``None`` poisoning is the cheapest
+        # primitive available -- cheaper than installing a ``_SoftBan`` proxy module that would intercept attribute access (the cost of which would be paid on every
+        # ``cupy.<thing>`` reference even where the caller already wrapped in ``try / except ImportError``).
         sys.modules["cupy"] = None  # type: ignore[assignment]
 
 

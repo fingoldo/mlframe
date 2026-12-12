@@ -123,10 +123,10 @@ def accuracy_ratio(y_true: np.ndarray, y_score: np.ndarray) -> float:
     # Tie-fold the per-row TP contribution: within each equal-score block, spread the block's positives uniformly across its rows (each row ->
     # block_positives/block_size) so the cumulative-TP curve is a straight chord across the block. Folding the raw cumsum's intra-block partial sums (their mean) is
     # NOT order-invariant because the partial sums themselves depend on intra-tie order; spreading the contribution first is. This mirrors the mid-rank tie-averaging
-    # fast_roc_auc uses, so the CAP area no longer depends on arbitrary intra-tie ordering and AR == 2*AUC-1 holds exactly on ties. Vectorised tie-fold: ys_s is
-    # sorted, so equal-score rows form contiguous blocks. Replace each block's TP contribution with the block mean via one reduceat over the block starts (56x over
-    # the per-row Python loop at n=60k, bit-identical -- block_sum/block_size == the loop's sum/m, and singleton blocks map to themselves). This metric is hot under
-    # the bootstrap-CI and per-fold reporting paths.
+    # fast_roc_auc uses, so the CAP area no longer depends on arbitrary intra-tie ordering and AR == 2*AUC-1 holds exactly on ties.
+    # Vectorised tie-fold: ys_s is sorted, so equal-score rows form contiguous blocks. Replace each block's TP contribution with the block mean via one reduceat over
+    # the block starts (56x over the per-row Python loop at n=60k, bit-identical -- block_sum/block_size == the loop's sum/m, and singleton blocks map to themselves).
+    # This metric is hot under the bootstrap-CI and per-fold reporting paths.
     _change = np.empty(n, dtype=bool)
     _change[0] = True
     np.not_equal(ys_s[1:], ys_s[:-1], out=_change[1:])
@@ -134,7 +134,8 @@ def accuracy_ratio(y_true: np.ndarray, y_score: np.ndarray) -> float:
     _block_sum = np.add.reduceat(yt_s, _starts)
     _block_size = np.diff(np.append(_starts, n))
     yt_s = np.repeat(_block_sum / _block_size, _block_size)
-    # CAP curve y-axis: cumulative true positive ratio (TP_k / n_pos) x-axis: cumulative population (k/n), equally spaced by construction.
+    # CAP curve y-axis: cumulative true positive ratio (TP_k / n_pos)
+    # x-axis: cumulative population (k/n), equally spaced by construction.
     cum_tp = np.cumsum(yt_s) / n_pos
     # Prepend 0 so the trapezoid starts at the origin.
     cum_tp = np.concatenate(([0.0], cum_tp))

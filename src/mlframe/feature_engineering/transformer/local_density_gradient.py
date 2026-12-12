@@ -111,9 +111,9 @@ def compute_local_density_gradient_features(
 
         # Now compute query features
         q_dists, q_idx = nn.kneighbors(Xq_s)  # (n_q, k_eff + 1)
-        # For query rows, drop the self-match if Xq is part of Xt (only happens in Mode A val fold which isn't part of train_idx) Conservative: use neighbors[:, :k_eff]
-        # which are the k nearest (still includes possible self if Xq == Xt rows) Since Mode A query is val_idx and we built NN on train_idx, val rows are NOT in the NN
-        # graph → no self-match. Use neighbors[:, :k_eff] uniformly.
+        # For query rows, drop the self-match if Xq is part of Xt (only happens in Mode A val fold which isn't part of train_idx)
+        # Conservative: use neighbors[:, :k_eff] which are the k nearest (still includes possible self if Xq == Xt rows) Since Mode A query is val_idx and we built NN on
+        # train_idx, val rows are NOT in the NN graph → no self-match. Use neighbors[:, :k_eff] uniformly.
         q_dist_to_kth = np.maximum(q_dists[:, k_eff - 1].astype(np.float32), np.float32(1e-9))
         log_density_query = (-d * np.log(q_dist_to_kth)).astype(np.float32)
 

@@ -154,11 +154,11 @@ def _run_sffs_swap_stage(
     ndigits: int,
 ) -> None:
     """Run the optional SFFS swap pass in place; the final subset is chosen later by ``select_optimal_nfeatures_`` from the updated score dicts."""
-    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best. ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping. E2: when val_cv is
-    # set AND the estimator actually uses early stopping (CB / LGB / XGB), the bare cross_val_score used in _sffs_swap_pass trains to convergence with no ES, so any
-    # accepted swap may be an artifact of letting the swap-in feature overfit relative to the ES-bounded best subset. Skip swap on those configurations. Estimators
-    # like LR don't use val_cv even when early_stopping_val_nsplits is set - the gate must check BOTH the knob AND the estimator type. Opt-out via
-    # self.swap_top_k_allow_no_es=True for benchmarking.
+    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best. ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping.
+    # E2: when val_cv is set AND the estimator actually uses early stopping (CB / LGB / XGB), the bare cross_val_score used in _sffs_swap_pass trains to convergence
+    # with no ES, so any accepted swap may be an artifact of letting the swap-in feature overfit relative to the ES-bounded best subset. Skip swap on those
+    # configurations. Estimators like LR don't use val_cv even when early_stopping_val_nsplits is set - the gate must check BOTH the knob AND the estimator type.
+    # Opt-out via self.swap_top_k_allow_no_es=True for benchmarking.
     _val_cv_knob_set = bool(getattr(self, "early_stopping_val_nsplits", None))
     try:
         from mlframe.core.helpers import has_early_stopping_support as _has_es

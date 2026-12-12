@@ -270,10 +270,10 @@ def _score_encoded_features_heldout(_cf_tr, _cf_va, _cf_base, _cf_y, _cf_names, 
             _cidx = _cf_cols_index.get(_cn)
             if _cidx is None or _cidx in _cf_sv_set or _cn in _cf_sel_names:
                 continue
-            # Prefer the full-precision continuous value (same source the baseline design above uses for already-selected columns) over the nbins-quantized screening code:
-            # quantile bin-edge digitization is not exactly tie-invariant across a monotone rescale of a duplicate-heavy column (e.g. a count encoding vs its count/n
-            # frequency twin can land in a different number of effective bins from floating-point edge-coincidence ties), which made this R^2 probe - and hence the rescue -
-            # diverge between two info- equivalent encodings. The raw column is still available in X at this point.
+            # Prefer the full-precision continuous value (same source the baseline design above uses for already-selected columns) over the
+            # nbins-quantized screening code: quantile bin-edge digitization is not exactly tie-invariant across a monotone rescale of a duplicate-heavy column (e.g. a count
+            # encoding vs its count/n frequency twin can land in a different number of effective bins from floating-point edge-coincidence ties), which made this R^2 probe -
+            # and hence the rescue - diverge between two info- equivalent encodings. The raw column is still available in X at this point.
             _cvv_raw = _eng_continuous_snapshot.get(_cn)
             if _cvv_raw is None and _cn in X.columns:
                 try:

@@ -539,7 +539,8 @@ class TestPipelineConfigurations:
                 verbose=0,
             )
 
-            # Verify pipeline completes successfully Note: Pipeline may not actually impute if imputer is not configured
+            # Verify pipeline completes successfully
+            # Note: Pipeline may not actually impute if imputer is not configured
             assert len(train_transformed) == len(train_df)
 
 

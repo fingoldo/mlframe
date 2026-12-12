@@ -75,6 +75,6 @@ def test_suite_linear_reaches_floor_with_usability_aware_mrmr():
     # occupy multiple shortlist slots at once, crowding out a genuinely different-signal candidate before the CV-MAE commit stage ever got to evaluate it.
     # Fixed by adding the same |corr|>diversity_corr near-duplicate rejection
     # build_usability_candidate_pool already applies at pool-construction time to the per-step shortlist ranking too (new `shortlist_diversity_corr` param, default
-    # 0.97, mirrored into both the CPU path and its GPU-resident twins for the documented selection-equivalence contract). Verified: mae drops 0.0757 -> 0.0749 with
-    # this fix, clearing the original 0.075 floor again.
+    # 0.97, mirrored into both the CPU path and its GPU-resident twins for the documented selection-equivalence contract).
+    # Verified: mae drops 0.0757 -> 0.0749 with this fix, clearing the original 0.075 floor again.
     assert mae <= 0.075, f"suite linear test MAE {mae:.4f} did not approach the f/5 floor (~0.05) with the usability-aware union (pure-MI baseline is ~0.099)"

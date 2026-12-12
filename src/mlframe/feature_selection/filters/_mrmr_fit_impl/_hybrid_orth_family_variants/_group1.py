@@ -225,9 +225,10 @@ def _hybrid_orth_family_variants_group1_part1(
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_triplet", _t_exc)
-    # Layer 77 — QUADRUPLET (4-way) cross-basis FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable): captures genuine 4-way interactions like 4-way
-    # XOR (every triplet marginal MI is zero by symmetry, only the He_1^4 cell carries signal) and revenue = price*qty*count*discount. O(seed_k^4 * deg^4) candidate
-    # count is bounded by seed_k=4 default. Recipes (``orth_quadruplet_cross``) replay from X only, no y.
+    # Layer 77 — QUADRUPLET (4-way) cross-basis FE stage.
+    # Independent opt-in (does NOT require fe_hybrid_orth_enable): captures genuine 4-way interactions like 4-way XOR (every triplet marginal MI is zero by symmetry,
+    # only the He_1^4 cell carries signal) and revenue = price*qty*count*discount. O(seed_k^4 * deg^4) candidate count is bounded by seed_k=4 default. Recipes
+    # (``orth_quadruplet_cross``) replay from X only, no y.
     X = _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
     # Layer 78 — ADAPTIVE-ARITY cross-basis FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable). When active, the stage enumerates arity
     # 2..max_arity per seed tuple and keeps ONLY the winning arity per maximal signal set (a higher arity is emitted iff its MI strictly beats every lower-arity

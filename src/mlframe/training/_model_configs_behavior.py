@@ -96,8 +96,8 @@ class TrainingBehaviorConfig(BaseConfig):
     distribution_driven_estimator: bool = False
     # When a regression target sits on a point mass at its minimum for at least half its train rows (a zero-inflated amount), also train a HurdleRegressor for that
     # target: a classifier for whether the event happened and a regressor for its magnitude. Against a plain LightGBM on raw y it ranks rows better and never predicts
-    # a negative amount, at equal RMSE (test_biz_val_hurdle_suite); against log-scale fits, which collapse on this shape, it keeps the spread. Default ON: it adds one
-    # model, and only for targets of that shape.
+    # a negative amount, at equal RMSE (test_biz_val_hurdle_suite); against log-scale fits, which collapse on this shape, it keeps the spread.
+    # Default ON: it adds one model, and only for targets of that shape.
     hurdle_for_zero_inflated: bool = True
     prefer_cpu_for_lightgbm: bool = True
     prefer_cpu_for_xgboost: bool = False
@@ -196,9 +196,10 @@ class TrainingBehaviorConfig(BaseConfig):
 
     # Default True: align Polars Categorical dicts across train/val/test via shared pl.Enum(union_of_categories) before model training. Mechanism not fully understood
     # but empirically prevents a silent process kill on Windows when XGB constructs val IterativeDMatrix with ref=train on large frames (7.3M+ rows, 15+ cat
-    # features). Theory: pl.Categorical assigns physical codes per-Series (order-of-first-occurrence), so the same string can have different physical codes in train
-    # vs val vs test. XGB's native layer at scale appears to treat val's physical codes as indices into train's bin structure without re-reading the dict, corrupting
-    # memory. pl.Enum(list) enforces a shared dict by construction so physical codes are consistent across splits. Disable to reproduce the pre-fix behavior or if the
+    # features).
+    # Theory: pl.Categorical assigns physical codes per-Series (order-of-first-occurrence), so the same string can have different physical codes in train vs val vs
+    # test. XGB's native layer at scale appears to treat val's physical codes as indices into train's bin structure without re-reading the dict, corrupting memory.
+    # pl.Enum(list) enforces a shared dict by construction so physical codes are consistent across splits. Disable to reproduce the pre-fix behavior or if the
     # alignment cost (O(n_rows) per cat column) is prohibitive.
     align_polars_categorical_dicts: bool = True
 

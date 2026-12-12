@@ -196,8 +196,9 @@ def per_group_shift(
     sort_idx, starts, ends = iter_group_segments(group_ids)
     # bench-attempt-rejected (2026-06-23): a fully-vectorized rewrite (within-group rank via np.repeat(starts, seg_lens), masked gather/scatter, no per-group loop) is
     # bit-identical but NOT faster -- it allocates several full-length intp arrays (arange + repeat + rank + valid mask + masked index sets) so it is memory-bandwidth
-    # bound, while the dominant cost (iter_group_segments' sort) is shared. Measured best-of-5 (bench_per_group_shift_vectorized_iter135.py): 10M/200k groups
-    # 1.10x (lag) / 0.96x (lead); 1M/20k 1.02x / 0.96x; 1M/5-groups 0.43x / 0.37x. The few-groups case regresses 2.3x. Net no-win + uglier; loop kept.
+    # bound, while the dominant cost (iter_group_segments' sort) is shared.
+    # Measured best-of-5 (bench_per_group_shift_vectorized_iter135.py): 10M/200k groups 1.10x (lag) / 0.96x (lead); 1M/20k 1.02x / 0.96x; 1M/5-groups 0.43x / 0.37x.
+    # The few-groups case regresses 2.3x. Net no-win + uglier; loop kept.
     for s, e in zip(starts, ends):
         seg_idx = sort_idx[s:e]
         seg_len = seg_idx.size

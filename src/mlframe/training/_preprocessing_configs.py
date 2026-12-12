@@ -136,10 +136,10 @@ class TrainingSplitConfig(BaseConfig):
     # (train-minus-calib) so calib rows are leakage-free, and finalize auto-fits a post-hoc isotonic calibrator per per-target model on this slice. None/0 -> no
     # carve, behaviour unchanged.
     calib_size: Optional[float] = Field(default=None, ge=0.0, lt=1.0)
-    # Second DISJOINT holdout (from the TRAIN portion, like calib) reserved for CONFORMAL residuals of the already-recalibrated shipped predictor: calib_size fits the
-    # recalibration map g, conformal_size scores g(model) so the interval reflects what ships (sharing one slice makes residuals in-sample for g -> optimistic
-    # coverage). None/0 -> finalize falls back to the calib slice (regression-safe until g exists) or to CV+/OOF residuals. Carved by the SAME structure-aware
-    # splitter (group-disjoint / forward-walk).
+    # Second DISJOINT holdout (from the TRAIN portion, like calib) reserved for CONFORMAL residuals of the
+    # already-recalibrated shipped predictor: calib_size fits the recalibration map g, conformal_size scores g(model) so the interval reflects what ships (sharing one
+    # slice makes residuals in-sample for g -> optimistic coverage). None/0 -> finalize falls back to the calib slice (regression-safe until g exists) or to CV+/OOF
+    # residuals. Carved by the SAME structure-aware splitter (group-disjoint / forward-walk).
     #
     # NOT YET WIRED. Nothing in src/ reads this field: the production split path is ``splitting.make_train_test_split`` -> ``_split_helpers._carve_calib_from_train``,
     # which carves the calib slice only, and the structure-aware carvers in ``_conformal_split.py`` have no production call site. A non-zero value is therefore
@@ -570,9 +570,10 @@ class PreprocessingExtensionsConfig(BaseConfig):
     memory_safety_max_features: int = 100_000
     # iter-69 byte-aware guard: PolynomialFeatures' projected column count alone (memory_safety_max_features) doesn't capture the actual byte-cost of the dense output
     # array (= n_samples * projected * 8 for float64). On wide post-onehot frames at modest degree=2 the column count stays under 100_000 but the dense output is a 1+
-    # GiB ndarray that the env can't allocate. ``memory_safety_max_bytes`` adds a bytes-aware soft cap: at fit-time, if n_samples * projected * 8 exceeds this cap,
-    # ``apply_preprocessing_extensions`` auto-tunes the polynomial step downward (flip interaction_only, decrement degree, skip the step) instead of letting the
-    # allocation crash. Default 500 MB targets a generous CI envelope; lower for tight environments or raise for fat boxes. ``None`` disables the byte guard entirely.
+    # GiB ndarray that the env can't allocate. ``memory_safety_max_bytes`` adds a
+    # bytes-aware soft cap: at fit-time, if n_samples * projected * 8 exceeds this cap, ``apply_preprocessing_extensions`` auto-tunes the polynomial step downward
+    # (flip interaction_only, decrement degree, skip the step) instead of letting the allocation crash. Default 500 MB targets a generous CI envelope; lower for tight
+    # environments or raise for fat boxes. ``None`` disables the byte guard entirely.
     memory_safety_max_bytes: Optional[int] = 500_000_000
     verbose_logging: bool = True
     # PySR symbolic regression -- discovers human-readable equations from the data and adds their output as new numeric features. Requires Julia +
@@ -587,8 +588,9 @@ class PreprocessingExtensionsConfig(BaseConfig):
         "the typed pysr_* fields below cover the common speed/quality knobs)",
     )
 
-    # Typed PySR knobs (None = use the in-suite default applied in pipeline.py:_apply_pysr_fe). Merge order: pipeline.py defaults < these typed fields < pysr_params
-    # dict. Power users keep the raw pysr_params escape hatch; typical callers only ever touch these fields.
+    # Typed PySR knobs (None = use the in-suite default applied in pipeline.py:_apply_pysr_fe).
+    # Merge order: pipeline.py defaults < these typed fields < pysr_params dict. Power users keep the
+    # raw pysr_params escape hatch; typical callers only ever touch these fields.
     pysr_sample_size: Optional[int] = Field(
         default=None,
         description="Rows fed into PySR (random subsample when train > N). Default 200_000. With "

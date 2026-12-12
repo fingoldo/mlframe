@@ -267,8 +267,9 @@ class TestCompositeXMRMRNoFE:
         # MRMR should keep at least one base/structural feature.
         selected = X.columns[mrmr.support_].tolist()
         assert len(selected) >= 1
-        # Composite discovery on the MRMR-selected subset. Seeded fixture: MRMR keeps `base` today. A skip here would stop testing the composite downstream the day an
-        # MRMR change dropped the dominant base, which is exactly the interaction this test exists to watch.
+        # Composite discovery on the MRMR-selected subset.
+        # Seeded fixture: MRMR keeps `base` today. A skip here would stop testing the composite downstream the day an MRMR
+        # change dropped the dominant base, which is exactly the interaction this test exists to watch.
         assert "base" in selected, f"MRMR dropped the dominant base column; selected={selected}"
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,
@@ -306,8 +307,8 @@ class TestCompositeXMRMRNoFE:
         mrmr.fit(X, y)
         selected = X.columns[mrmr.support_].tolist()
         assert len(selected) >= 1
-        # Verify selected subset is sensible (excludes pure-noise x4 / x5 in expectation). Permissive: MRMR may pick anything depending on noise; the contract here is
-        # that MRMR ran without crashing on binary y.
+        # Verify selected subset is sensible (excludes pure-noise x4 / x5 in expectation).
+        # Permissive: MRMR may pick anything depending on noise; the contract here is that MRMR ran without crashing on binary y.
 
 
 # ----------------------------------------------------------------------

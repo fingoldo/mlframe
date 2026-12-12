@@ -358,8 +358,8 @@ def _oof_encode_column(
     inverse: np.ndarray, y_arr: np.ndarray, n_cats: int, smoothing: float,
 ) -> dict[str, np.ndarray]:
     """Out-of-fold encoding of one column: for each fold, per-category statistics from the other folds are applied to that fold's rows; returns ``{stat: oof_values}``."""
-    # OOF encoding: for each fold f, compute per-category statistics from rows in folds != f and apply to rows in fold f. Intentional float64: target statistic and
-    # encoded values stay float64, matching the fit-time encoding exactly
+    # OOF encoding: for each fold f, compute per-category statistics from rows in folds != f and apply to rows in fold f.
+    # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
     oof = {s: np.full(n, global_stats[s], dtype=np.float64) for s in stats}
     for f in range(int(n_folds)):
         test_idx = fold_test_idx[f]
@@ -583,8 +583,8 @@ def apply_target_encoding(
         return vals[inv]
     cats = _column_to_str(col_series)
     # Vectorized lookup: pd.Series.map resolves the dict once per row in C, with unseen categories -> NaN -> global_mean, replacing the per-row Python dict.get loop.
-    # Bit-identical (same key -> same value; the str-keyed lookup and NaN-fill reproduce the dict.get(default) semantics exactly). Intentional float64: target
-    # statistic and encoded values stay float64, matching the fit-time encoding exactly
+    # Bit-identical (same key -> same value; the str-keyed lookup and NaN-fill reproduce the dict.get(default) semantics exactly).
+    # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
     out = pd.Series(cats, copy=False).map(lookup).fillna(global_mean).to_numpy(dtype=np.float64)
     return np.asarray(out)
 

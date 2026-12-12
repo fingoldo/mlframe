@@ -253,8 +253,9 @@ class TestIdentityCacheYFingerprintOption:
         y = rng.normal(size=500)
         fp_64 = _mrmr_compute_y_fingerprint_sample(y.astype(np.float64))
         _mrmr_compute_y_fingerprint_sample(y.astype(np.float32))
-        # 6-decimal rounding inside the fingerprint means tiny dtype-cast noise doesn't flip the hash. (Strict equality would be brittle; just verify they're close to the
-        # same hash family.) Loose: at least one of them is reproducible across two calls.
+        # 6-decimal rounding inside the fingerprint means tiny dtype-cast noise doesn't flip the hash.
+        # (Strict equality would be brittle; just verify they're close to the same hash family.)
+        # Loose: at least one of them is reproducible across two calls.
         fp_64_again = _mrmr_compute_y_fingerprint_sample(y.astype(np.float64))
         assert fp_64 == fp_64_again
 

@@ -234,8 +234,8 @@ class TestRendererDoesNotMutateBackend:
         src = Path(_renderer_mod.__file__)
         assert src.exists(), f"renderer source unexpectedly missing at {src}"
         text = src.read_text(encoding="utf-8")
-        # Allow ``matplotlib.use`` ONLY inside comments / docstrings. The simplest lock: there must be NO ``matplotlib.use(`` call outside a string / comment context.
-        # Crude but effective: count uncommented occurrences.
+        # Allow ``matplotlib.use`` ONLY inside comments / docstrings.
+        # The simplest lock: there must be NO ``matplotlib.use(`` call outside a string / comment context. Crude but effective: count uncommented occurrences.
         lines = text.splitlines()
         offending = [(i + 1, line) for i, line in enumerate(lines) if "matplotlib.use(" in line and not line.lstrip().startswith("#")]
         assert not offending, (

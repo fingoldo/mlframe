@@ -135,7 +135,8 @@ def compute_local_curvature_features(
                 coef_quad, _, _, _ = np.linalg.lstsq(A_quad, nbr_y, rcond=None)
                 pred_quad = A_quad @ coef_quad
                 resid_quad = float(np.sum((nbr_y - pred_quad) ** 2))
-                # Build H from quad coefficients Quad coefs index: linear has 1 + d coefs; then quad coefs in order (i, j) for i <= j
+                # Build H from quad coefficients
+                # Quad coefs index: linear has 1 + d coefs; then quad coefs in order (i, j) for i <= j
                 quad_coefs = coef_quad[1 + d :]
                 # Off-diagonal entries get the raw coef on both sides; diagonal entries get 2*coef (second derivative = 2*a_ii for the x_i^2 coef).
                 H = np.diag(2.0 * quad_coefs) if diag_identifiable else hessian_from_quad_coefs(quad_coefs, iu, ju, diag_mask, d)

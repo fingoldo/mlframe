@@ -22,7 +22,8 @@ from mlframe.training import configs as configs_module
 # Hard whitelist for parameter-line-but-no-field cases that are intentional (e.g. ``model_config`` is a pydantic-internal that some authors document anyway). Keep
 # short — every entry is a documentation-honesty waiver.
 _DOCSTRING_PSEUDO_PARAMS: dict[str, str] = {
-    # Pydantic internals — listed in some docstrings but not user-facing fields. Documented intentionally where they appear. Format: "ClassName.param_name": "reason"
+    # Pydantic internals — listed in some docstrings but not user-facing fields. Documented intentionally where they appear.
+    # Format: "ClassName.param_name": "reason"
 }
 
 # Numpydoc ``Parameters ----------`` section markers.

@@ -203,8 +203,8 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
                         from .._fe_gpu_batch import multi_gpu_fe_batch_mi
                         from .._fe_gpu_batch._devices import fe_gpu_f32_enabled
                         # X_dense is the FINITE-filtered dense subset (finite_per_col) -> scrub=False skips cupy's full-array nan scan (~12% of the GPU MI wall) that would otherwise be a
-                        # pure no-op cost here. f32 opt-in (MLFRAME_FE_VRAM_F32): ~2.2x faster, selection-equivalent (Spearman rank 1.0). Intentional float64: GPU f64 MI path: cupy/numpy
-                        # buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
+                        # pure no-op cost here. f32 opt-in (MLFRAME_FE_VRAM_F32): ~2.2x faster, selection-equivalent (Spearman rank 1.0).
+                        # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
                         _gpu_dt = np.float32 if (fe_gpu_f32_enabled() or X_dense.dtype == np.float32) else np.float64  # a float32 matrix is scored as such: no host up-cast to double and half the upload
                         mis[dense_cols] = multi_gpu_fe_batch_mi(X_dense, y_i64, nbins, scrub=False, dtype=_gpu_dt)
                     elif _fe_edge_binning_enabled():
@@ -389,10 +389,10 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
     # the resident GPU plug-in kernel (host candidate matrix -> device once -> resident percentile-edge binning + plug-in MI), so EVERY _mi_classif_batch caller
     # (gate-grid, pairwise-modular, perm-null, unified-gate, chunked) becomes GPU. Selection-equivalent to the CPU njit (percentile-edge vs rank binning; recipe-hash
     # byte-identical in the bench-note force-test). Falls back to the CPU njit on any GPU failure / when STRICT is off (the default path stays byte-for-byte the numba
-    # batch). Launches rise (priority #2) but residency is the goal. Narrow device-fault set (FIX1): the prior broad ``except Exception: pass`` here SWALLOWED the
-    # ValueError that ``_assert_codes_in_range`` raises on a -1 / out-of-range code, silently degrading a genuine OOB (illegal-address) bug to the CPU njit and
-    # DEFEATING the guard added in 6c127567. Catch only genuine cupy/device faults below so a true device error still falls back to CPU, while a ValueError/IndexError
-    # (real OOB / logic bug) propagates to surface.
+    # batch). Launches rise (priority #2) but residency is the goal.
+    # Narrow device-fault set (FIX1): the prior broad ``except Exception: pass`` here SWALLOWED the ValueError that ``_assert_codes_in_range`` raises on a -1 /
+    # out-of-range code, silently degrading a genuine OOB (illegal-address) bug to the CPU njit and DEFEATING the guard added in 6c127567. Catch only genuine
+    # cupy/device faults below so a true device error still falls back to CPU, while a ValueError/IndexError (real OOB / logic bug) propagates to surface.
     _DEV_ERRS = _device_error_classes()
     _strict_on = False
     try:

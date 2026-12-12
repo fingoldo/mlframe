@@ -209,8 +209,9 @@ def _patch_dataset_constructors_with_logging() -> None:
                 # INFO is the LEAST restrictive level this wrapper ever logs at (the internal-loop branch further demotes to DEBUG, never promotes past INFO), so if INFO is
                 # disabled neither branch can ever fire -- skip the stack-walking introspection (_infer_callsite and the internal-loop stack scan, up to 60 frames each) entirely
                 # rather than computing args nobody reads. Default logging config (root level WARNING) hits this on every DMatrix/Pool/Dataset build; a caller who raises this
-                # logger to INFO/DEBUG is unaffected (both branches still run). NOTE: must be an `if`, not an early `return` -- this is inside the wrapped __init__'s `finally`,
-                # and a `return` there would silently swallow any exception orig_init raised.
+                # logger to INFO/DEBUG is unaffected (both branches still run).
+                # NOTE: must be an `if`, not an early `return` -- this is inside the wrapped __init__'s
+                # `finally`, and a `return` there would silently swallow any exception orig_init raised.
                 if _build_logger.isEnabledFor(logging.INFO):
                     shape = _infer_shape(args, kwargs)
                     callsite = _infer_callsite()

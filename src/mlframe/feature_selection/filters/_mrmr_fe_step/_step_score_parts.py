@@ -157,10 +157,10 @@ def _materialise_and_fina_step3_single_column_reduces(self, st, prospective_addi
     # DataFrame silently grows engineered columns after ``MRMR().fit(df, y)`` (and the leak bled across fits that reused one frame). Copy ONCE, up front, only when at
     # least one pair actually produced an engineered column. Polars (``.with_columns``) already returns a fresh frame, and the ndarray path never appends to X.
     # ``_x_is_owned`` tracks whether ``X`` is already a private (copied) frame: the first pandas materialise copies once; the later escalation / additive-fusion
-    # blocks then mutate that same private frame in place instead of copying it again (three full-frame copies collapse to one). SHALLOW: every write below assigns a
-    # NEW engineered column name, never an existing one, so the private frame only needs its own column index. A deep copy duplicated the caller's whole frame, which
-    # on the 100GB frames this package is built for is the one thing it must not do; sharing the existing columns' buffers and adding to the copy leaves the caller's
-    # frame untouched just the same.
+    # blocks then mutate that same private frame in place instead of copying it again (three full-frame copies collapse to one).
+    # SHALLOW: every write below assigns a NEW engineered column name, never an existing one, so the private frame only needs its own column
+    # index. A deep copy duplicated the caller's whole frame, which on the 100GB frames this package is built for is the one thing it must not
+    # do; sharing the existing columns' buffers and adding to the copy leaves the caller's frame untouched just the same.
     st._x_is_owned = False
     return prospective_additions
 

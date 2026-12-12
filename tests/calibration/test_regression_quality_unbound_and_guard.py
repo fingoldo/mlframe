@@ -64,8 +64,9 @@ def test_competing_probs_single_class_does_not_index_crash():
 
 def test_multiclass_skip_plotting_does_not_index_none_ax_probs():
     # Bug: `ax=ax_probs if nclasses == 1 else ax_probs[plot_idx]` evaluated the indexing expression eagerly regardless of `skip_plotting`. With skip_plotting=True and
-    # nclasses > 1, ax_probs is None (the plotting branch is skipped entirely), so `ax_probs[plot_idx]` raised TypeError: 'NoneType' object is not subscriptable, even
-    # though ax is never used downstream when skip_plotting=True. Fixed by short-circuiting to None when skip_plotting.
+    # nclasses > 1, ax_probs is None (the plotting branch is skipped entirely), so `ax_probs[plot_idx]` raised
+    # TypeError: 'NoneType' object is not subscriptable, even though ax is never used downstream
+    # when skip_plotting=True. Fixed by short-circuiting to None when skip_plotting.
     """Multiclass skip plotting does not index none ax probs."""
     rng = np.random.default_rng(0)
     n = 300

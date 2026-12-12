@@ -366,7 +366,8 @@ class TestTimeseriesFixes:
             forward_direction=False,
         )
 
-        # Pre-fix code would produce zero calls (break terminated the loop on first miss). Post-fix: at least one call for the existing_var window.
+        # Pre-fix code would produce zero calls (break terminated the loop on first miss).
+        # Post-fix: at least one call for the existing_var window.
         assert len(calls) >= 1, "missing_var miss aborted the entire loop instead of `continue`-ing"
         # And the call MUST be for existing_var (which the bug would have skipped).
         assert any("existing_var" in name for name in calls), f"calls={calls}"

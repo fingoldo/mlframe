@@ -143,7 +143,8 @@ def _fe_stage_cascade_mid_b_part1(
     if not _group_distance_elsewhere:
         X_acc = _fe_merge_new_columns(X_acc, _stage_group_distance(self, _fe_family_on, X, _y_np, _group_distance_pre_recipes, verbose), X)
 
-    # Layer 104: THREE new recipe-based FE families. Family D: conditional dispersion / 2nd-moment.
+    # Layer 104: THREE new recipe-based FE families.
+    # Family D: conditional dispersion / 2nd-moment.
     self.rare_category_features_ = []
     self.conditional_residual_features_ = []
     self.conditional_dispersion_features_ = []
@@ -601,10 +602,10 @@ def _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols
                 # RAW columns only (fix, mirrors the extra-basis stage's guard at the hybrid_orth call above): the step input can carry poly/fourier/spline/hinge engineered
                 # columns, so the all-numeric default scope emitted NESTED recipes (e.g. ``x0__p2sin1__haar_j3k5`` - a Haar leg of an engineered Fourier column) whose 1-deep
                 # replay cannot order the parent materialisation and raised KeyError('x0__p2sin1') at transform() time whenever the parent was not itself selected. Scoping to
-                # ``feature_names_in_`` keeps every wavelet recipe 1-deep and replayable. NOTE: ``self.feature_names_in_`` is not assigned until the target-injection block far
-                # below, so scope to the raw pre-FE column snapshot, as the conditional-dispersion stage does. Excluding the ``hybrid_orth_features_`` ledger was not enough:
-                # ``mi_greedy_features_`` is never merged into it and MI-greedy runs earlier in the cascade, so a Haar leg could still be built on an MI-greedy column and fail to
-                # replay.
+                # ``feature_names_in_`` keeps every wavelet recipe 1-deep and replayable.
+                # NOTE: ``self.feature_names_in_`` is not assigned until the target-injection block far below, so scope to the raw pre-FE column snapshot, as the
+                # conditional-dispersion stage does. Excluding the ``hybrid_orth_features_`` ledger was not enough: ``mi_greedy_features_`` is never merged into it and MI-greedy
+                # runs earlier in the cascade, so a Haar leg could still be built on an MI-greedy column and fail to replay.
                 if _wv_cols is None:
                     _wv_raw = set(_raw_input_cols_pre_fe)
                     _wv_cols = [c for c in X.columns if c in _wv_raw] or None

@@ -74,11 +74,11 @@ class Snake(nn.Module):
 
 def _warn_identity_activation_footgun(activation_function, nlayers: int, num_classes) -> None:
     """Warn when an identity/None activation is stacked over two or more layers, since that collapses to one affine map."""
-    # Identity-MLP footgun guard. ``nn.Identity`` (or ``None``) on a multi-layer net composes to a single affine map but with 3x redundantly-parameterised matrices:
-    # bad optimisation landscape, weight_decay applied per-matrix instead of per-effective-coef, and CATASTROPHIC OOD extrapolation under covariate shift (observed in
-    # prod: 25->32->16->1 Identity-MLP went to ~-17 sigma on the test split, R^2=-326 while Ridge nailed R^2=1.00 on the same data). For a truly linear regressor,
-    # ``nlayers=1`` gives an honest single Linear -> Identity which is well-conditioned AND has the same expressivity. Multi-layer Identity is always a mistake; warn
-    # loudly so the operator picks one or the other.
+    # Identity-MLP footgun guard. ``nn.Identity`` (or ``None``) on a multi-layer net composes to a single affine map but with 3x
+    # redundantly-parameterised matrices: bad optimisation landscape, weight_decay applied per-matrix instead of per-effective-coef, and CATASTROPHIC OOD
+    # extrapolation under covariate shift (observed in prod: 25->32->16->1 Identity-MLP went to ~-17 sigma on the test split, R^2=-326 while Ridge nailed R^2=1.00 on
+    # the same data). For a truly linear regressor, ``nlayers=1`` gives an honest single Linear -> Identity which is well-conditioned AND has the same expressivity.
+    # Multi-layer Identity is always a mistake; warn loudly so the operator picks one or the other.
     _is_identity_activation = activation_function is None or activation_function is nn.Identity
     if _is_identity_activation and nlayers >= 2 and num_classes != 0:
         logger.warning(

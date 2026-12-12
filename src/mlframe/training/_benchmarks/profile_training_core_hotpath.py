@@ -114,10 +114,10 @@ def _profile_one(target_type: str, n_rows: int, models: tuple[str, ...], seed: i
 
 def main(top_n: int = 25) -> dict[str, Any]:
     _RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    # Small + production-ish. Seed chosen so _make_synthetic_frame yields a mixed numeric+cat frame (~30 cols incl. injected cat/correlated columns). NOTE: seed=11
-    # synthetic emits an ``emb`` object-dtype column holding numpy arrays per cell. The always-on honest-diagnostics drift block classifies it categorical and runs
-    # pandas value_counts(dropna=False) over ndarray cells -> pandas PyObjectHashTable O(n) ndarray-hashing blowup (4.14s wall @ n=2000, minutes @ 100k -- this is THE
-    # top lead). Production shape capped at 40k so the harness finishes < 3 min; 100k hangs in exactly this path (the bug).
+    # Small + production-ish. Seed chosen so _make_synthetic_frame yields a mixed numeric+cat frame (~30 cols incl. injected cat/correlated columns).
+    # NOTE: seed=11 synthetic emits an ``emb`` object-dtype column holding numpy arrays per cell. The always-on honest-diagnostics drift block classifies it
+    # categorical and runs pandas value_counts(dropna=False) over ndarray cells -> pandas PyObjectHashTable O(n) ndarray-hashing blowup (4.14s wall @ n=2000, minutes
+    # @ 100k -- this is THE top lead). Production shape capped at 40k so the harness finishes < 3 min; 100k hangs in exactly this path (the bug).
     shapes = [
         ("regression", 2_000, 11),
         ("regression", 40_000, 11),

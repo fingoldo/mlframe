@@ -57,8 +57,9 @@ def test_miller_madow_valid_distribution_unchanged():
     from mlframe.feature_selection.filters.info_theory import entropy_miller_madow
 
     n = 100
-    # H_plugin for [0.5, 0.5] -> 0.5 ln(2) + 0.5 ln(2) = ln(2) = 0.693 MM correction = (2-1) / (2*100) = 0.005 NOTE: freqs are RAW COUNTS not probabilities in this
-    # estimator's internal expectations -- the plug-in branch is -sum(log(p) * p). For probabilities summing to 1 it's the entropy in nats.
+    # H_plugin for [0.5, 0.5] -> 0.5 ln(2) + 0.5 ln(2) = ln(2) = 0.693 MM correction = (2-1) / (2*100) = 0.005
+    # NOTE: freqs are RAW COUNTS not probabilities in this estimator's internal expectations -- the plug-in branch is -sum(log(p) * p). For probabilities summing to 1
+    # it's the entropy in nats.
     h = entropy_miller_madow(np.array([0.5, 0.5]), n_samples=n)
     # Plug-in = ln(2) = 0.6931; MM = 0.6931 + 1/(200) = 0.6981
     assert h > 0.69

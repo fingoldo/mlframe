@@ -43,8 +43,8 @@ SERVING_SPEC_VERSION = 1
 
 # Transforms whose inverse is a pure closed-form numpy expression of (t_hat, base, fitted_params) -- reproducible WITHOUT the registry. Each maps to a key in
 # ``_INVERSE_TABLE`` below. Transforms NOT listed here (PCHIP monotonic_residual, rolling/ewma/frac recurrence, per-bin median lookups, grouped per-row alpha,
-# unary y-only clips, chained transforms, ...) raise NotImplementedError at export: their inverse needs registry-resident state / logic that the lightweight table
-# deliberately does not reimplement.
+# unary y-only clips, chained transforms, ...) raise
+# NotImplementedError at export: their inverse needs registry-resident state / logic that the lightweight table deliberately does not reimplement.
 LIGHTWEIGHT_TRANSFORMS: tuple[str, ...] = (
     "diff",
     "additive_residual",

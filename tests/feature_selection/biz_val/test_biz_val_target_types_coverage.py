@@ -371,8 +371,9 @@ def test_biz_val_rfecv_count_poisson_accepts():
 
 
 # ===========================================================================
-# RFECV -- 2D y (multilabel / multi-output) via opt-in multioutput_strategy. Capability closed: fit one single-target RFECV per output column and union the
-# per-column support_. DEFAULT 'union' just works; None opts out to the clear NotImplementedError -- both pinned in the last two tests below.
+# RFECV -- 2D y (multilabel / multi-output) via opt-in multioutput_strategy.
+# Capability closed: fit one single-target RFECV per output column and union the per-column support_. DEFAULT 'union' just works; None opts out to the clear
+# NotImplementedError -- both pinned in the last two tests below.
 # ===========================================================================
 
 

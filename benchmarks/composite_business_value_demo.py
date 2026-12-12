@@ -207,8 +207,10 @@ def feature_2_permutation_null(seed: int = 0) -> Dict:
     for rep in range(n_reps):
         rng = np.random.default_rng(seed + rep * 31)
         # PURE NOISE scenario: y is independent of all candidate bases. Sample-MI on small n is non-zero by chance; with 8 candidates at least one will spuriously have
-        # inflated sample-MI. Without null: discovery picks the highest-sample-MI base, which is a pure noise feature. With null: shuffled-MI is comparable to original-MI
-        # for pure noise (same noise distribution), gain ~ 0, all candidates rejected -> discovery returns no specs (correct).
+        # inflated sample-MI.
+        # Without null: discovery picks the highest-sample-MI base, which is a pure noise feature.
+        # With null: shuffled-MI is comparable to original-MI for pure noise (same noise distribution), gain ~ 0, all candidates rejected -> discovery returns no specs
+        # (correct).
         n = 250
         feat_data = {f"noise_{c}": rng.normal(size=n) for c in ["a", "b", "c", "d", "e", "f", "g", "h"]}
         feat_data["x1"] = rng.normal(size=n)

@@ -167,9 +167,10 @@ def _shifted_code_map(base: dict, col_has_nan: bool, block_has_nan: bool | None)
 def _codes_from_cat_map(vals: np.ndarray, cat_code_map: dict, n_bins: int, recipe_name: str, col_name: str, unknown_strategy: str) -> np.ndarray:
     """Map categorical or string test values to the fit-time integer codes through the stored code map; NaN and unseen values resolve per ``unknown_strategy``."""
     # NaN cells route to the dedicated NaN code (``categorize_dataset`` shifts NaN -> 0 when the training column had any NaN); absent that key (training column was
-    # NaN-free) a transform-time NaN is genuinely unseen and resolves via ``unknown_strategy``. bench-attempt-rejected (2026-07-05): a pandas ``.map``-vectorised
-    # replacement of this loop measured only 1.11x @300k (bit-identical, 1200-case A/B) - str(_v) + dict.get on OBJECT arrays stays Python-per-element even through
-    # pandas, so vectorising it buys almost nothing while complicating this correctness-critical (serving-time recipe replay) path. Kept as the clear loop.
+    # NaN-free) a transform-time NaN is genuinely unseen and resolves via ``unknown_strategy``.
+    # bench-attempt-rejected (2026-07-05): a pandas ``.map``-vectorised replacement of this loop measured only 1.11x @300k (bit-identical, 1200-case A/B) - str(_v) +
+    # dict.get on OBJECT arrays stays Python-per-element even through pandas, so vectorising it buys almost nothing while complicating this correctness-critical
+    # (serving-time recipe replay) path. Kept as the clear loop.
     _nan_code = cat_code_map.get(_NAN_CODE_KEY)
     _typed = _TYPED_KEYS_FLAG in cat_code_map
     out = np.empty(len(vals), dtype=np.int64)

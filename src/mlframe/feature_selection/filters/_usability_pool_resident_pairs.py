@@ -15,7 +15,8 @@ def _score_one_pair_combos(operands, p, resident_operand, f32, n, cp, nu, _gpu_a
     # Content-hash-keyed resident cache (cProfile-driven): a raw operand column commonly recurs across MANY pairs (var A paired with B, C, D, ... all share A) - was
     # re-uploaded from host on every occurrence despite unchanged content. resident_operand (already used pervasively elsewhere in the FE-resident stack) uploads each
     # DISTINCT content ONCE per fit and returns the cached device buffer on every repeat. Read-only inputs -> sharing the buffer across pairs is safe; values are
-    # byte-identical either way. Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
+    # byte-identical either way.
+    # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     d_x1 = resident_operand(x1, "usability_pool_operand_f32" if f32 else "usability_pool_operand", dtype=np.float32 if f32 else np.float64)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     d_x2 = resident_operand(x2, "usability_pool_operand_f32" if f32 else "usability_pool_operand", dtype=np.float32 if f32 else np.float64)

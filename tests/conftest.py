@@ -847,8 +847,8 @@ def _reset_global_rng_state(request):
         # unrelated tests. The CPU seed (``_random.seed`` + ``_np.random.seed`` above) already fired.
         _torch.manual_seed(0)
     except (ImportError, RuntimeError) as _torch_seed_err:
-        # ImportError: torch not installed (CI shards without neural extras). RuntimeError: CUDA context corrupted by a prior test -- the CPU seed branch already ran
-        # above; downstream CPU-only tests proceed.
+        # ImportError: torch not installed (CI shards without neural extras).
+        # RuntimeError: CUDA context corrupted by a prior test -- the CPU seed branch already ran above; downstream CPU-only tests proceed.
         pass
     yield
 

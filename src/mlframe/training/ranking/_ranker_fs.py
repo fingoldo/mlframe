@@ -167,9 +167,9 @@ def _binned_mi(x: np.ndarray, y: np.ndarray, bins: int = 8) -> float:
         return 0.0
     # Hot path: called n_features * n_groups times (cProfile: np.quantile dominates the full group_aware_relevance wall via per-call dispatch on tiny ~25-row query
     # groups). The all-finite group fast path in group_aware_relevance batches the per-column x-edges into ONE np.quantile(axis=0) + hoists ye once/group; this
-    # per-pair form is the exact fallback for groups with any non-finite value (the finite mask is JOINT per (x, y)). bench-attempt-rejected (2026-06-23): np.add.at
-    # -> np.bincount joint histogram was 0.98x (SLOWER) on the real small-group mix; a full @njit _binned_mi diverges ~1e-16 from np.quantile on tie edges ->
-    # selection-altering. See _benchmarks/bench_binned_mi_group_relevance.py.
+    # per-pair form is the exact fallback for groups with any non-finite value (the finite mask is JOINT per (x, y)).
+    # bench-attempt-rejected (2026-06-23): np.add.at -> np.bincount joint histogram was 0.98x (SLOWER) on the real small-group mix; a full @njit _binned_mi diverges
+    # ~1e-16 from np.quantile on tie edges -> selection-altering. See _benchmarks/bench_binned_mi_group_relevance.py.
     xe = np.unique(np.quantile(x, np.linspace(0, 1, bins + 1)))
     ye = np.unique(np.quantile(y, np.linspace(0, 1, bins + 1)))
     if xe.size < 2 or ye.size < 2:

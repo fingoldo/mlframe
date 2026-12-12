@@ -161,8 +161,8 @@ def _cuda_kernel_factory():
         nb_b = nbins[b]
         joint_card = nb_a * nb_b
 
-        # Shared-memory joint histogram + freqs_x. Sized at compile time to the worst-case bound; actual usage may be smaller. Layout: joint_counts[joint_card *
-        # n_classes_y] then freqs_x[joint_card].
+        # Shared-memory joint histogram + freqs_x. Sized at compile time to the worst-case bound; actual usage may be smaller.
+        # Layout: joint_counts[joint_card * n_classes_y] then freqs_x[joint_card].
         sm_hist = _nb_cuda.shared.array(
             shape=(MAX_JOINT_BINS_CUDA, MAX_Y_BINS_CUDA), dtype=np.int64,
         )
@@ -620,8 +620,8 @@ def batch_pair_mi_cuda_row_chunked(
     n_cols = int(factors_data.shape[1])
     if n_samples == 0:
         # Mirrors batch_pair_mi_cupy's explicit `if n_samples == 0: return zeros` guard - without it, _mi_from_joint_counts_cupy/ _mi_from_joint_counts's `inv_n = 1.0 /
-        # n_samples` raises ZeroDivisionError for an empty input. Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by
-        # design); kernel refactor deferred.
+        # n_samples` raises ZeroDivisionError for an empty input.
+        # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         return np.zeros(n_pairs, dtype=np.float64)
 
     row_chunk_rows, pair_subchunk_rows, n_row_chunks, n_pair_subchunks = _plan_row_chunked_launches(n_samples, n_cols, n_pairs, n_classes_y, max_joint)
@@ -746,8 +746,8 @@ def batch_pair_mi_cuda(
 
     n_pairs = int(pair_a.shape[0])
     if n_pairs == 0:
-        # Critic-flagged P0: ``max(...)`` over the empty pair zip raises ``ValueError`` before any device work; short-circuit cleanly. Intentional float64: njit/CUDA
-        # kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
+        # Critic-flagged P0: ``max(...)`` over the empty pair zip raises ``ValueError`` before any device work; short-circuit cleanly.
+        # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         return np.empty(0, dtype=np.float64)
 
     # Shape guard

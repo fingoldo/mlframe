@@ -186,9 +186,10 @@ def _build_kitchen_sink_mrmr():
         random_seed=0,
         interactions_max_order=1,
         # NB: ``factors_names_to_use`` is deliberately NOT pinned here. Letting every FE stage see the full frame (including the categorical / time / group columns) is
-        # the whole point of the kitchen-sink test: each stage must internally route by dtype rather than relying on the user to pre-filter. The L56/L62/L63 orth-poly
-        # stages emit a graceful UserWarning + skip when they encounter a string column they cannot float-cast; the L33/34 encoders consume the same string columns
-        # deliberately. Keep DCD + cluster-aggregate off so the run time stays inside the 90s budget; both are orthogonal to the FE stack we pin.
+        # the whole point of the
+        # kitchen-sink test: each stage must internally route by dtype rather than relying on the user to pre-filter. The L56/L62/L63 orth-poly stages emit a graceful
+        # UserWarning + skip when they encounter a string column they cannot float-cast; the L33/34 encoders consume the same string columns deliberately. Keep DCD +
+        # cluster-aggregate off so the run time stays inside the 90s budget; both are orthogonal to the FE stack we pin.
         dcd_enable=False,
         cluster_aggregate_enable=False,
         build_friend_graph=False,
@@ -274,8 +275,8 @@ def _build_kitchen_sink_mrmr():
 
 
 # Mechanisms whose ctor flag is ON in the kitchen-sink AND whose origin label is therefore expected to appear in fe_provenance_. The mapping lives in
-# _mrmr_fe_provenance.FE_ORIGIN_LABELS / _RECIPE_KIND_TO_ORIGIN. Note: the hybrid_orth bucket subsumes L21/L32/L56-63 univariate + pair + triplet + spline +
-# fourier recipes, so one expected origin covers the whole family.
+# _mrmr_fe_provenance.FE_ORIGIN_LABELS / _RECIPE_KIND_TO_ORIGIN.
+# Note: the hybrid_orth bucket subsumes L21/L32/L56-63 univariate + pair + triplet + spline + fourier recipes, so one expected origin covers the whole family.
 _EXPECTED_ENABLED_ORIGINS_MIN: tuple[str, ...] = (
     "hybrid_orth",  # L21/L56-63
     "mi_greedy",  # L26 + L60

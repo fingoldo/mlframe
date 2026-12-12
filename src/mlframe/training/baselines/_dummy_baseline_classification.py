@@ -28,9 +28,10 @@ def _add_stratified(
 ) -> None:
     """Add the ``stratified`` baseline: mean of one-hot class draws from the train prior over ``n_repeats`` seeds."""
     # stratified: n_repeats over different seeds Predicted class sampled from prior; probs = one-hot of sampled class. The final prob per row is the MEAN over reps of
-    # one-hot[rng.choice]. Accumulator path: one (N, K) zeros allocation + per-rep += 1.0 at the sampled cells, divided once at the end. The old per-rep
-    # ``np.zeros((N, K))`` + one-hot fill + list.append + np.mean across the whole stack allocated n_repeats * N * K * 8 bytes (~200 MB at N=200k / K=3 / R=40) and
-    # added a final np.mean across a 4-D stack -- 9ms+ of allocs and a few ms of stack-mean at the c0137 shape.
+    # one-hot[rng.choice].
+    # Accumulator path: one (N, K) zeros allocation + per-rep += 1.0 at the sampled cells, divided once at the end. The old per-rep ``np.zeros((N, K))`` + one-hot
+    # fill + list.append + np.mean across the whole stack allocated n_repeats * N * K * 8 bytes (~200 MB at N=200k / K=3 / R=40) and added a final np.mean across a
+    # 4-D stack -- 9ms+ of allocs and a few ms of stack-mean at the c0137 shape.
     val_acc = np.zeros((n_val, n_classes)) if n_val > 0 else None
     test_acc = np.zeros((n_test, n_classes)) if n_test > 0 else None
     val_row_idx = np.arange(n_val) if n_val > 0 else None

@@ -58,8 +58,9 @@ def _make_data(n_groups: int, rows_per_group: int, seed: int = 0):
 def _time_backend(kernel_name: str, backend: str, obs, X, well) -> float:
     """Median wall-time (over ``_N_ITERS`` warm runs, after one JIT-warmup call) of the given recursion kernel forced onto ``backend`` ("serial"/"parallel"), used to pick the faster backend per grid point."""
     from . import bayesian
-    # Select the backend via the explicit _force_backend arg rather than toggling the process-global MLFRAME_FE_RECURSION_BACKEND env: the old set/del-in-finally
-    # globally flipped the backend that any concurrently-running FE caller in another thread would read mid-computation.
+    # Select the backend via the explicit _force_backend arg rather than toggling the process-global
+    # MLFRAME_FE_RECURSION_BACKEND env: the old set/del-in-finally globally flipped the backend that any
+    # concurrently-running FE caller in another thread would read mid-computation.
     if kernel_name == "fe_bocpd":
         def fn():
             """Run one bocpd_features call on the fixed synthetic data, forced onto the closed-over backend."""

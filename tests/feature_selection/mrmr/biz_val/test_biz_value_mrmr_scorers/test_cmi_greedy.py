@@ -150,7 +150,8 @@ def _build_complementary_signals(seed: int, n: int = 2500):
     return X, pd.Series(y, name="y")
 
 
-# Helper: extract the source col of a unary engineered name "fn(col)". Helper: extract the source col of a unary engineered name "fn(col)".
+# Helper: extract the source col of a unary engineered name "fn(col)".
+# Helper: extract the source col of a unary engineered name "fn(col)".
 def _unary_source(name: str) -> str:
     """Extract the source column name from a unary engineered-column identifier like fn(col)."""
     if name.endswith(")") and "(" in name:

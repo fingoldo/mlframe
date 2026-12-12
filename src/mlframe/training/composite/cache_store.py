@@ -510,7 +510,8 @@ class DiscoveryCache:
             # POSIX requires ``fsync(dirfd)`` to make the new entry's directory metadata durable across a power loss; without it the rename is visible to readers but may
             # revert after a crash on journaled-data-mode-off filesystems. Windows NTFS does NOT expose directory fsync via ``os.fsync(dirfd)`` (``OSError: [Errno 13]
             # Permission denied`` opening a dir for fsync), so we skip the dir fsync on Windows and rely on the journaled-metadata guarantee NTFS already provides for
-            # renames. On POSIX we attempt the dir fsync but treat failure as non-fatal: the file fsync already happened, only metadata durability is at risk.
+            # renames. On POSIX we attempt the dir fsync but treat failure as
+            # non-fatal: the file fsync already happened, only metadata durability is at risk.
             if os.name == "posix":
                 try:
                     _dir_fd = os.open(self.cache_dir, os.O_RDONLY)  # audit-exempt: resource_handle_safety -- the descriptor is closed in the finally on the next lines, which is the only exit path after this call

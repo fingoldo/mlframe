@@ -126,10 +126,11 @@ def test_f3_cv_none_fold_assignment_varies_with_random_state():
 
     for seed in (1, 2):
         # Directly capture the CV splitter's fold assignment (not the bandit's subset draws) by calling the core with n_epochs=0-equivalent: instead, inspect the cv
-        # object the core builds internally by monkeypatching KFold to record its random_state. NOTE: `import mlframe.feature_selection.stochastic_bandit_selection as
-        # sbs_mod` would NOT give the module here -- the package's __init__.py does `from .stochastic_bandit_selection import stochastic_bandit_selection`, which rebinds
-        # the `stochastic_bandit_selection` ATTRIBUTE on the `mlframe.feature_selection` package object to the FUNCTION; `import a.b.c as x` resolves via attribute access
-        # (`x = a.b.c`), so it would silently pick up the function instead of the module. Go through sys.modules directly to sidestep that entirely.
+        # object the core builds internally by monkeypatching KFold to record its random_state.
+        # NOTE: `import mlframe.feature_selection.stochastic_bandit_selection as sbs_mod` would NOT give the module here -- the package's __init__.py does `from
+        # .stochastic_bandit_selection import stochastic_bandit_selection`, which rebinds the `stochastic_bandit_selection` ATTRIBUTE on the `mlframe.feature_selection`
+        # package object to the FUNCTION; `import a.b.c as x` resolves via attribute access (`x = a.b.c`), so it would silently pick up the function instead of the
+        # module. Go through sys.modules directly to sidestep that entirely.
         import sys
 
         sbs_mod = sys.modules["mlframe.feature_selection.stochastic_bandit_selection"]

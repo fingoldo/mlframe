@@ -926,7 +926,8 @@ class TestNetworkResetAndClone:
         # Clone the fitted model
         cloned = clone(clf)
 
-        # Cloned model should not have a network (unfitted state) Note: clone() only copies parameters, not fitted attributes
+        # Cloned model should not have a network (unfitted state)
+        # Note: clone() only copies parameters, not fitted attributes
         assert not hasattr(cloned, "network") or cloned.network is None, "Cloned model should be unfitted"
 
     def test_cloned_model_can_fit_with_different_features(self, estimator_params_classifier):

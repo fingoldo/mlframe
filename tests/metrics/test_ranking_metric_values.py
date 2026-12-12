@@ -134,7 +134,8 @@ def test_group_ids_none_equals_single_explicit_group():
 
 
 def test_noncontiguous_and_shuffled_group_ids_group_by_value():
-    # Group A rows (id 50): y=[1,0], s=[0.9,0.1] -> NDCG 1.0. Group B rows (id 20): y=[1,0,1], s=[0.1,0.9,0.5] -> NDCG ~0.693419.
+    # Group A rows (id 50): y=[1,0], s=[0.9,0.1] -> NDCG 1.0.
+    # Group B rows (id 20): y=[1,0,1], s=[0.1,0.9,0.5] -> NDCG ~0.693419.
     """Noncontiguous and shuffled group ids group by value."""
     yt = np.array([1.0, 0.0, 1.0, 0.0, 1.0])
     ys = np.array([0.9, 0.1, 0.1, 0.9, 0.5])

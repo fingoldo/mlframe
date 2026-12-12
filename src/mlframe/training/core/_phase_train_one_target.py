@@ -416,10 +416,11 @@ def _compute_pipeline_cache_key(
         tuple(sorted(embedding_features or ())),
     ))
     _feats_suffix = f"_feats{hashlib.blake2b(_feats_repr.encode(), digest_size=8).hexdigest()}"
-    # Canonical dtype suffix that's POLARS / PANDAS AGNOSTIC. Pre-fix: only polars frames got the ``_dt`` suffix, pandas frames got nothing. Observed in prod: same
-    # logical (CB, tier, feats) cached under TWO different keys -- one with _dt suffix (polars call) and one without (pandas call after polars->pandas conversion).
-    # Result: cache MISS on the second call even though the work was identical. The new normalized form canonicalises both polars ``Int32`` / pandas ``int32`` to
-    # ``i32``, etc., so identical column dtypes produce identical suffixes regardless of which DataFrame backend the call site happened to use.
+    # Canonical dtype suffix that's POLARS / PANDAS AGNOSTIC.
+    # Pre-fix: only polars frames got the ``_dt`` suffix, pandas frames got nothing. Observed in prod: same logical (CB, tier, feats) cached under TWO different keys
+    # -- one with _dt suffix (polars call) and one without (pandas call after polars->pandas conversion). Result: cache MISS on the second call even though the work
+    # was identical. The new normalized form canonicalises both polars ``Int32`` / pandas ``int32`` to ``i32``, etc., so identical column dtypes produce identical
+    # suffixes regardless of which DataFrame backend the call site happened to use.
     _dtype_suffix = ""
     if train_df is not None:
         try:
@@ -536,13 +537,13 @@ def _canonical_dtype_pairs_compute(train_df) -> tuple:
     Same on-disk dtype yields the same canonical form across polars / pandas; cache reuse works irrespective of which backend the call site uses.
     """
     if pl is not None and isinstance(train_df, pl.DataFrame):
-        # Polars Enum / Categorical canonicalise to "c" via isinstance dispatch BEFORE stringifying: a Polars Enum's ``str(dt)`` materialises the full
-        # ``Enum(categories=['...', '...', ...])`` repr -- multi-KB for hundreds of categories. The polars->pandas bridge promotes every Categorical to Enum with the
-        # column's actual category list, so the bridge-produced frames hit this path every cache-key build. Mapping Enum to "c" (alongside the existing Categorical ->
-        # "c") also restores the cache-hit semantics: two frames with the same logical column structure but different category UNIVERSES (different bridge slices of the
-        # same source column) get the same cache key, consistent with how pandas Categorical / polars Categorical already canonicalise. The actual category content is
-        # disambiguated separately by the content hashers (``_full_target_content_hash`` etc.) -- the dtype suffix only needs to distinguish dtype FAMILIES, not category
-        # lists.
+        # Polars Enum / Categorical canonicalise to "c" via isinstance dispatch
+        # BEFORE stringifying: a Polars Enum's ``str(dt)`` materialises the full ``Enum(categories=['...', '...', ...])`` repr -- multi-KB for hundreds of categories. The
+        # polars->pandas bridge promotes every Categorical to Enum with the column's actual category list, so the bridge-produced frames hit this path every cache-key
+        # build. Mapping Enum to "c" (alongside the existing Categorical -> "c") also restores the cache-hit semantics: two frames with the same logical column structure
+        # but different category UNIVERSES (different bridge slices of the same source column) get the same cache key, consistent with how pandas Categorical / polars
+        # Categorical already canonicalise. The actual category content is disambiguated separately by the content hashers (``_full_target_content_hash`` etc.) -- the
+        # dtype suffix only needs to distinguish dtype FAMILIES, not category lists.
         _CAT_LIKE: tuple = tuple(t for t in (pl.Categorical, getattr(pl, "Enum", None)) if t is not None)
         # Hoist the schema once: ``train_df.schema[c]`` inside the loop rebuilds the whole schema per
         # access (O(n_cols^2); ~27ms at 300 cols). Reading it once is bit-identical and ~550x cheaper.

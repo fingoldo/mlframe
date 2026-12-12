@@ -172,8 +172,9 @@ def _gpu_relevant_halves(cp: Any, vals_sc: Any, nbins: int, y_dense_sc: np.ndarr
     codes_T_dev, _kx = _gpu_quantile_bin_codes(cp.ascontiguousarray(vals_sc.T), qs)  # (H, n_sc) resident codes
     codes_dev = cp.ascontiguousarray(codes_T_dev.T)  # (n_sc, H) resident
 
-    # Every half's marginal relevance MI(half; y) in ONE batched device workload over the RESIDENT codes (no code H2D). Same Miller-Madow plug-in MI as the CPU
-    # pre-pass's batched_cmi_gpu. Intentional float64: statistic vector (MI), exact ties decide the selection
+    # Every half's marginal relevance MI(half; y) in ONE batched device workload over the RESIDENT codes (no
+    # code H2D). Same Miller-Madow plug-in MI as the CPU pre-pass's batched_cmi_gpu.
+    # Intentional float64: statistic vector (MI), exact ties decide the selection
     mis = np.asarray(batched_cmi_gpu(codes_dev, y_dense_sc, None), dtype=np.float64)
 
     halves: list[dict] = []
@@ -390,8 +391,9 @@ def propose_additive_fusions_gpu(
     # Strongest half first so the most-informative disjoint pair is fused before the cap.
     halves.sort(key=lambda h: h["mi"], reverse=True)
 
-    # Resident float target for the OLS multiple-R fits (cleaned once) - on the SCORING subsample (the OLS-R separability razor is a decision, scored on the same
-    # sample as the MI razor). Intentional float64: regression design and target in double, the fit solve they feed needs that precision
+    # Resident float target for the OLS multiple-R fits (cleaned once) - on the SCORING subsample (the OLS-R
+    # separability razor is a decision, scored on the same sample as the MI razor).
+    # Intentional float64: regression design and target in double, the fit solve they feed needs that precision
     yc_dev = y_dev_sc.astype(cp.float64)
     y_std = float(cp.std(yc_dev))
 

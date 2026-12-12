@@ -168,8 +168,8 @@ class Lookahead(Optimizer):
                 pid = id(p)
                 slow = self._slow_weights.get(pid)
                 if slow is None:
-                    # Param added post-construction (e.g. via add_param_group). Snapshot at the *current fast* now so the next cycle has a valid anchor to interpolate against. F-C
-                    # audit follow-up: we snapshot fast (not initial) because we don't know the initial pre-trained state of a post-construction param; the anchor will lag by one
+                    # Param added post-construction (e.g. via add_param_group). Snapshot at the *current fast* now so the next cycle has a valid anchor to interpolate against.
+                    # F-C audit follow-up: we snapshot fast (not initial) because we don't know the initial pre-trained state of a post-construction param; the anchor will lag by one
                     # cycle but converge from there.
                     self._slow_weights[pid] = p.data.detach().clone()
                     continue

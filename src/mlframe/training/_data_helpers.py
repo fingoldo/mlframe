@@ -209,11 +209,11 @@ def _initialize_mutable_defaults(drop_columns, default_drop_columns, fi_kwargs, 
 
 def _target_as_numpy(target):
     """Plain numpy array of a target for the finiteness checks; nullable and polars nulls come through as NaN."""
-    # Coerce target to a plain numpy ndarray for the np.isfinite checks below. Pre-fix shape (previous silent-coercion audit): bare ``target.values if pd.Series else
-    # target`` returned a pandas ExtensionArray for nullable Int64 / Float64 columns, and the subsequent ``np.isfinite`` raised TypeError that was caught at the outer
-    # except and silently set nan_count = inf_count = 0 -- defeating the whole purpose of this NaN-detection function. Same hazard on the polars Int64-with-null
-    # branch. Coerce via to_numpy(na_value=nan) so both ExtensionArray-nullable-Int AND polars-Int-with-null appear as NaN to np.isfinite. Float dtypes are unaffected
-    # (NaN was already representable natively).
+    # Coerce target to a plain numpy ndarray for the np.isfinite checks below.
+    # Pre-fix shape (previous silent-coercion audit): bare ``target.values if pd.Series else target`` returned a pandas ExtensionArray for nullable Int64 / Float64
+    # columns, and the subsequent ``np.isfinite`` raised TypeError that was caught at the outer except and silently set nan_count = inf_count = 0 -- defeating the
+    # whole purpose of this NaN-detection function. Same hazard on the polars Int64-with-null branch. Coerce via to_numpy(na_value=nan) so both
+    # ExtensionArray-nullable-Int AND polars-Int-with-null appear as NaN to np.isfinite. Float dtypes are unaffected (NaN was already representable natively).
     if isinstance(target, pd.Series):
         try:
             # na_value=nan only valid for float output; integer dtype + has_na -> fall back.

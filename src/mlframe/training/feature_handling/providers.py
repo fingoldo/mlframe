@@ -30,8 +30,8 @@ if TYPE_CHECKING:
     pass
 
 
-# Conventional secret-keyword set used for repr/dump scrubbing. Round-3 S6: previously only "*key*"/"*token*"/"*secret*"; expanded to also cover
-# *auth*/*bearer*/*credential*/*password* (false-negative coverage class).
+# Conventional secret-keyword set used for repr/dump scrubbing.
+# Round-3 S6: previously only "*key*"/"*token*"/"*secret*"; expanded to also cover *auth*/*bearer*/*credential*/*password* (false-negative coverage class).
 _SECRET_KEY_PATTERNS = (
     "key",
     "token",

@@ -325,8 +325,9 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
     ) -> tuple[str, list, int]:
         """Run the proxy search, merge interaction candidates, apply the min-selected-ratio guard; returns ``optimizer, candidates, effective_min_card``."""
         optimizer = self._resolve_optimizer(phi.shape[1], n_rows=phi.shape[0])
-        # One clamp, reused by the search AND by every downstream stage that samples subsets of the SAME phi (trust-guard anchors): min_features is an
-        # original-feature-space floor, phi is in proxy space, and an unsatisfiable floor empties their candidate/anchor pools alike.
+        # One clamp, reused by the search AND by every downstream stage that samples subsets of the
+        # SAME phi (trust-guard anchors): min_features is an original-feature-space floor, phi is in
+        # proxy space, and an unsatisfiable floor empties their candidate/anchor pools alike.
         _effective_min_card = resolve_effective_min_features(self.min_features, int(phi.shape[1]))
         with _stage("search"):
             candidates = self._run_search(optimizer, phi, base, y_phi)

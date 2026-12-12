@@ -33,8 +33,9 @@ def array_buffer(arr: np.ndarray) -> memoryview:
     """
     contiguous = np.ascontiguousarray(arr)
     if contiguous.dtype.kind == "O":
-        # numpy's own message here is "Cannot change data-type for array of references", which says nothing about why hashing this array is the mistake. An object array's
-        # buffer is PyObject* ADDRESSES: they differ in every process, so a cache key built from them can never hit.
+        # numpy's own message here is "Cannot change data-type for array of references", which says
+        # nothing about why hashing this array is the mistake. An object array's buffer is PyObject*
+        # ADDRESSES: they differ in every process, so a cache key built from them can never hit.
         raise TypeError(
             "array_buffer() got an object-dtype array. Its buffer is PyObject* addresses, which differ "
             "across processes, so a key built from it never matches. Hash the element VALUES instead "

@@ -33,7 +33,8 @@ from numpy.polynomial.legendre import legval as _np_legval
 from numpy.polynomial.chebyshev import chebval as _np_chebval
 from numpy.polynomial.laguerre import lagval as _np_lagval
 
-# Backend 2: njit single-thread (already in hermite_fe.py) Backend 3: njit parallel (already in hermite_fe.py, prange over array elements)
+# Backend 2: njit single-thread (already in hermite_fe.py)
+# Backend 3: njit parallel (already in hermite_fe.py, prange over array elements)
 from mlframe.feature_selection.filters.hermite_fe import (
     _hermeval_njit, _legval_njit, _chebval_njit, _lagval_njit,
     _hermeval_njit_parallel, _legval_njit_parallel, _chebval_njit_parallel, _lagval_njit_parallel,

@@ -506,8 +506,8 @@ def _tiny_cv_rmse_y_scale(
         n_bins=n_bins,
     )
 
-    # ``splits`` was built above (GroupKFold path inserted before this function body so groups-aware tiny-CV uses the same fold contract). Outer silence wrap: the
-    # lightgbm-logger level bump (and its whole-tree _clear_cache) happens ONCE here instead of once per fold via the reentrancy guard in _silence_tiny_model_output.
+    # ``splits`` was built above (GroupKFold path inserted before this function body so groups-aware tiny-CV uses the same fold contract).
+    # Outer silence wrap: the lightgbm-logger level bump (and its whole-tree _clear_cache) happens ONCE here instead of once per fold via the reentrancy guard in _silence_tiny_model_output.
     with _silence_tiny_model_output(family):
         if n_jobs > 1 and len(splits) > 1:
             try:

@@ -376,8 +376,8 @@ def favorize_unexplored(candidates: list, probs: np.ndarray, trials: pd.DataFram
     newly_seen: dict = {combo: set() for combo in feature_combos}
 
     # Iterate cat_features combos directly instead of walking every candidate key and testing membership (a list -> O(len(cat_features)) per key). Candidates also
-    # carry many numeric params the favorization ignores, so a per-key scan is pure waste. order=1 is bit-identical to the prior single-field body: same
-    # first-occurrence-wins order, same multiplicative factor, same favorized_items count gating normalize_probs.
+    # carry many numeric params the favorization ignores, so a per-key scan is pure waste. order=1 is bit-identical to the prior
+    # single-field body: same first-occurrence-wins order, same multiplicative factor, same favorized_items count gating normalize_probs.
     _MISS = object()
     favorized_items = []
     for i in range(len(probs)):

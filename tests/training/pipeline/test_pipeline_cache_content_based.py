@@ -65,7 +65,8 @@ class TestLinearAndNeuralShareCacheKey:
 
         tree = TreeModelStrategy()
         hgb = HGBStrategy()
-        # TreeStrategy: no imputation needed (CB/LGB/XGB native); HGBStrategy: needs encoding for cat features. At minimum one of the three flags should differ.
+        # TreeStrategy: no imputation needed (CB/LGB/XGB native);
+        # HGBStrategy: needs encoding for cat features. At minimum one of the three flags should differ.
         flags_tree = (
             tree.requires_imputation,
             tree.requires_scaling,

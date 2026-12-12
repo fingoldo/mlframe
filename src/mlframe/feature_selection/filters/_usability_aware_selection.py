@@ -267,7 +267,8 @@ def build_usability_candidate_pool(
     # pinned quantile/uniform edge array, which never changes WHETHER a recipe replays, only its exact values - already covered by the recompute being bit-identical).
     # So run the full apply_recipe + allclose check ONCE per distinct op-combo; for later candidates of a verified combo, trust the recipe (skip the expensive
     # replay). A combo whose first verification FAILS is blacklisted -> all its candidates drop, and any recipe whose ``build_unary_binary_recipe``/``apply_recipe``
-    # RAISES still drops individually. Contract preserved: every recipe that reaches the returned pool is replayable by ``transform()``.
+    # RAISES still drops individually.
+    # Contract preserved: every recipe that reaches the returned pool is replayable by ``transform()``.
     st._combo_replay_ok = {}
 
     st._resident_table = None

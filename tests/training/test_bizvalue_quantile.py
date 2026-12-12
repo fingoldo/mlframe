@@ -46,8 +46,8 @@ class TestQRNominalCoverage:
             preds = m.predict(X_te)
         cov = coverage(y_te, preds[:, 0], preds[:, 2])
         width = mean_interval_width(preds[:, 0], preds[:, 2])
-        # Nominal 80% with planted Gaussian noise sigma=0.5 -> theoretical interval width 2 * 1.28 * 0.5 = 1.28. Allow 2x widening for the learned model's variance. Bound
-        # is loose: 200-iter CB on 1500 train rows is undertrained, so we just confirm the model is producing intervals that cover ~most of test (>=0.55) without
+        # Nominal 80% with planted Gaussian noise sigma=0.5 -> theoretical interval width 2 * 1.28 * 0.5 = 1.28. Allow 2x widening for the learned model's variance.
+        # Bound is loose: 200-iter CB on 1500 train rows is undertrained, so we just confirm the model is producing intervals that cover ~most of test (>=0.55) without
         # collapsing to zero or overshooting nominal (~0.95).
         assert 0.55 <= cov <= 0.95, f"CB coverage {cov:.3f} outside [0.55, 0.95]"
         assert width < 3.0, f"CB interval width {width:.3f} too wide (>3.0)"

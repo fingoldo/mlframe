@@ -43,9 +43,9 @@ class ScatterPanelSpec:
     point_alpha: float = 0.3
     # ``point_size``: scalar => uniform; ndarray => per-point sizes (e.g. bin-population for calibration scatter).
     point_size: Union[float, np.ndarray] = 10.0
-    # Colour-scale limits for ``point_color``. Left None the renderers autoscale to the data, which is wrong for a DIVERGING map: autoscaling puts the palette's
-    # neutral midpoint at the middle of the observed range rather than at zero, so a set of uniformly positive gaps renders with a "neutral" colour that means
-    # nothing. A caller using a diverging map passes symmetric limits so the midpoint keeps its meaning.
+    # Colour-scale limits for ``point_color``. Left None the renderers autoscale to the data, which is wrong for a
+    # DIVERGING map: autoscaling puts the palette's neutral midpoint at the middle of the observed range rather than at zero, so a set of uniformly positive gaps
+    # renders with a "neutral" colour that means nothing. A caller using a diverging map passes symmetric limits so the midpoint keeps its meaning.
     color_vmin: Optional[float] = None
     color_vmax: Optional[float] = None
     # Inline text labels: list of ``(x, y, text)`` tuples drawn next to points.

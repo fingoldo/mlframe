@@ -345,7 +345,8 @@ def test_biz_val_null_signif_alpha_default_is_005_and_decision_stable_across_ban
 
 
 # ---------------------------------------------------------------------------
-# P1: add-one Monte-Carlo p-value estimator (calibrated confidence on discrete/tied data). P2: early-break confidence is full-budget-consistent.
+# P1: add-one Monte-Carlo p-value estimator (calibrated confidence on discrete/tied data).
+# P2: early-break confidence is full-budget-consistent.
 # ---------------------------------------------------------------------------
 
 

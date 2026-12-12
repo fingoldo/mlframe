@@ -403,9 +403,9 @@ def polyeval_dispatch(basis: str, x: np.ndarray, c: np.ndarray) -> np.ndarray:
     # solo GPU microbench (the source of the old n>=500k threshold) overstates the win once the FE pipeline fires these from many joblib workers contending on one
     # GPU. So the DEFAULT never uploads the feature column to the GPU; the GPU polyeval is used ONLY when explicitly forced (MLFRAME_POLYEVAL_BACKEND=cuda), e.g. for
     # A/B or a genuinely device-resident caller. The STRICT resident builder keeps its device operands and does NOT route through here (it uses
-    # _gpu_evaluate_basis_matrix), so that legitimately-resident path is unaffected. GPU route: forced by MLFRAME_POLYEVAL_BACKEND=cuda, or chosen by the
-    # kernel_tuning_cache crossover (``_cuda_threshold``) on the default path. The cache sweep persists a sentinel above the swept range on hosts where the host round
-    # trip never pays, so this is a no-op there.
+    # _gpu_evaluate_basis_matrix), so that legitimately-resident path is unaffected.
+    # GPU route: forced by MLFRAME_POLYEVAL_BACKEND=cuda, or chosen by the kernel_tuning_cache crossover (``_cuda_threshold``) on the default path.
+    # The cache sweep persists a sentinel above the swept range on hosts where the host round trip never pays, so this is a no-op there.
     if _CUDA_AVAILABLE and (forced == "cuda" or (forced == "" and n >= _cuda_threshold)):
         out = _polyeval_try_cuda(basis, x, c)
         if out is not None:
@@ -595,8 +595,9 @@ def _safe_div(a, b):
     eps = 1e-9
     # HEAVY-TAIL FIX: substitute ``eps`` ONLY for an exactly-zero denominator; every nonzero ``b`` divides
     # exactly. The prior ``np.where(b >= 0, b + eps, b - eps)`` guaranteed ``|denom| >= eps`` but perturbed EVERY
-    # denominator by ``eps`` - negligible for ordinary ``b`` yet ~``eps/b`` relative error as ``b -> 0`` (a 0.1% error at ``b=1e-6``), which on a heavy-tailed ratio
-    # target inflates a linear downstream's MAE on the small-``b`` tail. Intentional float64: coefficient / output contract kept f64
+    # denominator by ``eps`` - negligible for ordinary ``b`` yet ~``eps/b`` relative error as ``b -> 0`` (a 0.1% error
+    # at ``b=1e-6``), which on a heavy-tailed ratio target inflates a linear downstream's MAE on the small-``b`` tail.
+    # Intentional float64: coefficient / output contract kept f64
     b = np.asarray(b, dtype=np.float64)
     denom = np.where(b == 0.0, eps, b)
     with np.errstate(divide="ignore", invalid="ignore"):

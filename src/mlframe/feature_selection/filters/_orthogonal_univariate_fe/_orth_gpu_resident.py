@@ -288,8 +288,9 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
             X[raw_cols].to_numpy(dtype=_rm_dt), raw_cols, ("orth_raw_mat", tuple(raw_cols)), dtype=_rm_dt, frame=X,
         )
     code = _BASIS_CODE
-    # Routing + skips run on the HOST (cheap njit / moment fingerprint), mirroring the host builder; only the heavy per-(col,basis,degree) eval + the MI move to the
-    # GPU - and the eval is BATCHED. First pass: apply the cheap host skip rules to pick candidate columns + their operand arrays.
+    # Routing + skips run on the HOST (cheap njit / moment fingerprint), mirroring the host builder;
+    # only the heavy per-(col,basis,degree) eval + the MI move to the GPU - and the eval is BATCHED.
+    # First pass: apply the cheap host skip rules to pick candidate columns + their operand arrays.
     cand_cols, cand_x = _candidate_operands(X, cols, _cols_auto)
     if not cand_x:
         return None, [], _empty

@@ -195,14 +195,15 @@ def score_pair_combos_table_resident(
         # ONCE into a (nu, n) column-major stack; then for each VRAM-bounded combo chunk ONE fused_gen launch builds the (n, kk) candidate block (binary(unary_a, unary_b)
         # by op-code, NaN/inf scrubbed) and ONE radix-edges + mi_mm_from_values pair scores its MM-MI. So the per-pair cost is ~(nu unary applies + n_chunks*(gen
         # + edges + MI)) launches, NOT the nc per-combo elementwise + per-row-sync of the old path. MM-MI is
-        # partition-identical to the njit table (~1e-15). Combo enumeration order (ua_idx/ub_idx/bn_idx) is the SAME for ub/x2 -> the flat output index maps 1:1 to the
-        # caller's for ua: for ub: for bn loop. RESIDENT MI ACCUMULATOR: the dominant cost of this routine is NOT the gen/radix/MI kernels (each ~0.0001s/chunk) but the
-        # per-chunk ``cp.asnumpy(...)`` D2H, which SYNCS the device once per combo-chunk (~96/call at 200k, 17340/fit) - each .get() drains the whole queued gen+radix+MI
-        # pipeline before returning, so the GPU never overlaps chunk i+1 with the readback of chunk i. Profiled at 200k/6/1734: .get() = 14.3s of a 14.6s call (98%),
-        # every other op <0.1s combined. FIX: keep each chunk's masked MI RESIDENT in one (npairs*nc,) device buffer and do ONE D2H for the WHOLE table at the end - the
-        # 17340 syncing .get()s collapse to ONE per fit. Selection-IDENTICAL: same masked values, same layout; only the readback is deferred. (bench-attempt-rejected
-        # per-pair .get of an earlier draft: still npairs syncs/call; whole-table single .get measured strictly faster, see report.) Intentional float64: njit/CUDA kernel
-        # dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
+        # partition-identical to the njit table (~1e-15). Combo enumeration order (ua_idx/ub_idx/bn_idx) is the
+        # SAME for ub/x2 -> the flat output index maps 1:1 to the caller's for ua: for ub: for bn loop.
+        # RESIDENT MI ACCUMULATOR: the dominant cost of this routine is NOT the gen/radix/MI kernels (each ~0.0001s/chunk) but the per-chunk ``cp.asnumpy(...)`` D2H,
+        # which SYNCS the device once per combo-chunk (~96/call at 200k, 17340/fit) - each .get() drains the whole queued gen+radix+MI pipeline before returning, so the
+        # GPU never overlaps chunk i+1 with the readback of chunk i. Profiled at 200k/6/1734: .get() = 14.3s of a 14.6s call (98%), every other op <0.1s combined. FIX:
+        # keep each chunk's masked MI RESIDENT in one (npairs*nc,) device buffer and do ONE D2H for the WHOLE table at the end - the 17340 syncing .get()s collapse to ONE
+        # per fit. Selection-IDENTICAL: same masked values, same layout; only the readback is deferred. (bench-attempt-rejected per-pair .get of an earlier draft: still
+        # npairs syncs/call; whole-table single .get measured strictly faster, see report.)
+        # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         mi_table_d = cp.empty(npairs * nc, dtype=cp.float64)
         # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         out = np.empty(npairs * nc, dtype=np.float64)

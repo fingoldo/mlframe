@@ -64,7 +64,8 @@ def _build_basis_matrix_gpu(cp, basis: str, z_gpu, max_degree: int):
     # build L_k / He_k from large-magnitude alternating terms, so evaluating the recurrence in float32 suffers catastrophic cancellation (verified: ~10% relative
     # error in the deg-4 Laguerre coefficients vs f64). The design is device-BUILT (not H2D), so its dtype does not affect the H2D residency win - only the recurrence
     # stability - so it stays f64. (The relaxed prewarp path still halves the H2D by uploading the standardised COLUMN za/zb as f32; only this on-device recurrence
-    # keeps f64.) A f32 input column is widened here. Intentional float64: the design recurrence is kept double regardless of the crit dtype (see the note above)
+    # keeps f64.) A f32 input column is widened here.
+    # Intentional float64: the design recurrence is kept double regardless of the crit dtype (see the note above)
     x = cp.ascontiguousarray(cp.asarray(z_gpu, dtype=cp.float64)).reshape(-1)
     n = x.shape[0]
     nc = int(max_degree) + 1

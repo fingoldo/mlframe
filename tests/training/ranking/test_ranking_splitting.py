@@ -162,7 +162,8 @@ class TestTimeBasedGroupSpanning:
         groups = np.repeat(np.arange(n_groups), n_per)
         ts = pd.Series(pd.date_range("2024-01-01", periods=n, freq="1h"))
         # Force group 7's rows around the boundary by assigning very early timestamps to half its rows -- they'll fall into train -- and later timestamps to the other
-        # half (will fall into test). Simpler: shuffle so a group has a wide timespan. Re-assign group 5's rows to timestamps 0, 15, 25 (spans entire range)
+        # half (will fall into test).
+        # Simpler: shuffle so a group has a wide timespan. Re-assign group 5's rows to timestamps 0, 15, 25 (spans entire range)
         ts.iloc[15] = ts.iloc[0]
         ts.iloc[16] = ts.iloc[5]
         ts.iloc[17] = ts.iloc[28]  # row 17 way late -> different split

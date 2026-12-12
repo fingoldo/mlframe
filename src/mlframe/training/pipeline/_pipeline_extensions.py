@@ -365,8 +365,9 @@ def apply_preprocessing_extensions(
     # Column-parity invariant: train, val, and test MUST emerge from TF-IDF with the same column set. Pre-fix the code only TF-IDF-expanded train and left val/test
     # untouched when the text column happened to be missing from val/test (sparse splits, user typo in ``tfidf_columns`` matching only train's schema). Then the
     # downstream sklearn Pipeline, fit on train with e.g. 5050 columns, tried ``pipe.transform(val_with_50_cols)`` and raised a shape-mismatch error that traced back
-    # to the scaler -- not TF-IDF. Now: if a tfidf_column is missing from val/test, we skip it on train too (WARN with the consequence) so all three splits stay
-    # aligned. If it's a user typo, the typo WARN fires instead.
+    # to the scaler -- not TF-IDF.
+    # Now: if a tfidf_column is missing from val/test, we skip it on train too (WARN with the consequence) so all three splits stay aligned. If it's a user typo, the
+    # typo WARN fires instead.
     st.tfidf_pipes = {}
     st.test, st.train, st.val = _apply_preprocessin_aligned_user_typo_typo(config, st.train, st.val, st.test, st.tfidf_pipes, verbose)
 

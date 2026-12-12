@@ -82,7 +82,8 @@ def _radix_cm_view(cand_gpu, cm_hint, data_is_cm: bool, n: int, K: int):
         # cm_hint.astype(f64) EXACTLY: cand is the elementwise f32->f64 upcast of the SAME materialise output the (K,n) f32 hint holds, and f32->f64 is LOSSLESS and
         # COMMUTES with transpose (upcast(transpose(x)) == transpose(upcast(x))). So upcast the already-computed hint (12 B/elem, coalesced elementwise) instead of
         # re-transposing the f64 cand (16 B/elem tiled transpose) -> BIT-IDENTICAL data_cm (same order statistics -> same edges -> same codes), restoring the intended
-        # fusion and dropping the transpose_f64 kernel on this path. Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
+        # fusion and dropping the transpose_f64 kernel on this path.
+        # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
         data_cm = cm_hint.astype(cp.float64)
     else:
         data_cm = _transpose_to_cm(cand_gpu)  # (K, n) C-order = column-major (coalesced tiled-transpose kernel)
@@ -249,8 +250,8 @@ def _radix_select_interior_edges(cand_gpu, nbins: int, cm_hint=None, with_extrem
         ker = _get_radix_select_f32_dispatch(n) if is_f32 else _get_radix_select_kernel(is_f32)
         ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
     # FUSED interpolation (launch-reduction): the two fancy-index gathers + diff + cp.where linear-interp collapse into ONE RawKernel that reads the two
-    # order-statistic rows from ``osv`` and writes the (nbins-1, K) interior edges directly. Bit-identical to the cupy 'linear' interp (same f64 formula). Intentional
-    # float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
+    # order-statistic rows from ``osv`` and writes the (nbins-1, K) interior edges directly. Bit-identical to the cupy 'linear' interp (same f64 formula).
+    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
     osv64 = osv if osv.dtype == cp.float64 else osv.astype(cp.float64)
     # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
     edges = cp.empty((ne_rows, K), dtype=cp.float64)

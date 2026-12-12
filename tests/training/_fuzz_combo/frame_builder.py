@@ -221,7 +221,8 @@ def _target_ltr(rng, n: int, num_cols: dict):
     import numpy as np
 
     # Graded relevance 0..3 derived from the same informative features as regression, then bucketed. Synthetic queries with ~8 docs each — group_field 'qid' is added
-    # below for the ranker suite. Post-generation guarantee: every query has at least one positive (some library rankers warn or NDCG goes NaN otherwise).
+    # below for the ranker suite.
+    # Post-generation guarantee: every query has at least one positive (some library rankers warn or NDCG goes NaN otherwise).
     score = 1.5 * num_cols["num_0"] - 0.7 * num_cols["num_1"] + rng.standard_normal(n) * 0.4
     # Quantile-cut to 4 levels (0..3) so frame has graded relevance.
     q = [np.quantile(score, i / 4) for i in range(1, 4)]
@@ -241,8 +242,9 @@ def _target_ltr(rng, n: int, num_cols: dict):
 def _build_target(combo: FuzzCombo, rng, n: int, num_cols: dict):
     """Dispatch on ``combo.target_type`` and return ``(target, target_col)``."""
     # Target: derive from num_0 + num_1 with noise so models have signal. R3-2 multi_classification_{3,5}: discretise a continuous score into N bins by quantile so
-    # distribution is approximately balanced. R3-4 imbalance_ratio: on binary, shift threshold so minority class is 5%/1% of rows instead of ~50/50. Not applied to
-    # multi-class (implementation complexity not worth it — balanced multiclass is the useful axis to exercise).
+    # distribution is approximately balanced.
+    # R3-4 imbalance_ratio: on binary, shift threshold so minority class is 5%/1% of rows instead of ~50/50. Not applied to multi-class (implementation complexity not
+    # worth it — balanced multiclass is the useful axis to exercise).
     tt = combo.target_type
     if tt in ("regression", "quantile_regression"):
         # Quantile regression (TargetTypes.QUANTILE_REGRESSION) rides the SAME 1-D continuous-target shape as plain regression -- only suite-side dispatch differs (fits K
@@ -304,7 +306,8 @@ def _xor_pair_columns(combo: FuzzCombo, n: int, target) -> dict:
     else:
         # Regression / multiclass / LTR / non-native MTR (1-D after iter633 downgrade): binarise around median.
         y_bin = (target > np.median(target)).astype("int32")
-    # xor_b = xor_a XOR y_bin => XOR(xor_a, xor_b) == y_bin. Pure synergy: marginal MI(xor_a, y) ~ 0, MI(xor_b, y) ~ 0, but
+    # xor_b = xor_a XOR y_bin => XOR(xor_a, xor_b) == y_bin.
+    # Pure synergy: marginal MI(xor_a, y) ~ 0, MI(xor_b, y) ~ 0, but
     # conditional MI(xor_a; y | xor_b) >> 0.
     xor_b = np.bitwise_xor(xor_a.astype("int32"), y_bin).astype("float32")
     return {"num_xor_a": xor_a, "num_xor_b": xor_b}

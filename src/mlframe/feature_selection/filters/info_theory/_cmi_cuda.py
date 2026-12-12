@@ -325,14 +325,15 @@ def _get_xlogx_kernel(real_name: str):
 # FIX3: y and z are fit-CONSTANTS across the greedy CMI loop (the same target / just-selected columns for every candidate batch in a round, and z changes only
 # ONCE per greedy round). The prior code re-uploaded BOTH via cp.asarray on EVERY call -> per-candidate-batch H2D churn (the measured safe_cuda_api 0.63s + .get()
 # 0.45s overhead on the CPU-strict path, where the CMI GPU launch is neutral-to-hurting vs the njit pool MI it replaces). Cache the uploaded device copy keyed on
-# array IDENTITY (id + shape + dtype) so repeated calls in the same greedy loop reuse it. Selection-equivalent (same values, just not re-uploaded). Pickle-safe:
-# module-level (never on an instance), cleared at FE-step teardown via clear_cmi_resident_cache(). WALL A/B (CPU-strict 90k uniform, quiet box,
+# array IDENTITY (id + shape + dtype) so repeated calls in the same greedy loop reuse it. Selection-equivalent (same values, just not re-uploaded).
+# Pickle-safe: module-level (never on an instance), cleared at FE-step teardown via clear_cmi_resident_cache(). WALL A/B (CPU-strict 90k uniform, quiet box,
 # MLFRAME_CMI_RESIDENT_CACHE 0 vs 1): warm median 8.82s -> 8.96s, min 8.79s -> 8.84s == FLAT (within run-to-run noise). At this shape (n_feat=1) the greedy CMI
 # loop runs too few rounds/candidate-batches for the per-call y/z H2D to be on the critical path, so the cache does not move the wall here. Mechanism verified (5
 # same-y/z dispatch calls -> exactly 2 cache entries = y,z uploaded ONCE not per call). KEPT: it is selection-equivalent and can only help (never hurt) at the
-# many-round shapes where the H2D churn IS the safe_cuda_api/.get() overhead; the value is shape-dependent. LRU FIX (.md #1): was a plain dict cleared WHOLESALE
-# past 16 entries, undoing FIX3's own re-upload-avoidance on any greedy round touching >16 distinct y/z roles. OrderedDict mirrors ``_fe_resident_operands.py``'s
-# ``_FE_RESIDENT_OPERANDS`` exactly: move-to-end on hit, evict only the single coldest entry on overflow.
+# many-round shapes where the H2D churn IS the safe_cuda_api/.get() overhead; the value is shape-dependent.
+# LRU FIX (.md #1): was a plain dict cleared WHOLESALE past 16 entries, undoing FIX3's own re-upload-avoidance on any greedy round touching >16 distinct y/z
+# roles. OrderedDict mirrors ``_fe_resident_operands.py``'s ``_FE_RESIDENT_OPERANDS`` exactly: move-to-end on hit, evict only the single coldest entry on
+# overflow.
 from ._cmi_resident_cache import (  # noqa: F401 -- the resident caches live in their own module; re-exported here for callers and tests
     _CMI_RESIDENT_CACHE,
     _CMI_RESIDENT_CACHE_MAX_ENTRIES,

@@ -215,11 +215,12 @@ def _score_fe_pair_batch(
 # train_median_x).astype(float)``. Combined with the existing ``mul`` binary this lets the elementary path represent the median-gated operators ``(a > median_a) *
 # b`` (``mul(gate_med(a), b)``) and the conjunction ``(a > median_a) & (b > median_b)`` (``mul(gate_med(a), gate_med(b))``) that a bilinear product cannot - the
 # signal is non-product / conditional. Unlike a fixed threshold-0 gate, the median ADAPTS the split to each operand's distribution, so it recovers the gate on
-# shifted / skewed operands where threshold-0 is useless (measured skew-bench: gated_med +0.0355 / thr_and_med +0.0435 downstream-AUC d_mean vs raw, beating
-# products +0.022/+0.020 and threshold-0 +0.009/+0.0001). The fitted state is ONE float per operand (the TRAIN median), stored in the recipe by ``_mrmr_fe_step``
-# for leak-safe closed-form replay (no y, no test-time recompute). The median does not overfit, so - unlike prewarp - NO held-out validation is needed; the gate
-# is still subject to the same MI-prevalence / external-validation acceptance gates every engineered feature passes (it competes on equal footing in the per-pair
-# MI sweep and wins via ``best_mi`` only where the conditional form genuinely beats the library). Default OFF so behaviour is byte-identical when not requested.
+# shifted / skewed operands where threshold-0 is useless (measured
+# skew-bench: gated_med +0.0355 / thr_and_med +0.0435 downstream-AUC d_mean vs raw, beating products +0.022/+0.020 and threshold-0 +0.009/+0.0001). The fitted
+# state is ONE float per operand (the TRAIN median), stored in the recipe by ``_mrmr_fe_step`` for leak-safe closed-form replay (no y, no test-time recompute).
+# The median does not overfit, so - unlike prewarp - NO held-out validation is needed; the gate is still subject to the same MI-prevalence / external-validation
+# acceptance gates every engineered feature passes (it competes on equal footing in the per-pair MI sweep and wins via ``best_mi`` only where the conditional form
+# genuinely beats the library). Default OFF so behaviour is byte-identical when not requested.
 # [serial_main_thread]
 # OPT-A: True when the caller (``_mrmr_fe_step``) dispatches this on the SERIAL MAIN THREAD with NO joblib threading nest (the ``len(X) < 50000`` /
 # ``len(prospective_pairs) < 2`` branch). On that path the FE materialise / searchsorted kernels may use their ``parallel=True`` column-prange twins (a numba
@@ -263,7 +264,7 @@ def _score_fe_pair_batch(
 # ``(k_x-1)(k_y-1)/2n``; the JOINT denominator's term is ~``nbins``x larger, so the raw ratio is structurally depressed below 1.0 at small/moderate n. When True
 # we subtract the Miller-Madow MI bias term (OCCUPIED bin counts, #4) from BOTH sides before the ratio, with a denominator-positivity guard that falls back to the
 # raw ratio when the joint bias swamps the finite-sample joint MI; the order-2 maxT floor is MM-debiased CONSISTENTLY upstream (IRON RULE). bench-rejected as
-# DEFAULT (2026-06-09): the isolated ratio fix is real but it adds 0 end-to-end recovery on clean synergy (the marginal-uplift fallback already recovers it) and
+# DEFAULT: the isolated ratio fix is real but it adds 0 end-to-end recovery on clean synergy (the marginal-uplift fallback already recovers it) and
 # ADMITS cross-mix noise on the weak F2 (cross-mix 3/10 -> 9/10 seeds, genuine_ab 10/10 -> 8/10). Default False (opt-in); see the full numbers + rationale on
 # ``MRMR.fe_mm_debias_prevalence``. False == legacy raw-plug-in ratio (byte-reproduction).
 # [rejection_ledger_out]

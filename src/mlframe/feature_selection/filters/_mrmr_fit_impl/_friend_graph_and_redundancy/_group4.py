@@ -147,10 +147,11 @@ def _friend_graph_and_redundancy_passes_group4_part1(
             # engineered-only outcome the ``uniform`` profile and the never-empty re-attach block's all-operands-subsumed ``elif`` reach. Defer to that:
             # re-add a dropped raw ONLY if it still carries a SIGNIFICANT PRIVATE LINEAR residual the engineered survivors do not linearly reproduce (a genuine partial-signal
             # raw a downstream linear model needs); otherwise flag the intended engineered-only support so the downstream empty-raw rescue does not re-pollute it. The
-            # linear-usability re-add is a SIMPLE-mode concept ONLY: in full FE mode a subsumed MONOTONE operand (``a`` in ``a**2/b`` on a positive domain, whose rank tracks
-            # ``y`` so a partial-rank-correlation reads a SPURIOUS private residual) is statistically indistinguishable from a genuine linear term and MUST still drop (I4b) -
-            # this mirrors ``drop_redundant_raw_operands``'s own ``allow_linear_usability=False`` policy in full FE mode (see its docstring / keep-leg). So the floor re-adds
-            # a dropped raw ONLY in simple mode and ONLY when it clears the same permutation-floored partial-rank-correlation probe; in full FE mode the empty raw support is
+            # linear-usability re-add is a
+            # SIMPLE-mode concept ONLY: in full FE mode a subsumed MONOTONE operand (``a`` in ``a**2/b`` on a positive domain, whose rank tracks ``y`` so a
+            # partial-rank-correlation reads a SPURIOUS private residual) is statistically indistinguishable from a genuine linear term and MUST still drop (I4b) - this
+            # mirrors ``drop_redundant_raw_operands``'s own ``allow_linear_usability=False`` policy in full FE mode (see its docstring / keep-leg). So the floor re-adds a
+            # dropped raw ONLY in simple mode and ONLY when it clears the same permutation-floored partial-rank-correlation probe; in full FE mode the empty raw support is
             # the intended engineered-only outcome (the ``uniform`` profile's result).
             selected_vars = _raw_never_empty_floor(
                 self, selected_vars, _kept_redund, _dropped_redund_names, cols, _raw_names_for_redund, target_indices, nbins,

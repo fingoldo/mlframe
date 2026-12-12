@@ -55,9 +55,10 @@ def _train_mlframe_rank_without_relevance_column_leaked(df_features, cols_to_dro
         existing = [c for c in cols_to_drop_for_X if c in df_features.columns]
         df_X = df_features.drop(columns=existing) if existing else df_features
         # XGB / CB / LGB rankers need numeric or pd.Categorical; drop datetime columns + auto-cast object columns to pd.Categorical. (Standard suite does this via the
-        # polars-alignment step; LTR fork takes the simple route here.) Audit D P1-4: pre-fix did ``df_X = df_X.drop`` and ``df_X[col] = ...`` per column, which triggers
-        # a full DataFrame copy on every assignment under pandas' BlockManager -- O(n_cols^2) memory churn on 100+ column frames. Now we accumulate drops + replacements
-        # in a single sweep, then commit them in two batch operations.
+        # polars-alignment step; LTR fork takes the simple route here.)
+        # Audit D P1-4: pre-fix did ``df_X = df_X.drop`` and ``df_X[col] = ...`` per column, which triggers a full DataFrame copy on every assignment under pandas'
+        # BlockManager -- O(n_cols^2) memory churn on 100+ column frames. Now we accumulate drops + replacements in a single sweep, then commit them in two batch
+        # operations.
         _drop_cols: list[str] = []
         _replacements: dict[str, pd.Series] = {}
         _train_mlframe_rank_drops_replacements_single_sweep(df_X, _drop_cols, _replacements)
@@ -470,8 +471,8 @@ def _train_mlframe_rank_save_dir(save_dir, model_name, flavor_order, models_dict
         meta_path = os.path.join(save_dir, f"{_safe_model_name}_metadata.json")
         def _write_meta(f: Any) -> None:
             """Serialise the run metadata into the open file handle."""
-            # numpy types aren't json-serialisable; coerce. NOTE: no shared numpy->json coercer exists in mlframe.utils or pyutilz today; not worth a new util for this single
-            # call site.
+            # numpy types aren't json-serialisable; coerce.
+            # NOTE: no shared numpy->json coercer exists in mlframe.utils or pyutilz today; not worth a new util for this single call site.
             def _coerce(o):
                 """``orjson.dumps`` ``default=`` hook: coerce numpy scalar/array types to plain Python int/float/list so the ranker run metadata serialises."""
                 if isinstance(o, (np.integer,)):

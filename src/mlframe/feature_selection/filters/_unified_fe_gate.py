@@ -464,8 +464,8 @@ def local_mi_gate(
     # collapsing the host matrix upload), ``local_mi_gate``'s candidates ARE the engineered ``enc_df`` block - arbitrary per-call columns with no cacheable operand
     # basis. Its single ``cp.asarray`` upload under the STRICT resident ``_mi_classif_batch`` is therefore irreducible (the matrix must reach the device once).
     # Routing it through a separate resident wrapper only RELOCATES the same one-shot upload without collapsing it, so this path stays on the exact host
-    # ``_mi_classif_batch`` (byte-identical; the STRICT branch inside already uploads once + caches y). Intentional float64: statistic vector (MI / null max / p-value
-    # inputs), exact permutation ties
+    # ``_mi_classif_batch`` (byte-identical; the STRICT branch inside already uploads once + caches y).
+    # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     from ._hermite_fe_mi import column_mi_memo_disabled
 
     with column_mi_memo_disabled():  # a family's candidates are new columns: no memo hit, only the fingerprint pass

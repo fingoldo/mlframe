@@ -579,7 +579,8 @@ def prefilter_columns(
     info = dict(method=resolved, kept=len(working_cols), of=int(n_features), n_estimators_cap=applied_cap)
     if resolved == "univariate":
         # ``univariate`` already has the dense F-score vector in hand - expose it for the same downstream consumers that read ``stage1_f_scores`` from the ``two_stage``
-        # path so the two marginal-strength methods agree on the cached-scores contract. Intentional float64: score output contract kept f64 (exact comparison)
+        # path so the two marginal-strength methods agree on the cached-scores contract.
+        # Intentional float64: score output contract kept f64 (exact comparison)
         info["stage1_f_scores"] = np.asarray(_univariate_f_scores, dtype=np.float64)
     return working_cols, info
 

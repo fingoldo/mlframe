@@ -135,8 +135,9 @@ def _train_and_predict(
     # chart rendering -- per-model post-fit diagnostics, per-split error diagnostics, model-card, AND the ensemble's own scoring charts -- while data_dir/models_dir
     # still save the model files predict_mlframe_models_suite loads below. run_diagnostics drops "adversarial_fold_selection" (the ONE diagnostic in the default list
     # that fits a real cross-validated classifier -- its own field comment already flags it as "the one diagnostic worth dropping... on latency-sensitive suite
-    # runs"). Profiled: test_ensemble_auroc_at_least_best_single spent 383s/495s (77%) of one fit blocked on render_and_save's thread pool alone; 825s -> ~8s end to
-    # end with both switches.
+    # runs").
+    # Profiled: test_ensemble_auroc_at_least_best_single spent 383s/495s (77%) of one fit blocked on
+    # render_and_save's thread pool alone; 825s -> ~8s end to end with both switches.
     kwargs = dict(
         df=train_df,
         target_name="test_target",

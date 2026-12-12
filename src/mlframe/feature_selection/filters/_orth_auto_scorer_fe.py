@@ -44,9 +44,9 @@ __all__ = [
 ]
 
 # Canonical scorer identifiers used in the auto-selection table. HSIC joined the pool as kernel-based dependence with the same iff-independence guarantee dCor
-# offers but at a bandwidth-tuned length scale - complementary to dCor on sharp local non-linearities and high-frequency oscillation. Adding HSIC is back-compat:
-# callers that pinned the legacy 4-tuple via ``fe_hybrid_orth_ensemble_scorers`` keep the old behaviour; the auto pool picks HSIC when its bootstrap LCB dominates
-# the other four.
+# offers but at a bandwidth-tuned length scale - complementary to dCor on sharp local non-linearities and high-frequency oscillation. Adding HSIC is
+# back-compat: callers that pinned the legacy 4-tuple via ``fe_hybrid_orth_ensemble_scorers`` keep the old behaviour; the auto pool picks HSIC when its bootstrap
+# LCB dominates the other four.
 SCORER_NAMES = ("plug_in", "ksg", "copula", "dcor", "hsic", "xi", "tail_dep")
 
 def _score_plug_in(x: np.ndarray, y: np.ndarray, *, nbins: int = 10) -> float:

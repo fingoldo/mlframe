@@ -160,9 +160,9 @@ def _train_model_with_fallback_unguarded(
     if _cb_pool is not None and model_type_name in CATBOOST_MODEL_TYPES:
         _maybe_rewrite_eval_set_as_cb_pool(fit_params)
     apply_cb_eval_sample_weights(fit_params, model_type_name)  # CB has no eval-weight kwarg; the weights ride on the eval Pool
-    # Diagnostic: log the type+module of train_df right before model.fit so silent type drift is visible in the log (Polars vs pandas vs numpy). Critical:
-    # type(pl.DataFrame).__name__ == "DataFrame" -- same as pandas -- so we log the module too, otherwise "DataFrame" can hide a Polars frame that should have been
-    # converted upstream.
+    # Diagnostic: log the type+module of train_df right before model.fit so silent type drift is visible in the log (Polars vs pandas vs numpy).
+    # Critical: type(pl.DataFrame).__name__ == "DataFrame" -- same as pandas -- so we log the module too, otherwise "DataFrame" can hide a Polars frame that should
+    # have been converted upstream.
     _is_polars = pl is not None and isinstance(train_df, pl.DataFrame)
     _is_pandas = isinstance(train_df, pd.DataFrame)
     _train_model_with_f_should_have_been_converted(_is_polars, _is_pandas, train_df)

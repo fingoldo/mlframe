@@ -362,11 +362,11 @@ class TestSklearnToMlframeMlpKwargsTranslator:
         out = translate_sklearn_mlp_overrides_to_mlframe_mlp_kwargs(
             ROBUST_MLP_OVERRIDES_UNDER_DRIFT,
         )
-        # The winner is {alpha=1e-4, hidden=(32,16), activation='identity'} (R^2 / RMSE / MAE all agree on this config under min-max cross-DGP). Translation: AdamW
-        # weight_decay=1e-4, identity activation collapses the stack to a single linear transform -- the translator MUST set ``nlayers=1`` (not 2 from hidden topology) so
-        # generate_mlp builds an honest ``Linear(in, out) -> Identity`` instead of a 25->32->16->1 Identity stack that mathematically collapses but optimises poorly and
-        # catastrophically OOD-extrapolates under covariate shift (prod TVT 2026-05-22: stacked Identity went to ~-17 sigma on test split, R^2=-326 while Ridge R^2=1.00
-        # on the same data).
+        # The winner is {alpha=1e-4, hidden=(32,16), activation='identity'} (R^2 / RMSE / MAE all agree on this config under min-max cross-DGP).
+        # Translation: AdamW weight_decay=1e-4, identity activation collapses the stack to a single linear transform -- the translator MUST set ``nlayers=1`` (not 2 from
+        # hidden topology) so generate_mlp builds an honest ``Linear(in, out) -> Identity`` instead of a 25->32->16->1 Identity stack that mathematically collapses but
+        # optimises poorly and catastrophically OOD-extrapolates under covariate shift (prod
+        # TVT 2026-05-22: stacked Identity went to ~-17 sigma on test split, R^2=-326 while Ridge R^2=1.00 on the same data).
         assert out["model_params"]["optimizer_kwargs"]["weight_decay"] == pytest.approx(1e-4)
         assert out["network_params"]["activation_function"] is torch.nn.Identity
         assert out["network_params"]["first_layer_num_neurons"] == 32

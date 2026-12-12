@@ -107,8 +107,9 @@ def test_raise_on_unseen_at_chain_step_2():
             "chain_nuniqs": [3, 2, 2],
         },
     )
-    # Input a=0,b=1: step1 pre_prune=2, running=chain_lookups[0][2]=2 Step2: c=0, pre_prune=2+0*3=2, running=chain_lookups[1][2]=-1 (UNSEEN) Pre-fix: step 3 d=0,
-    # pre_prune=-1+0*2=-1,
+    # Input a=0,b=1: step1 pre_prune=2, running=chain_lookups[0][2]=2
+    # Step2: c=0, pre_prune=2+0*3=2, running=chain_lookups[1][2]=-1 (UNSEEN)
+    # Pre-fix: step 3 d=0, pre_prune=-1+0*2=-1,
     #   chain_lookups[2][-1]=1, returns [1] without raising.
     X = pd.DataFrame({"a": [0], "b": [1], "c": [0], "d": [0]})
     with pytest.raises(ValueError, match="unseen prefix at chain step 2"):

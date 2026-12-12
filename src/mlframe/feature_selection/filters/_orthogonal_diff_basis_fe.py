@@ -408,7 +408,8 @@ def generate_diff_basis_features(
     """
     # Value-construction dtype (feeds x_a/x_b -> diff -> the emitted engineered column, not just an MI score): always float64, matching _apply_orth_diff_basis's
     # hardcoded replay dtype - a relaxed f32 cast here reproduces the fit/replay drift bug fixed in _orthogonal_univariate_fe/__init__.py. Hoisted so _dt is bound on
-    # every branch. Intentional float64: must match _apply_orth_diff_basis replay dtype, which is hardcoded float64
+    # every branch.
+    # Intentional float64: must match _apply_orth_diff_basis replay dtype, which is hardcoded float64
     _dt = np.float64
     if basis not in _POLY_BASES:
         raise ValueError(f"generate_diff_basis_features: unknown basis {basis!r}; " f"expected one of {sorted(_POLY_BASES.keys())}.")

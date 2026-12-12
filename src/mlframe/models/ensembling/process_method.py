@@ -119,9 +119,10 @@ def _process_single_ensemble_method(
 ) -> tuple:
     """Process a single ensemble method. Returns (method_name, results, conf_results, next_level_pred)."""
     # val_preds / test_preds may be ``None`` when the corresponding split metric computation was disabled at suite level
-    # (``ReportingConfig.compute_valset_metrics=False`` / ``compute_testset_metrics=False``); members without preds are skipped. When NO members have preds for a
-    # split, that split's ensemble is ``None``. NNLS-weight alignment: when ``precomputed_weights`` is supplied it is length-M aligned to
-    # ``level_models_and_predictions``. Each per-split branch filters None members, so a parallel mask slices the weights before the ensemble call.
+    # (``ReportingConfig.compute_valset_metrics=False`` / ``compute_testset_metrics=False``); members without preds are skipped.
+    # When NO members have preds for a split, that split's ensemble is ``None``.
+    # NNLS-weight alignment: when ``precomputed_weights`` is supplied it is length-M aligned to ``level_models_and_predictions``.
+    # Each per-split branch filters None members, so a parallel mask slices the weights before the ensemble call.
     _pcw_full = np.asarray(precomputed_weights, dtype=np.float64).reshape(-1) if precomputed_weights is not None else None
 
     # RRF is rank-based and scale-invariant by construction (per ``rrf_ensemble`` docstring at _ensembling_base.py:493). Calibrating before rank fusion is a no-op on

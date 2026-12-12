@@ -190,7 +190,8 @@ def uaed_elbow(curve: np.ndarray, sensitivity: float = 1.0) -> int:
     n = curve.size
     if n < 3:
         return n - 1 if n > 0 else 0
-    # Second derivative. Intentional float64: second-difference buffer, paired with the f64 curve above.
+    # Second derivative.
+    # Intentional float64: second-difference buffer, paired with the f64 curve above.
     second_deriv = np.zeros(n, dtype=np.float64)
     for i in range(1, n - 1):
         second_deriv[i] = curve[i + 1] - 2.0 * curve[i] + curve[i - 1]

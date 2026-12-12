@@ -88,8 +88,8 @@ def monotonic_deviation_stability_filter(
     y = np.asarray(y, dtype=np.float64)
     group_means = df.groupby(group_col, sort=False)[feature_cols].transform("mean")
     # Materialise the (n, p) deviation matrix ONCE - the loops below used to call ``.to_numpy()`` on a single column per (subsample, feature)/(segment, feature) cell
-    # (30x500 = ~15,000 re-materialisations by default); every consumer below slices ROWS out of this one array instead. Intentional float64: Spearman correlation is
-    # a parity oracle compared to the float64 reference at tight tolerance
+    # (30x500 = ~15,000 re-materialisations by default); every consumer below slices ROWS out of this one array instead.
+    # Intentional float64: Spearman correlation is a parity oracle compared to the float64 reference at tight tolerance
     dev_matrix = np.asarray(df[feature_cols].to_numpy(), dtype=np.float64) - np.asarray(group_means.to_numpy(), dtype=np.float64)
 
     groups = df[group_col].to_numpy()

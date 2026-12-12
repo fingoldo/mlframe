@@ -227,11 +227,12 @@ class _NumericOnlyTransformer(TransformerMixin, BaseEstimator):
                             "cannot map its output columns back without guessing"
                         )
             transformed = _pd.DataFrame(transformed, columns=_out_cols, index=X.index)
-        # Reassemble in the ORIGINAL column order so the cat columns keep their positions + names (the estimator reorders cats leading by name, but downstream
-        # feature-name continuity + the input-width contract still expect a stable layout here). Only map back columns the inner actually produced; a column the inner
-        # dropped stays at its pre-transform value (the keep_empty_features fix above makes this the rare path). Shallow copy: only the numeric columns get reassigned
-        # below (each a fresh block), so a deep ``X.copy()`` would needlessly clone the cat/passthrough columns -- on a 100+ GB frame that OOMs. ``deep=False`` shares the
-        # untouched column buffers; full-column reassignment never writes back into X (verified: caller frame stays unmutated).
+        # Reassemble in the ORIGINAL column order so the cat columns keep their positions + names (the estimator reorders cats leading by name,
+        # but downstream feature-name continuity + the input-width contract still expect a stable layout here). Only map back columns the inner
+        # actually produced; a column the inner dropped stays at its pre-transform value (the keep_empty_features fix above makes this the rare path).
+        # Shallow copy: only the numeric columns get reassigned below (each a fresh block), so a deep ``X.copy()`` would
+        # needlessly clone the cat/passthrough columns -- on a 100+ GB frame that OOMs. ``deep=False`` shares the untouched
+        # column buffers; full-column reassignment never writes back into X (verified: caller frame stays unmutated).
         out = X.copy(deep=False)
         _present = set(transformed.columns) if hasattr(transformed, "columns") else set(num_cols)
         for c in num_cols:
@@ -597,11 +598,11 @@ class ModelPipelineStrategy(ABC):
         # numeric step and the model see a pure-numeric frame. No-op unless the strategy overrides the hook.
         steps.extend(self._extra_pre_encoding_steps(embedding_features, text_features))
 
-        # Add category encoding if required and categorical features exist (unless already placed before the selector). Observability guard: if the strategy declares
-        # ``requires_encoding=True`` AND there are cat_features in the data BUT the caller passed ``category_encoder=None``, silently skipping the step meant unbounded
-        # categorical string values fed to a model that expected numeric -- sklearn then raised opaquely inside ``LinearRegression.fit`` / etc. Now: WARN so operators see
-        # the missing dependency at the source. We don't raise because some tests/callers legitimately pre-encode cats upstream and pass encoder=None; the WARN is enough
-        # signal.
+        # Add category encoding if required and categorical features exist (unless already placed before the selector).
+        # Observability guard: if the strategy declares ``requires_encoding=True`` AND there are cat_features in the data BUT the caller passed ``category_encoder=None``,
+        # silently skipping the step meant unbounded categorical string values fed to a model that expected numeric -- sklearn then raised opaquely inside
+        # ``LinearRegression.fit`` / etc. Now: WARN so operators see the missing dependency at the source. We don't raise because some tests/callers legitimately
+        # pre-encode cats upstream and pass encoder=None; the WARN is enough signal.
         if self.requires_encoding and cat_features and not _encode_before_selector:
             if category_encoder is not None:
                 steps.append(("ce", category_encoder))

@@ -185,9 +185,10 @@ def init_kernels() -> None:
 
     # Joint-hist batched, SHARED-MEM atomic variant. Win axis: small joint_size (<= shared-mem budget, typical for MRMR nbins_x*nbins_y in 4-256 range). Each block
     # keeps a local histogram in shared memory (10-100x faster atomic-add than global memory on cc 6.x); after the strided read of n_samples the block reduces its
-    # shared hist into the global output once. Shared-mem usage: joint_size * 4 bytes - caller passes the size as ``shared_mem`` launch arg (see
-    # ``mi_direct_gpu_batched`` dispatch). See ``feedback_keep_all_kernel_versions``: ``compute_joint_hist_batched_cuda`` (the global-atomic version above) stays
-    # available; the dispatcher picks this faster path only when joint_size fits.
+    # shared hist into the global output once.
+    # Shared-mem usage: joint_size * 4 bytes - caller passes the size as ``shared_mem`` launch arg (see ``mi_direct_gpu_batched`` dispatch). See
+    # ``feedback_keep_all_kernel_versions``: ``compute_joint_hist_batched_cuda`` (the global-atomic version above) stays available; the dispatcher picks this faster
+    # path only when joint_size fits.
     module.compute_joint_hist_batched_shared_cuda = kernel_joint_hist_batched_shared(cp)  # type: ignore[attr-defined]
     # Multi-pair batched joint histogram kernel. Processes B pairs per launch via 3D grid (blocks along rows, blocks along pairs). Each (pair, row) thread atomically
     # adds into the pair-local joint hist.

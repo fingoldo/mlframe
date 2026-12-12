@@ -138,7 +138,7 @@ def credit_unary_forms(
     mrmr._unary_credit_done_key_ = fingerprint
     rows = credit_rows(mrmr, int(y.shape[0]))
     if rows is not None:
-        from .engineered_recipes._recipe_dispatch import scoped_row_frame
+        from .engineered_recipes import scoped_row_frame
 
         # the same frame object for both calls of a fit, so the second call's control replays reuse the first call's host copies
         X, y = scoped_row_frame(X, rows), y[rows]

@@ -22,8 +22,8 @@ from mlframe.metrics.calibration._calibration_plot import (
 )
 
 
-# --------------------------------------------------------------------------- # INV-3: mean predicted prob per bin (not bin centre)
 # --------------------------------------------------------------------------- #
+# INV-3: mean predicted prob per bin (not bin centre) --------------------------------------------------------------------------- #
 def _reference_uniform_binning(y_true, y_pred, nbins):
     """Plain-python reference: assign each sample to a uniform bin, return (mean_pred, observed_freq, count) per non-empty bin in ascending bin order."""
     y_true = np.asarray(y_true, dtype=np.float64)
@@ -76,8 +76,8 @@ def test_freqs_predicted_within_observed_support_random():
     assert hits.sum() == n
 
 
-# --------------------------------------------------------------------------- # INV-21: strategy dispatcher + biz_value
 # --------------------------------------------------------------------------- #
+# INV-21: strategy dispatcher + biz_value --------------------------------------------------------------------------- #
 def _rare_event_synthetic(seed: int = 7, n: int = 20000):
     """Helper: Rare event synthetic."""
     rng = np.random.default_rng(seed)
@@ -143,8 +143,8 @@ def test_quantile_bins_equal_population():
     assert hits.max() / hits.min() < 3.0
 
 
-# --------------------------------------------------------------------------- # INV-8: NaN guard
 # --------------------------------------------------------------------------- #
+# INV-8: NaN guard --------------------------------------------------------------------------- #
 def test_nan_probs_dropped_before_binning(caplog):
     """Nan probs dropped before binning."""
     from mlframe.metrics.classification._classification_report import fast_calibration_report
@@ -180,8 +180,8 @@ def test_all_nan_probs_returns_degenerate_report(caplog):
     assert any("all probabilities were non-finite" in r.message for r in caplog.records)
 
 
-# --------------------------------------------------------------------------- # INV-22: Wilson CI half-width
 # --------------------------------------------------------------------------- #
+# INV-22: Wilson CI half-width --------------------------------------------------------------------------- #
 def test_wilson_ci_known_value():
     """Wilson 95% CI for p_hat=0.5, n=100 has a known half-width.
 

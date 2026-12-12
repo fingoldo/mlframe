@@ -146,11 +146,12 @@ def _nnz_from_counts(c) -> int:
 # guard ``_fe_resident_operands.resident_operand`` uses); the hash is pure CPU and far cheaper than the H2D .max() it guards, and CANNOT collide two operands of
 # different content onto the same (too-small) card. Selection-IDENTICAL on the happy path (same card value). The greedy candidate search this cache serves can run
 # under joblib backend="threading"; the lock covers the whole get-or-compute-or-evict sequence so two threads racing the same content-hash key don't both pay the
-# device .max() and interleave a clear() with a concurrent insert. bench-attempt-rejected (2026-06-26): caching the y/z device codes (a _cached_dev
-# resident-operand cache) to skip re-uploading the fit-constant y / round-constant z H2D per candidate saved only ~61 MB / ~10 ms on the F2 300k STRICT wall
-# (below the 0.5% ship bar) - nsys shows the redundancy gate is overhead/orchestration-bound (GPU idle ~90%), NOT operand-H2D-bound (only ~118 operand uploads;
-# the 1790 cudaMemcpyAsync are per-kernel scalar D2H, not operand re-uploads). Not worth a DATA cache's stale id()-reuse collision risk for ~10 ms. The real
-# redundancy is the DOUBLE card computation, eliminated by the precomp_cards reuse below.
+# device .max() and interleave a clear() with a concurrent insert.
+# bench-attempt-rejected (2026-06-26): caching the y/z device codes (a _cached_dev resident-operand cache) to skip re-uploading the fit-constant y /
+# round-constant z H2D per candidate saved only ~61 MB / ~10 ms on the F2 300k STRICT wall (below the 0.5% ship bar) - nsys shows the redundancy gate is
+# overhead/orchestration-bound (GPU idle ~90%), NOT operand-H2D-bound (only ~118 operand uploads; the 1790 cudaMemcpyAsync are per-kernel scalar D2H, not operand
+# re-uploads). Not worth a DATA cache's stale id()-reuse collision risk for ~10 ms. The real redundancy is the DOUBLE card computation, eliminated by the
+# precomp_cards reuse below.
 
 def _shift_to_nonnegative(codes):
     """Return ``codes`` relabelled to start at 0, and the shift added; codes already non-negative are returned unchanged."""
@@ -185,12 +186,13 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
         kz = kz + _shift_z if kz else kz
 
     from ._fe_resident_operands import resident_operand
-    # The candidate binned column is RE-SCORED across greedy steps with IDENTICAL content (H2D audit of a 1M strict-resident fit: 62 calls / 25 distinct -> 296 MB of
-    # re-uploads), so route it through the content-keyed resident cache too: a repeat score of the same codes reuses the resident copy (no re-upload), a genuinely
-    # distinct candidate still uploads once. Selection-identical (same int64 codes). y is a FIT-CONSTANT and z_joint (below) round-constant -> cached likewise
-    # (uploaded once per fit). RESIDENT-INPUT fast path (device-born-generation foundation): a caller may hand ALREADY-RESIDENT int64 candidate codes (binned on
-    # device from the resident raw operand, e.g. the raw-redundancy CMI) -> use them as-is so they never re-cross H2D (and np.asarray on a cupy array would raise).
-    # Host inputs take the content-keyed cache path above.
+    # The candidate binned column is RE-SCORED across greedy steps with IDENTICAL content (H2D audit of a 1M
+    # strict-resident fit: 62 calls / 25 distinct -> 296 MB of re-uploads), so route it through the content-keyed resident cache too: a repeat score of the same codes
+    # reuses the resident copy (no re-upload), a genuinely distinct candidate still uploads once. Selection-identical (same int64 codes). y is a FIT-CONSTANT and
+    # z_joint (below) round-constant -> cached likewise (uploaded once per fit).
+    # RESIDENT-INPUT fast path (device-born-generation foundation): a caller may hand ALREADY-RESIDENT int64 candidate codes (binned on device from the resident raw
+    # operand, e.g. the raw-redundancy CMI) -> use them as-is so they never re-cross H2D (and np.asarray on a cupy array would raise). Host inputs take the
+    # content-keyed cache path above.
     from ._fe_resident_operands import resident_code_operand
     if isinstance(x, cp.ndarray):
         dx = x.astype(cp.int64, copy=False).ravel()
@@ -300,12 +302,13 @@ def joint_cardinalities_cupy(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tup
     # CROSS-CALL CACHE of the (y,z)-only cardinalities (launch-reduction). In the analytic-null df the gate scores MANY candidates against the SAME (y target, z
     # support) within a greedy round, so k_z / k_yz (and ky / kz) are INVARIANT across those per-candidate calls - only k_xz / k_xyz depend on the candidate x.
     # Recomputing k_z + k_yz per candidate was 2 of the 4 occupied-cell histograms each call. Memoize them keyed by a CONTENT FINGERPRINT of (y, z) (stable within a
-    # round, distinct across rounds). CORRECTNESS: ky / kz returned here are consumed as device joint-histogram WIDTHS (``_nc([dx, dz], [Kx, kz])`` etc. index
-    # ``counts[(x*Kb+...)*Kc + z]`` by card stride); a stale-too-small card from an id-reuse fingerprint collision makes a code index past the histogram -> an
-    # out-of-bounds atomic (the misattributed illegal-address class fixed in _cached_card). The previous ``(id(y), id(z), size, endpoints)`` key was NOT
-    # collision-safe (a GC'd y/z whose id is reused with matching size+endpoints but a LARGER max returns the stale card); key on full O(n) content hashes instead
-    # (cheap CPU vs the H2D .max()+nnz it guards). Same cardinalities on the happy path -> df / selection unchanged. y / z may be device arrays (the resident
-    # support): the content key needs host bytes, and ``np.asarray`` on a cupy array raises
+    # round, distinct across rounds).
+    # CORRECTNESS: ky / kz returned here are consumed as device joint-histogram WIDTHS (``_nc([dx, dz], [Kx, kz])`` etc. index ``counts[(x*Kb+...)*Kc + z]`` by card
+    # stride); a stale-too-small card from an id-reuse fingerprint collision makes a code index past the histogram -> an out-of-bounds atomic (the misattributed
+    # illegal-address class fixed in _cached_card). The previous ``(id(y), id(z), size, endpoints)`` key was NOT collision-safe (a GC'd y/z whose id is reused with
+    # matching size+endpoints but a LARGER max returns the stale card); key on full O(n) content hashes instead (cheap CPU vs the H2D .max()+nnz it guards). Same
+    # cardinalities on the happy path -> df / selection unchanged. y / z may be device arrays (the resident support): the content key needs host bytes, and
+    # ``np.asarray`` on a cupy array raises
     ya, y_stable = _host_key_array(cp, y)
     za, z_stable = _host_key_array(cp, z)
     # A host array that is already 1-D and contiguous is the same object across the calls of a round, so its content hash is memoised on its identity (0.004 ms) instead of hashing a fresh ``tobytes()`` copy of both arrays per call (0.45 ms,

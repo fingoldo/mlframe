@@ -308,10 +308,10 @@ class MRMR(
     # only move a borderline MI tie. The FE-screen accuracy bench (bench_fe_pair_subsample_accuracy.py) measured survivor jaccard 1.0 / winner-match 5/5 vs the full-n
     # screen at n_eff>=25_000, i.e. the 25k screen reproduces the 200k-default survivor set EXACTLY while cutting the MI-sweep buffer ~8x. The canonical n=100k
     # additive-regression fit drops 168.8s -> ~75s and still recovers the a**2/b and log(c)*sin(d) compounds. NEVER hardcode a per-HW threshold (mlframe is shared
-    # infra): a quiet/large-RAM box can record a larger ``subsample_n`` under the ``mrmr_default_screen_n`` cache key and override the floor. UNIFIED: the screen
-    # subsample is the SAME single knob as the FE pair-search / fast-preset (``feature_engineering.UNIFIED_FE_SUBSAMPLE_N``) - one source of truth, KTC-tuned per host
-    # under the ``mrmr_default_screen_n`` cache key (``_default_screen_subsample_n``). >25k validated floor (jaccard 1.0 vs full-n screen), headroom for the
-    # gate-detection MI band.
+    # infra): a quiet/large-RAM box can record a larger ``subsample_n`` under the ``mrmr_default_screen_n`` cache key and override the floor.
+    # UNIFIED: the screen subsample is the SAME single knob as the FE pair-search / fast-preset (``feature_engineering.UNIFIED_FE_SUBSAMPLE_N``) - one source of
+    # truth, KTC-tuned per host under the ``mrmr_default_screen_n`` cache key (``_default_screen_subsample_n``). >25k validated floor (jaccard 1.0 vs full-n screen),
+    # headroom for the gate-detection MI band.
     _DEFAULT_SCREEN_SUBSAMPLE_N = UNIFIED_FE_SUBSAMPLE_N
 
     # Long by design: most of this signature is per-parameter rationale comments; the parameters stay here for sklearn introspection.
@@ -695,9 +695,9 @@ class MRMR(
         fe_binary_preset: str = "minimal",
         # ``fe_max_pair_features`` default 1->10:
         # pre-fix only ONE pair per FE step was evaluated. On a dataset with 50 features (1225 candidate pairs ranked by prevalence-passing pair-MI) only the top-ranked
-        # pair was promoted to transformation evaluation. Multi-interaction problems (3+ independent interacting pairs) lost 2/3 of the signal. 10 is a measure-first
-        # compromise: per-pair compute is cheap (<200ms on n=200k with default unary/binary presets), 10 covers most practical pair-interaction structures, AND the gates
-        # further downstream (``fe_min_engineered_mi_prevalence``) filter the eventual injection set.
+        # pair was promoted to transformation evaluation. Multi-interaction problems (3+ independent interacting pairs) lost 2/3 of the signal. 10 is a
+        # measure-first compromise: per-pair compute is cheap (<200ms on n=200k with default unary/binary presets), 10 covers most practical pair-interaction structures,
+        # AND the gates further downstream (``fe_min_engineered_mi_prevalence``) filter the eventual injection set.
         fe_max_pair_features: int = 10,
         # ``fe_min_nonzero_confidence`` default 1.0->0.99:
         # pre-fix 1.0 required EVERY permutation to clear the null-hypothesis test exactly, making the gate unreachable at any noise level. 0.99 matches the
@@ -797,10 +797,10 @@ class MRMR(
         # points now scale their MI-sweep buffer with the same knob. Re-tune in feature_engineering.py to land both sites consistently.
         fe_smart_polynom_subsample_n: int = UNIFIED_FE_SUBSAMPLE_N,
         # Subsample rows for check_prospective_fe_pairs's MI sweep. The hoisted shared scratch buffer scales linearly with n; on n=4M with the medium preset it lands at
-        # ~17.6 GiB and crashes the suite. Bench (bench_fe_pair_subsample_accuracy.py): jaccard=1.0 vs full-n at 50k+, 0.88 at 5k. Default is the unified
-        # UNIFIED_FE_SUBSAMPLE_N (30k), shared with fe_smart_polynom_subsample_n for cross-block consistency. 0 = use full data (legacy). 30_000 is a VALIDATED value -
-        # survivor jaccard 1.0 / winner-match 5/5 vs the full-n screen (see UNIFIED_FE_SUBSAMPLE_N in feature_engineering.py). 10_000 is the marginal floor; do NOT set
-        # below 25_000.
+        # ~17.6 GiB and crashes the suite.
+        # Bench (bench_fe_pair_subsample_accuracy.py): jaccard=1.0 vs full-n at 50k+, 0.88 at 5k. Default is the unified UNIFIED_FE_SUBSAMPLE_N (30k), shared with
+        # fe_smart_polynom_subsample_n for cross-block consistency. 0 = use full data (legacy). 30_000 is a VALIDATED value - survivor jaccard 1.0 / winner-match 5/5 vs
+        # the full-n screen (see UNIFIED_FE_SUBSAMPLE_N in feature_engineering.py). 10_000 is the marginal floor; do NOT set below 25_000.
         fe_check_pairs_subsample_n: int = UNIFIED_FE_SUBSAMPLE_N,
         # STRATIFIED FE SUBSAMPLE (R1). The FE MI-sweep / pure-form-retention / polynom-pair subsamplers above draw rows with a PLAIN uniform ``rng.choice`` - no class
         # balance for classification, no y-quantile coverage for regression. On a small rare-class fraction (uniform can drop ALL rows of a 1% class) or a heavy-tailed
@@ -871,8 +871,8 @@ class MRMR(
         # gated_med +0.0355 / thr_and_med +0.0435 downstream-AUC d_mean vs raw, beating products +0.022/+0.020 and threshold-0 +0.009/+0.0001). The fitted state is ONE
         # float per operand (the TRAIN median) - it cannot overfit, so (unlike the prewarp) no held-out validation is needed; the gate still passes every existing
         # MI-prevalence / external-validation acceptance gate (it competes on equal footing in the per-pair MI sweep and wins only where the conditional form beats the
-        # library). The median is stored in the EngineeredRecipe for leak-safe, y-free closed-form replay at transform() time. Orthogonal to every other FE knob. Default
-        # OFF (opt-in): the rich-ops cost finding says do not tax the default minimal path; opt-in is correct.
+        # library). The median is stored in the EngineeredRecipe for leak-safe, y-free closed-form replay at transform() time. Orthogonal to every other FE knob.
+        # Default OFF (opt-in): the rich-ops cost finding says do not tax the default minimal path; opt-in is correct.
         fe_gate_med_enable: bool = True,
         # Minimum (best-prewarp-MI / best-nonprewarp-MI) ratio for the prewarp alternative-acceptance path past the joint-MI-prevalence gate. The prewarp feature must
         # beat the elementary library by this factor to be admitted - directed + noise-safe (uplift ~1.0x on linear/noise data).
@@ -975,9 +975,10 @@ class MRMR(
         group_mi_min_rows: int = 20,
         # Friend-graph post-analysis: after screening, render the selected set as a node-link diagram (node=feature sized by entropy, edge=pairwise MI, arrow=ADC
         # direction) and classify each feature green (unique) / red (suspected redundant sink) / yellow (middling). Diagnostic by default; the fitted graph is exposed as
-        # ``self.friend_graph_`` and summarized into the suite's feature_selection_report. OFF by default: the build imports networkx + runs an O(k^2) edge pass + a
-        # force-directed spring_layout - pure diagnostic-display cost on the fit hot path (it dominated a small-data fit profile, almost entirely the one-time ``import
-        # networkx``). Turn on for the diagnostic graph; ``friend_graph_prune`` auto-builds it regardless (the prune/cluster step requires the graph).
+        # ``self.friend_graph_`` and summarized into the suite's feature_selection_report.
+        # OFF by default: the build imports networkx + runs an O(k^2) edge pass + a force-directed spring_layout - pure diagnostic-display cost on the fit hot path (it
+        # dominated a small-data fit profile, almost entirely the one-time ``import networkx``). Turn on for the diagnostic graph; ``friend_graph_prune`` auto-builds it
+        # regardless (the prune/cluster step requires the graph).
         build_friend_graph: bool = False,
         # When True, drop red (suspected-sink) features from ``support_`` after the graph is built, protecting the neighbor that carries each removed feature's unique
         # target info so cause and effect are never dropped together. Off by default - changes the selected set.
@@ -1261,10 +1262,10 @@ class MRMR(
         # quantile floor by ``fe_pair_perm_null_excess_frac`` of the anchor's marginal MI. The permutation cancels the finite-sample bias by construction, so genuine
         # asymmetric interactions are admitted WITHOUT lowering the bar for noise. Set False to restore the hardcoded-ratio-only screen. DEFAULT OFF - MEASURED to NOT
         # help: on F2 the CMI null correctly admits the genuine (c,d) pair (oracle feature mul(log2c,sin(d/3)) nearly HALVES closed-form-linear MAE, 0.092 -> 0.050), but
-        # CMI cannot separate it from an additive cross-mix (a,c), so admitting it ALSO admits cross-mix pairs whose FE composites HURT: closed-form-linear MAE went 0.092
-        # (master) -> 0.097 (fe1, cross-mix esc_poly) -> 0.868 (fe2, step-2 fusion destroys the clean a**2/b). The unary/binary + escalation search never builds the clean
-        # log*sin product even when (c,d) is admitted. Kept as an opt-in research knob; a clean (c,d) win needs a NEW separable warp-product proposer (terminal, no
-        # fusion), not this admission relaxation.
+        # CMI cannot separate it from an additive cross-mix (a,c), so admitting it ALSO admits cross-mix pairs whose
+        # FE composites HURT: closed-form-linear MAE went 0.092 (master) -> 0.097 (fe1, cross-mix esc_poly) -> 0.868 (fe2, step-2 fusion destroys the clean a**2/b). The
+        # unary/binary + escalation search never builds the clean log*sin product even when (c,d) is admitted. Kept as an opt-in research knob; a clean (c,d) win needs a
+        # NEW separable warp-product proposer (terminal, no fusion), not this admission relaxation.
         fe_pair_perm_null_admission_enable: bool = True,
         fe_pair_perm_null_excess_frac: float = 0.05,
         # TAIL-CONCENTRATED USABILITY ADMISSION. Under heavy operand outliers a genuine ratio (a**2/b) becomes TAIL-CONCENTRATED: its rank-MI collapses (bulk Spearman ~0,
@@ -1423,8 +1424,9 @@ class MRMR(
         # appends ``top_count`` MI-uplift winners as ``orth_triplet_cross`` recipes. Replay reads only X.
         #
         # ``triplet_max_degree=1`` default emits exactly one cell per triplet (``He_1*He_1*He_1`` - the dominant 3-way signal). Bump to 2 only if your domain has known
-        # cubic-in-each-leg 3-way interactions; otherwise the deg-1 cell carries every multiplicative 3-way target the literature pins. DEFAULT ON: the seed_k cap keeps
-        # it bounded (C(seed_k,3) triplets, a handful of candidates regardless of p), and the replay P0 (per-leg preprocess refit) is now fixed. Bench:
+        # cubic-in-each-leg 3-way interactions; otherwise the deg-1 cell carries every multiplicative 3-way target the literature pins.
+        # DEFAULT ON: the seed_k cap keeps it bounded (C(seed_k,3) triplets, a handful of
+        # candidates regardless of p), and the replay P0 (per-leg preprocess refit) is now fixed. Bench:
         # on a genuine 3-way a*b*c target the linear downstream goes 0.094 -> 0.049 (the floor) because it finally gets the a*b*c feature, with NO harm on an additive
         # target and ~negligible fit cost. Set False to restore the previous behaviour (no triplet-cross candidates).
         fe_hybrid_orth_triplet_enable: bool = True,
@@ -1437,9 +1439,9 @@ class MRMR(
         # Default OFF - combinatorial enumeration O(p^4 * deg^4) needs the seed_k cap to stay bounded. With seed_k=4 we get C(4,4)=1 quadruplet * deg^4 cells; seed_k=5
         # yields C(5,4)=5 quadruplets
         # * deg^4 cells (~80 candidates at deg=2). Recipe kind
-        # ``orth_quadruplet_cross``; replay reads X only, no y. DEFAULT ON: bounded by seed_k (C(seed_k,4) quadruplets; seed_k=4 was ONE quadruplet and found 2 of 6
-        # planted four-way products, 12 finds 6 of 6 with no extra selection on noise), replay P0 fixed, captures genuine 4-way interactions a linear model cannot
-        # otherwise form. Set False to restore the previous behaviour.
+        # ``orth_quadruplet_cross``; replay reads X only, no y.
+        # DEFAULT ON: bounded by seed_k (C(seed_k,4) quadruplets; seed_k=4 was ONE quadruplet and found 2 of 6 planted four-way products, 12 finds 6 of 6 with no extra
+        # selection on noise), replay P0 fixed, captures genuine 4-way interactions a linear model cannot otherwise form. Set False to restore the previous behaviour.
         fe_hybrid_orth_quadruplet_enable: bool = True,
         fe_hybrid_orth_quadruplet_max_degree: int = 1,
         fe_hybrid_orth_quadruplet_seed_k: int = 12,
@@ -1537,9 +1539,10 @@ class MRMR(
         # BOOTSTRAP-STABLE MI ranking for the hybrid orth-poly FE (sibling module ``_orthogonal_bootstrap_mi_fe``). Independent opt-in (does NOT require
         # fe_hybrid_orth_enable). When enabled, the same per-source univariate basis columns Layer 21 generates are scored by the lower-confidence-bound of MI uplift
         # across ``n_boot`` bootstrap subsamples (drawn with replacement at ``sample_fraction``) instead of a single point estimate. Candidates with a high MEAN MI but a
-        # long right tail get a large std and a small LCB; stable signals ride through. Selection-stability win: borderline noise-driven flukes that the point-estimate
-        # ranking admits in 1 of N runs are filtered out. Recipes use ``orth_univariate`` kind - the engineered VALUES are bit-equal to Layer 21, only the selection rule
-        # differs - so replay is shared infrastructure. Default OFF preserves legacy pickle byte-equivalence.
+        # long right tail get a large std and a small LCB; stable signals ride through.
+        # Selection-stability win: borderline noise-driven flukes that the point-estimate ranking admits in 1 of N runs are filtered out. Recipes use ``orth_univariate``
+        # kind - the engineered VALUES are bit-equal to Layer 21, only the selection rule differs - so replay is shared infrastructure. Default OFF preserves legacy
+        # pickle byte-equivalence.
         fe_hybrid_orth_bootstrap_enable: bool = True,
         fe_hybrid_orth_bootstrap_n_boot: int = 10,
         fe_hybrid_orth_bootstrap_sample_fraction: float = 0.8,
@@ -1624,9 +1627,9 @@ class MRMR(
         # holdout AUC on vs off, because the default plug-in-MI scorer over the existing Chebyshev degree-2/3 basis already fully captured that signal, leaving no
         # headroom for the auto-scorer pool to demonstrate an edge. Not evidence either way; a real decision needs a fixture where the default scorer genuinely
         # under-detects (e.g. a signal right at the edge of what degree-2/3 Chebyshev can fit) before flipping this default, given the added n_boot x 9-scorer bootstrap
-        # cost per engineered column. Default OFF (the owner's decision): whole-MRMR ablations on 17 targets (two 100000 x 100 frames and 15 six-thousand-row frames built
-        # from the signals of the biz_val tests of the four orth variants) found no selection or score the scorer pool changed, at 19-34 s of a 100000 x 100 continuous
-        # fit; the high-degree polynomial signals are carried by adaptive_degree and conditional_routing, both still on.
+        # cost per engineered column.
+        # Default OFF (the owner's decision): whole-MRMR ablations on 17 targets (two 100000 x 100 frames and 15 six-thousand-row frames built from the signals of the biz_val tests of the four orth variants)
+        # found no selection or score the scorer pool changed, at 19-34 s of a 100000 x 100 continuous fit; the high-degree polynomial signals are carried by adaptive_degree and conditional_routing, both still on.
         fe_hybrid_orth_auto_scorer_enable: bool = False,
         fe_hybrid_orth_auto_scorer_n_boot: int = 5,
         # ENSEMBLE-OF-SCORERS rank-fusion for hybrid orth-poly FE. Sibling of Layer 68: instead of picking ONE scorer per column via bootstrap LCB, aggregate per-scorer
@@ -1906,11 +1909,11 @@ class MRMR(
         # (gcd is number-theoretic, non-smooth, non-monotone in either argument). XOR is EXCLUDED as redundant with the modular residue operator (measured lift ~0.09);
         # only the three measured-distinct ops (gcd / lcm / bitwise_and) ship. Cheap-first pairs-only scan gated by a dual test (the engineered column's MI must beat BOTH
         # operands' raw MI by a margin AND a 12-permutation null upper band), so a non-lattice frame injects nothing. Each responded detection becomes a frozen recipe
-        # (cast both operands to int, take gcd/lcm/and) replayed leak-free at predict. DEFAULT-ON (measured-safe): bench_integer_lattice_fe measured 6.97x MI lift on a
-        # gcd-shared-factor target with 0 false-positive on smooth/noise controls; bench_integer_lattice_wideframe confirmed 0 FP at p=30 over 3 seeds, signal still
-        # caught amid 25 noise int cols, and bounded added wall-time (pairs-only, cheaper than modular). Opt out with fe_integer_lattice_enable=False for byte-identical
-        # legacy / replay. BUDGET GUARD: max_int_cols=30 skips the whole sweep above 30 integer-eligible columns (logged, never silent). No triple budget - gcd/lcm/AND
-        # are binary, so the sweep is pairs-only (O(C(p,2))), no n-way analogue.
+        # (cast both operands to int, take gcd/lcm/and) replayed leak-free at predict.
+        # DEFAULT-ON (measured-safe): bench_integer_lattice_fe measured 6.97x MI lift on a gcd-shared-factor target with 0 false-positive on smooth/noise controls;
+        # bench_integer_lattice_wideframe confirmed 0 FP at p=30 over 3 seeds, signal still caught amid 25 noise int cols, and bounded added wall-time (pairs-only,
+        # cheaper than modular). Opt out with fe_integer_lattice_enable=False for byte-identical legacy / replay. BUDGET GUARD: max_int_cols=30 skips the whole sweep
+        # above 30 integer-eligible columns (logged, never silent). No triple budget - gcd/lcm/AND are binary, so the sweep is pairs-only (O(C(p,2))), no n-way analogue.
         fe_integer_lattice_enable: bool = True,
         fe_integer_lattice_top_k: int = 4,
         fe_integer_lattice_max_int_cols: int = 200,
@@ -2200,8 +2203,9 @@ class MRMR(
         # additive downstream. MI is rank-based and blind to linear usability, so the pure-MI list can carry raw operands (c, d) without the engineered interaction (c*d)
         # a linear model needs; the usability pass re-selects from a fresh pool with a relevance that blends MI with the held-out partial corr of each candidate with the
         # RESIDUAL after the selected features (see ``_usability_lists`` / ``_usability_aware_selection``). It exposes ``support_linear_`` (w->1), ``support_universal_``
-        # (blend) and ``support_nonlinear_`` (alias of ``support_``), each replayable via ``transform_usability(X, which=...)``. OFF by default: the CV-MAE forward
-        # selection it runs costs seconds-to-minutes and must not be charged to every fit; the suite turns it on and routes linear models to the linear list.
+        # (blend) and ``support_nonlinear_`` (alias of ``support_``), each replayable via ``transform_usability(X, which=...)``.
+        # OFF by default: the CV-MAE forward selection it runs costs seconds-to-minutes and must not
+        # be charged to every fit; the suite turns it on and routes linear models to the linear list.
         usability_aware_lists: bool = False,
         usability_w_linear: float = 0.85,
         usability_w_universal: float = 0.5,
@@ -2365,10 +2369,11 @@ class MRMR(
 
     def __setstate__(self, state):
         # MUST stay on the MRMR class body (not a mixin): it OVERRIDES BaseEstimator.__setstate__, so any mixin placed after BaseEstimator in the MRO would be shadowed
-        # and this legacy-default injection would silently never run on unpickle. Downgrade detection: a pickle stamped with a NEWER schema version than this installed
-        # mlframe understands is a real hazard the legacy-injection roster below cannot help with (it only knows how to fill in what's MISSING, not what a newer/renamed
-        # key MEANS) - warn so the silent-misbehavior risk is at least visible, then proceed with the same best-effort legacy-roster injection (there is no better
-        # fallback available). A pickle with no stamp at all (pre-finding-#2) or an OLDER/EQUAL version is the normal, fully-supported case: no warning.
+        # and this legacy-default injection would silently never run on unpickle.
+        # Downgrade detection: a pickle stamped with a NEWER schema version than this installed mlframe understands is a real hazard the legacy-injection roster below
+        # cannot help with (it only knows how to fill in what's MISSING, not what a newer/renamed key MEANS) - warn so the silent-misbehavior risk is at least visible,
+        # then proceed with the same best-effort legacy-roster injection (there is no better fallback available). A pickle with no stamp at all (pre-finding-#2) or an
+        # OLDER/EQUAL version is the normal, fully-supported case: no warning.
         _pickled_version = state.get("_mrmr_schema_version")
         if _pickled_version is not None and _pickled_version > _MRMR_SCHEMA_VERSION:
             warnings.warn(
@@ -2494,18 +2499,18 @@ class MRMR(
             return _mo_result
 
         # DEGENERATE-COLUMN DIAGNOSTIC SURFACE. Cheap O(p) scan of the INPUT frame for pathological columns (all-NaN / constant / exact-duplicate / perfectly-collinear)
-        # recorded into ``degenerate_columns_`` (column -> reason). PURELY DIAGNOSTIC: the existing relevance gate already drops all-NaN/constant columns (MI ~ 0) and the
-        # conditional-MI redundancy gate already drops duplicate / collinear columns, byte-identically - this scan does NOT remove columns or alter the selection. It
-        # mirrors the sibling selectors' diagnostic attributes so a downstream report / UI can SEE what the frame contained. Wrapped so a diagnostic failure can never
-        # break a fit that would otherwise succeed.
+        # recorded into ``degenerate_columns_`` (column -> reason). PURELY
+        # DIAGNOSTIC: the existing relevance gate already drops all-NaN/constant columns (MI ~ 0) and the conditional-MI redundancy gate already drops duplicate /
+        # collinear columns, byte-identically - this scan does NOT remove columns or alter the selection. It mirrors the sibling selectors' diagnostic attributes so a
+        # downstream report / UI can SEE what the frame contained. Wrapped so a diagnostic failure can never break a fit that would otherwise succeed.
         record_degenerate_column_audit(self, X)
         _identity_result = self._fit_body_try_identity_shortcut(X, y, st, sample_weight)
         if _identity_result is not None:
             return _identity_result
 
         # Persist user-supplied weights so cached _cat_fe_state_ / FE replay can introspect; cache key below already excludes weights so the FS-cache reuse contract stays
-        # intact when the suite caller decides to gate weight-aware MRMR behind FeatureSelectionConfig.use_sample_weights_in_fs. Intentional float64: caller sample_weight
-        # kept at full precision as the fitted attribute (sklearn parity)
+        # intact when the suite caller decides to gate weight-aware MRMR behind FeatureSelectionConfig.use_sample_weights_in_fs.
+        # Intentional float64: caller sample_weight kept at full precision as the fitted attribute (sklearn parity)
         self._fit_sample_weight_ = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
         X, y = self._maybe_resample_for_sample_weight(X, y, self._fit_sample_weight_)
         X = self._fit_body_sis_and_isolate(X, y, st)

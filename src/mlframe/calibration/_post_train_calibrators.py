@@ -165,8 +165,9 @@ def train_postcalibrators(
     _calib_index = calib_target.index if hasattr(calib_target, "index") else None
     _guard_calib_test_overlap(models, _calib_target_np, _calib_index, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD, calib_probs_per_model)
 
-    # Resolve the ensemble flavour. Priority: explicit arg > metadata["ensembles_chosen"]["simple"][tt][tname] > "harm" fallback. Arch-3: ensembles_chosen is
-    # sub-keyed per family; calibrators always run on the simple per-target ensemble bucket (cross-target ensembles have their own calibration story).
+    # Resolve the ensemble flavour. Priority: explicit arg > metadata["ensembles_chosen"]["simple"][tt][tname] > "harm" fallback.
+    # Arch-3: ensembles_chosen is sub-keyed per family; calibrators always run on the simple
+    # per-target ensemble bucket (cross-target ensembles have their own calibration story).
     _resolved_method = _resolve_ensembling_method(ensembling_method, metadata, task_type, target_name)
 
     _calib_arrays = _validated_calib_arrays(calib_probs_per_model, _calib_target_np)

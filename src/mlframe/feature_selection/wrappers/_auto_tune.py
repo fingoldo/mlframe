@@ -37,8 +37,9 @@ logger = logging.getLogger(__name__)
 
 def _target_type_and_imbalance(y_arr: np.ndarray, n: int) -> tuple[str, float]:
     """Target type (binary / multiclass / regression) and the imbalance measure of ``y_arr`` over ``n`` rows."""
-    # Target type Absolute label cap (mirrors _univariate_ht._MULTICLASS_MAX_LABELS): a sqrt(n)-growing threshold mis-labels a high-cardinality integer regression
-    # target (counts / ages / integer-coded ordinals) as 'multiclass' on large n.
+    # Target type
+    # Absolute label cap (mirrors _univariate_ht._MULTICLASS_MAX_LABELS): a sqrt(n)-growing threshold mis-labels a
+    # high-cardinality integer regression target (counts / ages / integer-coded ordinals) as 'multiclass' on large n.
     _MAX_LABELS = 50
     # The 0.05 * n rule needs a floor: on a tiny frame (n < 60) it would type a 3-class target as regression.
     max_multiclass = min(_MAX_LABELS, max(5.0, 0.05 * n))

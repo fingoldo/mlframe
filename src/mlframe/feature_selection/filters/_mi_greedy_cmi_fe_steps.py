@@ -535,8 +535,8 @@ def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbi
     # Permutation-based noise-floor for the current Z: shuffle y once, rebin, sample 24 candidates' CMI; take the 95th percentile as the floor. Combined with the
     # user's ``min_cmi_gain`` via max(). Avoids the "noise CMI ~ 0.01 with k=4 Z and small n still admits spurious transforms" failure mode that bias correction alone
     # can't fully suppress at finite n. Recomputed when Z grows so the floor scales with the conditioning's fragmentation. Salt the caller's seed against the
-    # historical constant via SeedSequence rather than handing small user-chosen integers (e.g. random_state=0) straight to the permutation RNG: raw small seeds can
-    # land on unlucky permutation draws.
+    # historical constant via SeedSequence rather than handing small user-chosen integers (e.g. random_state=0) straight to the permutation
+    # RNG: raw small seeds can land on unlucky permutation draws.
     rng_floor = np.random.default_rng(np.random.SeedSequence([0xC011, seed & 0xFFFFFFFF]))
     return _host_bins, cand_bins_dev, rng_floor
 

@@ -117,8 +117,9 @@ class ReportingConfig(BaseConfig):
         "RMSLE", "Spearman", "MBE",
     )
 
-    # MASE seasonality (Hyndman & Koehler 2006): the lag of the seasonal-naive forecast whose train MAE scales MASE. The suite computes that scale on the train target
-    # (row order) at this lag and stamps it next to the metric. Common values: 1 (simple naive), 7 (daily->weekly), 12 (monthly->yearly), 24 (hourly->daily).
+    # MASE seasonality (Hyndman & Koehler 2006): the lag of the seasonal-naive forecast whose train MAE scales MASE.
+    # The suite computes that scale on the train target (row order) at this lag and stamps it next to the metric.
+    # Common values: 1 (simple naive), 7 (daily->weekly), 12 (monthly->yearly), 24 (hourly->daily).
     mase_seasonality: int = Field(default=1, ge=1)
 
     # backend x output-format DSL. See ``mlframe.reporting.output.parse_plot_output_dsl`` for grammar.

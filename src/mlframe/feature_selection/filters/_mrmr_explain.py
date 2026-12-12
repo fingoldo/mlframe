@@ -113,8 +113,9 @@ def _survivor_section(mrmr_self: Any) -> str:
     ]
     # PER-FEATURE MI/gain ATTRIBUTION: order survivors by their MRMR gain to y (the selection score the greedy screen already stored in ``mrmr_gain``) so the user
     # sees WHICH survivors carry the signal. Gain is non-NaN for selected columns; screened-out produced columns carry NaN and are excluded from the attribution
-    # roster. Falls back to provenance order when no gains are recorded. NOTE: the helper gain column MUST NOT start with an underscore - ``itertuples`` rewrites
-    # leading-underscore / invalid-identifier column names to positional ``_N``, which would make ``getattr(row, ...)`` silently miss the gain.
+    # roster. Falls back to provenance order when no gains are recorded.
+    # NOTE: the helper gain column MUST NOT start with an underscore - ``itertuples`` rewrites leading-underscore / invalid-identifier column names to positional
+    # ``_N``, which would make ``getattr(row, ...)`` silently miss the gain.
     if "mrmr_gain" in prov.columns:
         gains = pd.to_numeric(prov["mrmr_gain"], errors="coerce")
         _n_bad_gain = int(gains.isna().sum() - pd.isna(prov["mrmr_gain"]).sum())

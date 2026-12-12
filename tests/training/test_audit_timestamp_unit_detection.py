@@ -114,7 +114,8 @@ def test_pick_granularity_int64_epoch_seconds_picks_meaningful_bin():
     n = 25_000
     ts = 1_700_000_000 + np.arange(n, dtype=np.int64)  # epoch seconds, ~7 hours span
     gran = _pick_granularity(ts)
-    # 25k seconds = ~6.9 hours; sub-day granularity expected (minute, hour). Old broken behaviour: span collapsed to ns scale -> "month" fallback.
+    # 25k seconds = ~6.9 hours; sub-day granularity expected (minute, hour).
+    # Old broken behaviour: span collapsed to ns scale -> "month" fallback.
     assert gran in ("minute", "hour"), f"expected sub-day granularity, got {gran!r}"
 
 

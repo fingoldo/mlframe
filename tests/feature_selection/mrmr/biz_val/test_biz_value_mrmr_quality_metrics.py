@@ -117,9 +117,9 @@ class TestRankingQuality:
         # len(selected) >= 3` guard meant a regression selecting FEWER than three features -- a stronger failure of the same subsystem -- skipped the check entirely, and
         # `>= 0.66` tolerates one genuine noise feature in the top three on a fixture with three unambiguous signals.
         #
-        # Asserted on NOISE CONTENT rather than on name-equality precision, because MRMR legitimately surfaces ENGINEERED columns: an observed top-3 here was `['sig2',
-        # 'sig1', 'add(sig0,sin(sig1))']`, which is a pure-signal result that a literal-name precision scores 0.67. What must never appear is a noise column, in raw or
-        # engineered form.
+        # Asserted on NOISE CONTENT rather than on name-equality precision, because MRMR legitimately surfaces
+        # ENGINEERED columns: an observed top-3 here was `['sig2', 'sig1', 'add(sig0,sin(sig1))']`, which is a pure-signal result that a literal-name precision scores
+        # 0.67. What must never appear is a noise column, in raw or engineered form.
         assert len(selected) >= 3, f"fewer than 3 features selected on a strong-signal fixture: {selected}"
         _noise_names = {c for c in X.columns if c not in true_signals}
         _top3 = selected[:3]

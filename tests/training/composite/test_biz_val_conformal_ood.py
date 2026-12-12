@@ -61,8 +61,8 @@ def _grouped(rng, spec, prefix):
     return np.concatenate(ys), np.concatenate(gs)
 
 
-# --------------------------------------------------------------------------- # Seen-group bit-identity: the OOD change must not touch the certified path.
 # --------------------------------------------------------------------------- #
+# Seen-group bit-identity: the OOD change must not touch the certified path. --------------------------------------------------------------------------- #
 class TestSeenGroupBitIdentity:
     """Groups tests covering seen group bit identity."""
     def test_stored_seen_radius_equals_reference_quantile(self) -> None:
@@ -322,8 +322,8 @@ class TestBizValueOODCoverage:
         assert float(np.mean(oods)) - float(np.mean(legs)) >= 0.15, "OOD gain over legacy too small"
 
 
-# --------------------------------------------------------------------------- # Integration: the real estimator binds return_ood + the verdict accessors.
 # --------------------------------------------------------------------------- #
+# Integration: the real estimator binds return_ood + the verdict accessors. --------------------------------------------------------------------------- #
 class TestRealEstimatorIntegration:
     """Groups tests covering real estimator integration."""
     def test_real_estimator_return_ood_and_runtime_stats(self) -> None:

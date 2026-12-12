@@ -76,7 +76,8 @@ def test_selects_linear_in_linear_region_curved_in_curved_region():
     y = np.where(base < 0.0, 2.0 * base, 0.8 * base * base) + 0.15 * rng.normal(0, 1, n)
     spec = fit_region_adaptive(y, base, k=2, random_state=0)
     assert spec.k == 2
-    # Region 0 (base<median~0, linear regime): linear_residual should win or tie. Region 1 (base>0, quadratic regime): a curved transform should win.
+    # Region 0 (base<median~0, linear regime): linear_residual should win or tie.
+    # Region 1 (base>0, quadratic regime): a curved transform should win.
     curved = {"monotonic_residual", "polynomial_residual_deg2"}
     assert spec.region_transforms[1] in curved, spec.region_transforms
 

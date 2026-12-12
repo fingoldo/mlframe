@@ -157,8 +157,8 @@ class TestWeightedKernelUnit:
             weights,
             np.int32,
         )
-        # Weighted should recover the full XOR signal (~ln 2 = 0.69); unweighted is dominated by the noise half (~0.2 typically). Assertion: weighted II >= 1.5x
-        # unweighted II.
+        # Weighted should recover the full XOR signal (~ln 2 = 0.69); unweighted is dominated by the noise half (~0.2 typically).
+        # Assertion: weighted II >= 1.5x unweighted II.
         ratio = joint_w[0] / max(joint_uw[0], 1e-6)
         assert ratio >= 1.5, (
             f"Weighted MI should be >= 1.5x unweighted on signal-in-subset "

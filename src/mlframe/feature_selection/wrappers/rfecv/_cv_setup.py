@@ -218,9 +218,10 @@ def _resolve_cv_and_val_cv(
     if cv is None or isinstance(cv, (int, np.integer)):
         if cv is None:
             cv = 3
-        # Time-series auto-detect: a monotonic datetime axis means KFold-style shuffles would leak future into past; TimeSeriesSplit is the correct choice. Triggers ONLY
-        # when groups is None (group-aware splits already handle temporal grouping) and the detected datetime axis is strictly increasing (avoid TSS on randomly-shuffled
-        # datetime data, which has no ordering meaning). Pandas path: DatetimeIndex.is_monotonic_increasing. Polars path: scan for a single datetime / date column that is
+        # Time-series auto-detect: a monotonic datetime axis means KFold-style shuffles would leak future into past; TimeSeriesSplit is
+        # the correct choice. Triggers ONLY when groups is None (group-aware splits already handle temporal grouping) and the
+        # detected datetime axis is strictly increasing (avoid TSS on randomly-shuffled datetime data, which has no ordering meaning).
+        # Pandas path: DatetimeIndex.is_monotonic_increasing. Polars path: scan for a single datetime / date column that is
         # monotonically increasing (polars has no row index; the time axis is necessarily a column).
         _is_time_series = False
         # Suite-level timestamps hint: callers pass ``timestamps=`` via fit_params (1-D monotonic array-like). This catches the case where X has no DatetimeIndex / no

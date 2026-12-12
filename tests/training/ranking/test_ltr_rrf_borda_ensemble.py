@@ -42,7 +42,9 @@ def test_rrf_explicit_arithmetic():
     ranks_m1 = np.array([1, 2, 3])
     ranks_m2 = np.array([2, 1, 3])
     aggregated = rrf_fuse([ranks_m1, ranks_m2], k=60)
-    # Item 0: 1/(60+1) + 1/(60+2) Item 1: 1/(60+2) + 1/(60+1) Item 2: 1/(60+3) + 1/(60+3)
+    # Item 0: 1/(60+1) + 1/(60+2)
+    # Item 1: 1/(60+2) + 1/(60+1)
+    # Item 2: 1/(60+3) + 1/(60+3)
     expected = np.array(
         [
             1.0 / 61 + 1.0 / 62,
@@ -59,7 +61,10 @@ def test_borda_count_aggregates_correctly():
     ranks_m1 = np.array([1, 2, 3, 4])  # member1 picks item0 best
     ranks_m2 = np.array([2, 1, 4, 3])  # member2 picks item1 best
     aggregated = borda_fuse([ranks_m1, ranks_m2])
-    # Item 0: (4-1)+(4-2) = 5 Item 1: (4-2)+(4-1) = 5 Item 2: (4-3)+(4-4) = 1 Item 3: (4-4)+(4-3) = 1
+    # Item 0: (4-1)+(4-2) = 5
+    # Item 1: (4-2)+(4-1) = 5
+    # Item 2: (4-3)+(4-4) = 1
+    # Item 3: (4-4)+(4-3) = 1
     expected = np.array([5, 5, 1, 1], dtype=np.float64)
     np.testing.assert_allclose(aggregated, expected, rtol=1e-12)
 

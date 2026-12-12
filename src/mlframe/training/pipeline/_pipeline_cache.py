@@ -169,8 +169,9 @@ def _pandas_frame_fingerprint(arr) -> tuple:
         return ("pd", (n_rows, n_cols), col_names, dtypes, ())
     sample_idx = (0, min(8, n_rows - 1), n_rows // 2, n_rows - 1)
     try:
-        # object-dtype cells from pyarrow ListArray materialise as Python lists -- unhashable. Coerce row cells to a hashable form: leave scalars alone, repr() any
-        # list/dict/ndarray. Bounded cost: 4 rows × O(embedding_len) chars per fingerprint call -- <<1ms even on wide embedding frames.
+        # object-dtype cells from pyarrow ListArray materialise as Python lists -- unhashable.
+        # Coerce row cells to a hashable form: leave scalars alone, repr() any list/dict/ndarray.
+        # Bounded cost: 4 rows × O(embedding_len) chars per fingerprint call -- <<1ms even on wide embedding frames.
         rows = tuple(_pandas_row_to_hashable(arr.iloc[i]) for i in sample_idx)
     except Exception as exc:
         logger.debug("_pipeline_cache: pandas DataFrame row-sampling failed, forcing cache-uncachable: %s", exc)

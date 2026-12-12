@@ -1,4 +1,4 @@
-"""Measurement-only bench for joblib site 3: ``_screen_predictors.py:620``'s ``Parallel(n_jobs=n_workers, backend="threading")`` pool dispatching
+"""Measurement-only bench for joblib site 3: ``_screen_predictors._screen_predictors_step1_block``'s ``Parallel(n_jobs=n_workers, backend="threading")`` pool dispatching
 ``evaluate_candidates`` (``_evaluation_driver.py:186``) over per-round candidate workloads.
 
 Calls the REAL ``screen_predictors`` entry point end-to-end (not a toy stand-in) at n_workers=1/2/4, sweeping column count (candidate-pool size) around the

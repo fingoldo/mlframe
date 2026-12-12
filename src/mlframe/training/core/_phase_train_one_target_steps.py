@@ -116,8 +116,8 @@ def _log_model_start(mlframe_model_name: str, model_idx_in_run: int, total_model
     _model_idx_in_run = model_idx_in_run
     _total_models_in_run = total_models_in_run
     # Per-model RSS sample is intentional: localising OOM-blame to a specific model+target+pre_pipeline tuple in the verbose-suite log saves hours of post-mortem
-    # log-correlation. The ~3ms/call Windows cost is dwarfed by per-model fit times. PSUTIL-IMPORT-HOT: ``psutil`` is now imported at module level (``_ps_module``);
-    # the prior in-loop import paid ImportError lookup costs on every iter.
+    # log-correlation. The ~3ms/call Windows cost is dwarfed by per-model fit times.
+    # PSUTIL-IMPORT-HOT: ``psutil`` is now imported at module level (``_ps_module``); the prior in-loop import paid ImportError lookup costs on every iter.
     try:
         # Same measure as every other "RAM usage" line: a raw rss read here reported 6.2GB one line after the suite printed 45.2GB, because on Windows rss is the working
         # set and clean_ram evicts it.
@@ -215,8 +215,9 @@ def _prepare_model_entry(
     # schemas (only sample_weight changes inside the weight loop), so the previous per-iteration call was pure waste. Cache key is purely feature-side
     # (strategy+tier+kind+pp_name) - dropping ``target_type`` / ``cur_target_name`` from the key was the per-target hoist: the schema hash depends on column
     # names/dtypes, NOT on y, so target N reuses target 1's fingerprint without recomputation. Audit-checked vs compute_model_input_fingerprint:
-    # signature takes train_df + cat/text/embedding_features only, no target. FP-KEY-OMITS-CONTENT: the key folds ``id(train_df)`` (strong-ref-pinned at this point)
-    # so two different per-target frames hitting the same strategy/tier/kind/pp_name combination never replay target 1's stale schema hash for target 2.
+    # signature takes train_df + cat/text/embedding_features only, no target.
+    # FP-KEY-OMITS-CONTENT: the key folds ``id(train_df)`` (strong-ref-pinned at this point) so two different per-target frames hitting the same
+    # strategy/tier/kind/pp_name combination never replay target 1's stale schema hash for target 2.
     _schema_hash, _input_schema = compute_cached_model_input_fingerprint(
         ctx=ctx,
         polars_fastpath_active=polars_fastpath_active,

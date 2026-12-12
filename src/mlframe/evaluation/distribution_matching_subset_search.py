@@ -41,11 +41,11 @@ def _mean_pairwise_distance(a: np.ndarray, b: np.ndarray) -> float:
     return float(total / (n * m))
 
 
-# Combined-size threshold below which the njit two-pointer scan beats the numpy-vectorized path. Measured (scratch A/B, best-of-5): n=200/m=500 (combined 700) ->
-# njit ~3.4x faster (0.0087s vs 0.0295s per 500 calls); n=2000/m=5000 (combined 7000) -> njit ~1.19x SLOWER (0.142s vs 0.119s per 200 calls). numba's internal
-# np.sort has more fixed per-call overhead than numpy's C sort, so it only wins while sort cost is small relative to that overhead -- a genuine crossover, not a
-# strict win either way. This search's per-trial sample size is block_count * rows_per_block, typically in the hundreds (LANL-style "10 earthquakes" scale), so
-# njit is the common-case default; 3000 sits between the two measured points.
+# Combined-size threshold below which the njit two-pointer scan beats the numpy-vectorized path.
+# Measured (scratch A/B, best-of-5): n=200/m=500 (combined 700) -> njit ~3.4x faster (0.0087s vs 0.0295s per 500 calls); n=2000/m=5000 (combined 7000) -> njit
+# ~1.19x SLOWER (0.142s vs 0.119s per 200 calls). numba's internal np.sort has more fixed per-call overhead than numpy's C sort, so it only wins while sort cost
+# is small relative to that overhead -- a genuine crossover, not a strict win either way. This search's per-trial sample size is block_count * rows_per_block,
+# typically in the hundreds (LANL-style "10 earthquakes" scale), so njit is the common-case default; 3000 sits between the two measured points.
 _KS_NJIT_COMBINED_SIZE_THRESHOLD = 3000
 
 

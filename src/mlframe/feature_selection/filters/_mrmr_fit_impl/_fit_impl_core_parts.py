@@ -231,10 +231,10 @@ def _fit_impl_part6(self: Any, verbose: Any, times_spent: Any, sort_dict_by_valu
     """Extracted block of ``_fit_impl`` (part 6); returns the names the caller still uses."""
     # ENGINEERED-OPERAND FEED-FORWARD: the continuous engineered-value store is FIT-TIME SCRATCH (full-length float64 arrays of training data) used only to feed
     # engineered operands into the next FE step's pair search. Drop it once the FE loop is done so it never bloats the fitted estimator or breaks pickle (the
-    # replayable composite carries only its parent recipes, never these arrays). No-op when the attr was never created (no engineered columns). SNAPSHOT FIRST: the
-    # raw-vs-engineered conditional-redundancy drop below needs the CONTINUOUS engineered values to bin the engineered survivor finely (the ``data`` matrix holds only
-    # the lossy ~10-code screening bins, which leave a fully-subsumed denominator operand a spurious residual CMI). Snapshot into a LOCAL (never an attr -> stays out
-    # of the pickled estimator) so the del below still keeps the fitted object lean.
+    # replayable composite carries only its parent recipes, never these arrays). No-op when the attr was never created (no engineered columns).
+    # SNAPSHOT FIRST: the raw-vs-engineered conditional-redundancy drop below needs the CONTINUOUS engineered values to bin the engineered survivor finely (the
+    # ``data`` matrix holds only the lossy ~10-code screening bins, which leave a fully-subsumed denominator operand a spurious residual CMI). Snapshot into a LOCAL
+    # (never an attr -> stays out of the pickled estimator) so the del below still keeps the fitted object lean.
     from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._screen_round import _take_engineered_continuous_store
 
     _eng_continuous_snapshot = _take_engineered_continuous_store(self)
@@ -467,17 +467,17 @@ def _fit_impl_part3(
     """Extracted block of ``_fit_impl`` (part 3); returns the names the caller still uses."""
     # Layer 23: feature_names_in_ MUST exclude hybrid-appended columns so the end-of-fit ``selected_vars_names`` lookup routes hybrid names into
     # ``_engineered_features_`` / ``_engineered_recipes_`` instead of the raw-feature ``original_indices`` path. transform() then replays hybrid columns from recipes
-    # and the sklearn ``n_features_in_`` contract still matches the user-facing input width. Layer 26: also exclude MI-greedy-appended columns - same routing
-    # contract: they're engineered, not raw input.
+    # and the sklearn ``n_features_in_`` contract still matches the user-facing input width.
+    # Layer 26: also exclude MI-greedy-appended columns - same routing contract: they're engineered, not raw input.
     _hybrid_names_set = set(self.hybrid_orth_features_ or [])
     _mi_greedy_names_set = set(self.mi_greedy_features_ or [])
     _engineered_names_set = _hybrid_names_set | _mi_greedy_names_set
     _all_cols = X.columns.tolist() if hasattr(X.columns, "tolist") else list(X.columns)
     # Defense in depth (Layer 64 finding): if any FE stage accidentally appended a column under a name already present in X (e.g. two recipe families converging on
     # the same canonical ``square(x1)`` label, or a stage re-emitting an input column it picked up from a previous stage), pandas downstream raises ``cannot reindex
-    # on an axis with duplicate labels`` when ``X.loc[:, target_names] = vals`` runs the target injection. Drop in-place: keep the FIRST occurrence (which is the
-    # original raw input column or the first stage's emission), drop later duplicate-named columns, and prune the engineered roster of any name that was effectively
-    # shadowed so the recipe ledger stays consistent with the column actually surviving in X.
+    # on an axis with duplicate labels`` when ``X.loc[:, target_names] = vals`` runs the target injection.
+    # Drop in-place: keep the FIRST occurrence (which is the original raw input column or the first stage's emission), drop later duplicate-named columns, and prune
+    # the engineered roster of any name that was effectively shadowed so the recipe ledger stays consistent with the column actually surviving in X.
     from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._inputs import _finalise_feature_names_in
 
     X, _fni = _finalise_feature_names_in(self, X, _all_cols, _engineered_names_set, verbose)

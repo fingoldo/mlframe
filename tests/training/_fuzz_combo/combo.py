@@ -932,9 +932,9 @@ class FuzzCombo:
             # (lgb_xgb / multilabel + prefer_calibrated=True) - previously masked because the polars ``pl.List`` -> pandas roundtrip presented as 1-D, and the calibration
             # guard didn't fire; with the multilabel target normalised the guard correctly rejects, so the canon owns the dedup.
             False if (self.prefer_calibrated_classifiers and self.target_type == "multilabel_classification") else self.prefer_calibrated_classifiers,
-            # CB+multilabel+degenerate canon RETIRED 2026-04-27 (batch 2). Production fix: explicit cat_features list now drops columns whose dtype is numeric (via the
-            # existing dtype-aware filter in feature_selection/wrappers.py + the new num-degenerate guard in trainer._train_model_with_fallback). The fuzz axis exercises the
-            # full inject_degenerate_cols × CB × multilabel cross-product again.
+            # CB+multilabel+degenerate canon RETIRED 2026-04-27 (batch 2).
+            # Production fix: explicit cat_features list now drops columns whose dtype is numeric (via the existing dtype-aware filter in feature_selection/wrappers.py + the
+            # new num-degenerate guard in trainer._train_model_with_fallback). The fuzz axis exercises the full inject_degenerate_cols × CB × multilabel cross-product again.
             self.inject_degenerate_cols,
             # F-23: when MLP is the SOLE model, its _validate_no_nan_inf (neural/base/_base_losses.py) raises by design at fit entry on any non-finite input, so
             # inject_inf_nan=True reaches the same expected validator-rejection -- not a novel prod-bug surface vs the clean inject=False path (the validator has its own
@@ -1149,7 +1149,8 @@ class FuzzCombo:
                 else (None if (self.extra_targets in ("mixed_reg_bin", "mixed_reg_bin_2each") and self.target_type != "regression") else self.extra_targets)
             ),
             # 2026-05-21 iter151 -- P0/P1/P2 canons. Each axis collapses to its dataclass default when the feature it gates is inactive, so semantically-no-op combos dedup
-            # down to one representative. P0-1: quantile only meaningful on regression primary.
+            # down to one representative.
+            # P0-1: quantile only meaningful on regression primary.
             (self.enable_quantile_regression_cfg if self.target_type == "regression" else False),
             # P0-2: linear axes only meaningful when "linear" in models.
             (self.linear_alpha_cfg if "linear" in self.models else 1.0),
@@ -1386,9 +1387,10 @@ class FuzzCombo:
             (self.shap_proxied_prefilter_top_cfg if self.use_shap_proxied_fs else 2000),
             (self.shap_proxied_prefilter_n_estimators_cfg if self.use_shap_proxied_fs else 100),
             # 2026-05-28 ShapProxiedFS audit-pass-5 axes (W5). All collapse to ShapProxiedFS.__init__ defaults when the selector is off so non-shap combos don't gain phantom
-            # variation. Secondary gates per AUDIT_PASS_5: stratified_anchors + uniform_tail_frac additionally require trust_guard=True AND prefilter_method in ("two_stage",
-            # "univariate") to cache an F-score vector (shap_proxied_fs.py:530- 538); uniform_tail_frac further only matters when stratified_anchors is on (otherwise no
-            # anchor weights to sample uniform-vs-weighted against); zipf_alpha only matters when cardinality_dist=="zipf" (alpha is unused for the uniform branch).
+            # variation. Secondary gates per
+            # AUDIT_PASS_5: stratified_anchors + uniform_tail_frac additionally require trust_guard=True AND prefilter_method in ("two_stage", "univariate") to cache an
+            # F-score vector (shap_proxied_fs.py:530- 538); uniform_tail_frac further only matters when stratified_anchors is on (otherwise no anchor weights to sample
+            # uniform-vs-weighted against); zipf_alpha only matters when cardinality_dist=="zipf" (alpha is unused for the uniform branch).
             (
                 self.shap_proxied_trust_guard_stratified_anchors_cfg
                 if (self.use_shap_proxied_fs and self.shap_proxied_trust_guard_cfg and self.shap_proxied_prefilter_method_cfg in ("two_stage", "univariate"))
@@ -1447,9 +1449,9 @@ class FuzzCombo:
             # 2026-05-28 TrainingBehaviorConfig.extreme_ar_group_aware_skip_models. Only meaningful when MLP-extreme-AR skip is on AND mlp is in the combo's models tuple (the
             # skip-list axis only bites then).
             (self.extreme_ar_group_aware_skip_models_cfg if (self.mlp_extreme_ar_group_aware_skip_cfg and "mlp" in self.models) else "default_neural"),
-            # 2026-05-28 FeatureSelectionConfig.pre_screen_null_fraction_threshold. Sibling of fs_pre_screen_variance_threshold_cfg: only fires when an FS method (MRMR /
-            # RFECV / BorutaShap) actually invokes the pre-screen path. Mirror the existing variance-threshold gating exactly so the two siblings collapse on the SAME
-            # condition.
+            # 2026-05-28 FeatureSelectionConfig.pre_screen_null_fraction_threshold.
+            # Sibling of fs_pre_screen_variance_threshold_cfg: only fires when an FS method (MRMR / RFECV / BorutaShap) actually invokes the pre-screen path. Mirror the
+            # existing variance-threshold gating exactly so the two siblings collapse on the SAME condition.
             (
                 self.fs_pre_screen_null_fraction_threshold_cfg
                 if (self.use_mrmr_fs or self._canonical_rfecv_estimator() is not None or self.use_boruta_shap_cfg)
@@ -1492,8 +1494,9 @@ class FuzzCombo:
             ),
             # TrainingBehaviorConfig.model_file_hash_suffix: the per-model hash-suffix decision fires on every model save, so no gate.
             self.behavior_model_file_hash_suffix_cfg,
-            # 2026-05-30 audit-pass-6 (W6) canons. SliceStableES axes: master enable flag is independent (always meaningful); the 4 sub-knobs collapse to SliceStableESConfig
-            # source defaults when the master is OFF so dedup absorbs combos that differ only on disabled-branch knobs.
+            # 2026-05-30 audit-pass-6 (W6) canons.
+            # SliceStableES axes: master enable flag is independent (always meaningful); the 4 sub-knobs collapse to SliceStableESConfig source defaults when the master is
+            # OFF so dedup absorbs combos that differ only on disabled-branch knobs.
             self.slice_stable_es_enabled_cfg,
             (self.slice_stable_es_aggregate_cfg if self.slice_stable_es_enabled_cfg else "mean"),
             (self.slice_stable_es_source_cfg if self.slice_stable_es_enabled_cfg else "temporal"),
@@ -1525,8 +1528,8 @@ class FuzzCombo:
             # S27 close-out: auto_wrap_partial_fit_es_force_off (no gate -- the wrap path is unconditionally exercised whenever a linear-family model + X_val/y_val are
             # present, which is independent of the model list axis; collapse-less canon is safe).
             self.auto_wrap_partial_fit_es_force_off_cfg,
-            # 2026-05-30 audit-pass-6 LOW-tier deferred batch (W6 LOW) canons. ShapProxiedFS Stage-A (S1-S8): collapse to shap_proxied_fs.py:79-87 defaults when
-            # use_shap_proxied_fs=False.
+            # 2026-05-30 audit-pass-6 LOW-tier deferred batch (W6 LOW) canons.
+            # ShapProxiedFS Stage-A (S1-S8): collapse to shap_proxied_fs.py:79-87 defaults when use_shap_proxied_fs=False.
             (self.shap_proxied_prefilter_stage1_keep_cfg if self.use_shap_proxied_fs else None),
             (self.shap_proxied_prefilter_univariate_batch_size_cfg if self.use_shap_proxied_fs else None),
             (self.shap_proxied_shap_prefilter_enabled_cfg if self.use_shap_proxied_fs else True),
@@ -1674,9 +1677,10 @@ class FuzzCombo:
             # ------------------------------------------------------------
             # 2026-05-31 audit-pass-12 (W12). 12 new axes; each collapses to its source default outside the documented gate so dedup absorbs phantom variation.
             #
-            # Group A -- F-34 MTR suite-side dispatch. A1 composite_target_multilabel_strategy: only consumed by CompositeTargetDiscoveryConfig.multilabel_strategy when the
-            # target_type is multilabel or MTR (validator accepts the value but downstream branches only read the field on those target types). Canon collapses to
-            # "per_target" (the source default at :773) otherwise.
+            # Group A -- F-34 MTR suite-side dispatch.
+            # A1 composite_target_multilabel_strategy: only consumed by CompositeTargetDiscoveryConfig.multilabel_strategy when the target_type is multilabel or MTR
+            # (validator accepts the value but downstream branches only read the field on those target types). Canon collapses to "per_target" (the source default at :773)
+            # otherwise.
             (
                 self.composite_target_multilabel_strategy_cfg
                 if self.target_type
@@ -1693,8 +1697,9 @@ class FuzzCombo:
             # A3 mtr_eval_metric: the new metrics_registry MTR entries (rmse_macro/_micro/_max, mae_macro/_max, r2_macro/_min) are reachable only on multi_target_regression
             # targets. Canon collapses to None outside that target so dedup absorbs combos that could not consume the metric value.
             (self.mtr_eval_metric_cfg if self.target_type == "multi_target_regression" else None),
-            # Group B -- MRMR FE layer master switches. B1 fe_kfold_te: K-fold target encoding requires at least one categorical column to encode. Canon collapses to False
-            # outside (use_mrmr_fs AND cat_feature_count >= 1) so dedup absorbs no-op combos.
+            # Group B -- MRMR FE layer master switches.
+            # B1 fe_kfold_te: K-fold target encoding requires at least one categorical column to encode. Canon collapses to False outside (use_mrmr_fs AND cat_feature_count
+            # >= 1) so dedup absorbs no-op combos.
             (self.mrmr_fe_kfold_te_enable_cfg if (self.use_mrmr_fs and self.cat_feature_count >= 1) else False),
             # B2 missingness-aware FE (indicator / count / pattern). Auto-detect at mrmr.py:740 only picks columns with NaN rate in [1%, 99%]. Canon collapses to False
             # outside (use_mrmr_fs AND any NaN source in the frame): inject_inf_nan, inject_all_nan_col, or cat columns with null_fraction_cats > 0.
@@ -1739,7 +1744,8 @@ class FuzzCombo:
                 else "exact"
             ),
             # 2026-05-31 audit-pass-14 (W14). Canon-collapse the 6 new axes outside their documented gates so the dedup pass absorbs phantom variation. Defaults mirror prod
-            # (verified at HEAD). F14-1: cluster_backend collapses to "auto" when ShapProxiedFS is off (the toggle is unread).
+            # (verified at HEAD).
+            # F14-1: cluster_backend collapses to "auto" when ShapProxiedFS is off (the toggle is unread).
             (self.shap_proxied_cluster_backend_cfg if self.use_shap_proxied_fs else "auto"),
             # F14-3: partial_fit_* ctor params shape future partial_fit() behaviour; the legacy fit() byte-identical path ignores them. Canon to source defaults when MRMR is
             # off.
@@ -2235,8 +2241,8 @@ class FuzzCombo:
 # core.py:3085 now computes polars_pipeline_applied per-strategy:
 #   polars_pipeline_applied AND strategy.supports_polars
 #                            AND NOT strategy.requires_encoding
-# Linear (supports_polars=False, requires_encoding=True) always gets skip_preprocessing=False, so its pre_pipeline runs the encoder fully. Permanent regression
-# guard: test_polars_full_combo_with_linear in test_integration_prod_like_polars.py (xfail removed) + test_sensor_linear_polars_gating_bug in
+# Linear (supports_polars=False, requires_encoding=True) always gets skip_preprocessing=False, so its pre_pipeline runs the encoder fully.
+# Permanent regression guard: test_polars_full_combo_with_linear in test_integration_prod_like_polars.py (xfail removed) + test_sensor_linear_polars_gating_bug in
 # test_fuzz_regression_sensors.py.
 
 

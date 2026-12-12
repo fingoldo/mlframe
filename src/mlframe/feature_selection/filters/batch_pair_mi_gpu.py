@@ -117,8 +117,9 @@ def batch_pair_mi_cupy(
     if n_samples == 0:
         return np.zeros(n_pairs, dtype=_crit_np_dtype())
     inv_n = 1.0 / n_samples
-    # Stage each pair's scalar MI into a RESIDENT (n_pairs,) device buffer and D2H it ONCE at the end, instead of a blocking ``float(mi.get())`` per pair (n_pairs
-    # serialising syncs that drain the queue between pairs). Bit-identical: same per-pair scalar written to out_dev[p]; only the transfer is batched into one .get().
+    # Stage each pair's scalar MI into a RESIDENT (n_pairs,) device buffer and D2H it ONCE at the end, instead
+    # of a blocking ``float(mi.get())`` per pair (n_pairs serialising syncs that drain the queue between pairs).
+    # Bit-identical: same per-pair scalar written to out_dev[p]; only the transfer is batched into one .get().
     out_dev = cp.empty(n_pairs, dtype=crit_float_dtype())
 
     # A block of pairs per step: the joint codes of the block are gathered as one (n, block) matrix, one bincount over offset flat indices builds every pair's table, and the MI is one

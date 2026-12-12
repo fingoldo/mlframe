@@ -123,9 +123,10 @@ def _build_drifty_data(seed: int = 12_001):
     flaky = rng.standard_normal(N_TOTAL)
     noise_cols = {f"noise_{k}": rng.standard_normal(N_TOTAL) for k in range(5)}
 
-    # Pick 1 random slice out of {0,1,2,3,4} for the flaky feature. Deliberately ONE slice (not 2): with the inner MRMR's relevance gate well-calibrated at n=600 per
-    # slice, even a single coefficient of 0.3 over a 1/5 mass slice is enough to keep flaky on the bubble; making it 2-of-5 slices pushes its joint MI(x;y) past the
-    # gate on every subsample and collapses the contrast against stable_x. See "effect-size design" comment in the logit block.
+    # Pick 1 random slice out of {0,1,2,3,4} for the flaky feature.
+    # Deliberately ONE slice (not 2): with the inner MRMR's relevance gate well-calibrated at n=600 per slice, even a single coefficient of 0.3 over a 1/5 mass slice
+    # is enough to keep flaky on the bubble; making it 2-of-5 slices pushes its joint MI(x;y) past the gate on every subsample and collapses the contrast against
+    # stable_x. See "effect-size design" comment in the logit block.
     flaky_slices = tuple(sorted(rng.choice(N_SLICES, size=1, replace=False).tolist()))
 
     # Build the slice-conditional logit.

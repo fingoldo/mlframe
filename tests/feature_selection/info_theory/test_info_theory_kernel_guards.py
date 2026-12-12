@@ -17,8 +17,8 @@ import math
 import numpy as np
 import pytest
 
-# --------------------------------------------------------------------------- # B7: SU numerator floored at 0
 # --------------------------------------------------------------------------- #
+# B7: SU numerator floored at 0 --------------------------------------------------------------------------- #
 
 # Exact outer-product joint counts -> X and Y are EXACTLY independent, so the true plug-in MI is mathematically 0. Floating-point reduction order in ``sum
 # jf*log(jf/(px*py))`` lands at a tiny NEGATIVE value, which pre-fix flowed straight into ``2*mi/denom`` as a negative SU. (a, b found by an exact-product search;
@@ -97,8 +97,8 @@ def test_b7_symmetric_uncertainty_entropy_path_floored():
         assert su >= 0.0, f"symmetric_uncertainty must be >= 0, got {su!r}"
 
 
-# --------------------------------------------------------------------------- # B3: int64 joint-count accumulator (decoupled from caller dtype)
 # --------------------------------------------------------------------------- #
+# B3: int64 joint-count accumulator (decoupled from caller dtype) --------------------------------------------------------------------------- #
 
 
 def test_b3_accumulator_does_not_wrap_under_narrow_dtype():
@@ -196,8 +196,8 @@ def test_b3_batch_noise_gate_accumulator_int64():
     assert np.array_equal(out_v1, out_v2), "v1/v2 noise-gate outputs diverged"
 
 
-# --------------------------------------------------------------------------- # B4: cardinality cap on the pair / triple histograms
 # --------------------------------------------------------------------------- #
+# B4: cardinality cap on the pair / triple histograms --------------------------------------------------------------------------- #
 
 
 def test_b4_pair_cardinality_cap_returns_sentinel():

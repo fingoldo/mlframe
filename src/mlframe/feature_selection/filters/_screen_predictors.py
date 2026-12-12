@@ -262,11 +262,11 @@ def _influencing_vars(cached_confident_MIs: dict) -> set:
 # empty - a cache key's value is a deterministic function of the (stable, append-only) data, so reuse across rounds is exact, not approximate. Dynamic Cluster
 # Discovery state construction. Built only when ``dcd_config`` is provided AND ``enable=True``. The state lives on the screen-local namespace (NOT thread-local)
 # so the joblib parallel-backend path remains safe per Critic1/F fix. DCD state construction (config parsing + make_dcd_state call + fallback-on-error) lives in
-# ``build_dcd_state`` (``_screen_predictors_gate.py``). SCREEN SUBSAMPLE ("score on the shared rows"): slice the working factors/targets to the fit's one shared
-# draw so the relevance sweep + maxT FDR floor below run on ~30k rows (consistent with the candidates they gate; no full-n permutation work).
-# ``_screen_full_factors`` keeps the full array so the RETURNED encodings are recomputed at full n (row-aligned for the FE pipeline). Mutate-and-restore instead
-# of a whole-matrix copy: ``data_copy`` aliases ``factors_data`` and the Fleuret permutation njit (``get_fleuret_criteria_confidence``) saves+restores ONLY the
-# few columns it shuffles (x u y, ~O(n) each), so peak extra RAM is
+# ``build_dcd_state`` (``_screen_predictors_gate.py``).
+# SCREEN SUBSAMPLE ("score on the shared rows"): slice the working factors/targets to the fit's one shared draw so the relevance sweep + maxT FDR floor below run
+# on ~30k rows (consistent with the candidates they gate; no full-n permutation work). ``_screen_full_factors`` keeps the full array so the RETURNED encodings are
+# recomputed at full n (row-aligned for the FE pipeline). Mutate-and-restore instead of a whole-matrix copy: ``data_copy`` aliases ``factors_data`` and the
+# Fleuret permutation njit (``get_fleuret_criteria_confidence``) saves+restores ONLY the few columns it shuffles (x u y, ~O(n) each), so peak extra RAM is
 # O((|x|+|y|)*n) not O(p*n). Frames here can be 100+ GB; the per-screen-call full copy doubled peak RAM. The parallel confirm path
 # already copies per-worker, so it never mutated this buffer - the serial path now matches that pristine-start semantics. Shared confirmation context. Static
 # fields + the four MI caches are set once; per-interactions-order fields (``candidates`` / ``partial_gains`` / ``added_candidates`` / ``failed_candidates`` /

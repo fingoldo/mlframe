@@ -73,11 +73,13 @@ def tiled_permutation_counts(cp: Any, d_base: Any, d_y_all: Any, n: int, K: int,
         # OPT-D: known-size bincount (skip cupy.bincount's two host-sync validations); byte-identical counts (same kernel). ``rows*total_size`` is the exact size and
         # ``d_flat`` is non-negative by construction (offsets + non-negative codes).
         tile_counts = _cupy_bincount_known_size(d_flat, rows * total_size)
-        # ONE D2H for the whole tile. bench-attempt-rejected (2026-06-07): NARROW this D2H int64 -> int32 (the counts are bounded by n << 2^31 so a cast is
-        # byte-identical) to halve the transferred bytes (Q2b). Net LOSS: the on-device ``astype(int32)`` kernel launch + sync costs MORE than the saved bytes on the
-        # scene tile shapes (0.42-0.99x; only the largest 1200col x 4perm tile wins 1.43x). Crucially the ~16% "asnumpy" the scene sampler attributes here is NOT the
-        # transfer - it is the main thread BLOCKED in asnumpy's implicit sync waiting on the preceding async index-build + bincount GPU kernels (the real, irreducible
-        # cost on the PCIe-bound 1050 Ti). Narrowing the transfer cannot shrink GPU compute, and the cast adds more of it. (proto profiling/bench_cupy_d2h_narrow.py)
+        # ONE D2H for the whole tile.
+        # bench-attempt-rejected (2026-06-07): NARROW this D2H int64 -> int32 (the counts are
+        # bounded by n << 2^31 so a cast is byte-identical) to halve the transferred bytes (Q2b).
+        # Net LOSS: the on-device ``astype(int32)`` kernel launch + sync costs MORE than the saved bytes on the scene tile shapes (0.42-0.99x; only the largest 1200col x
+        # 4perm tile wins 1.43x). Crucially the ~16% "asnumpy" the scene sampler attributes here is NOT the transfer - it is the main thread BLOCKED in asnumpy's implicit
+        # sync waiting on the preceding async index-build + bincount GPU kernels (the real, irreducible cost on the PCIe-bound 1050 Ti). Narrowing the transfer cannot
+        # shrink GPU compute, and the cast adds more of it. (proto profiling/bench_cupy_d2h_narrow.py)
         counts_all[start:stop, :] = cp.asnumpy(tile_counts).reshape(rows, total_size)
         del d_y_tile, d_idx, d_row_off, d_flat, tile_counts
         start = stop
@@ -86,11 +88,12 @@ def tiled_permutation_counts(cp: Any, d_base: Any, d_y_all: Any, n: int, K: int,
 
 def resident_codes_on_device(d_disc_resident: Any, disc_2d: np.ndarray, n: int, K: int) -> Any:
     """Device codes for the histogram kernels: the producer's resident array when it matches (no H2D), else a fresh upload in the native narrow dtype."""
-    # H2D the codes in their NATIVE narrow dtype (int8/int16 - the bins are < 256/65536) instead of up-casting to int32: nvprof showed the resident gate's wall is
-    # dominated by this (n, K) codes H2D, not the (microsecond) kernels, so a 4x-smaller int8 transfer is the real lever. The hist kernel reads disc_2d[r, k] as an
-    # index either way (numba compiles a per-dtype variant); counts unchanged. RESIDENT-CODES HANDOFF (gated): when the producer kept the codes on-device, consume
-    # that array IN PLACE (CUDA Array Interface) instead of re-uploading - skips the (n, K) codes H2D entirely. Requires a matching shape + a narrow (itemsize<=2)
-    # dtype so the hist kernel reads it as an index exactly like the host path; any mismatch (or None) falls back to the H2D so it can never change the counts.
+    # H2D the codes in their NATIVE narrow dtype (int8/int16 - the bins are < 256/65536) instead of
+    # up-casting to int32: nvprof showed the resident gate's wall is dominated by this (n, K) codes H2D, not the (microsecond) kernels, so a 4x-smaller int8 transfer
+    # is the real lever. The hist kernel reads disc_2d[r, k] as an index either way (numba compiles a per-dtype variant); counts unchanged.
+    # RESIDENT-CODES HANDOFF (gated): when the producer kept the codes on-device, consume that array IN PLACE (CUDA Array Interface) instead of re-uploading - skips
+    # the (n, K) codes H2D entirely. Requires a matching shape + a narrow (itemsize<=2) dtype so the hist kernel reads it as an index exactly like the host path; any
+    # mismatch (or None) falls back to the H2D so it can never change the counts.
     _disc_dt = disc_2d.dtype if disc_2d.dtype.itemsize <= 2 else np.int32
     d_disc = None
     if d_disc_resident is not None:

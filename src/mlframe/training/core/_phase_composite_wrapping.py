@@ -479,7 +479,8 @@ def _skip_predict_charts_and_watchdog(
             if callable(getattr(_wd_model, "predict", None)):
                 run_wrap_watchdog(_wd_model, _spec, _wd_df, _wd_y, composite_name=_composite_name, split_name="val")
     # Even when the heavy multi-split metric block is skipped, emit a SINGLE test-split y-scale chart per composite entry so the operator gets the chart the user
-    # asked for. Cost: one wrapper.predict(test_df) per entry (~0.1s booster, ~5s MLP). Cheap relative to the full 3-split metric block (~5-15 min).
+    # asked for.
+    # Cost: one wrapper.predict(test_df) per entry (~0.1s booster, ~5s MLP). Cheap relative to the full 3-split metric block (~5-15 min).
     if target_name is not None and test_idx is not None and test_df_pd is not None:
         _y_full_chart = target_by_type.get(_tt_w, {}).get(_orig_tname)
         if _y_full_chart is not None:

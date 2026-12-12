@@ -137,8 +137,9 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # single stages 8/8 seeds; interaction bases are measured in test_biz_val_interaction_base_specs.py) -- region-adaptive surfaces an informational artefact
     # (region_adaptive_specs_) WITHOUT altering the selected specs_, interaction bases compete through every gate like any base, and auto-chaining only APPENDS chains
     # that already beat both single stages on held-out RMSE (empty when none win). All three are compute-bounded by their caps below. Set False to skip the extra
-    # discovery passes for the fastest possible fit. Default OFF: region-adaptive is a committed-but-REJECTED research prototype (see discovery/_region_adaptive.py
-    # module docstring). On a large prod run it burned ~7.5 min fitting specs that collapsed at deploy. Keep the opt-in flag for benches; do not run it by default.
+    # discovery passes for the fastest possible fit.
+    # Default OFF: region-adaptive is a committed-but-REJECTED research prototype (see discovery/_region_adaptive.py module docstring). On a large prod run it burned
+    # ~7.5 min fitting specs that collapsed at deploy. Keep the opt-in flag for benches; do not run it by default.
     region_adaptive_enabled: bool = False
     region_adaptive_k: int = 4
     interaction_base_discovery_enabled: bool = True
@@ -232,8 +233,8 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # finds g(x_b) on the leftover). Default False so the path is opt-in until measured on real data; switch to True after biz_val on your target. Default-flip eval
     # measured on ``profiling/bench_stacked_discovery_default_flip.py`` on a TRUE residual-of-residual synthetic ``y = 1.5*x_a + 3*sin(x_b) + noise`` (pass-1
     # linear_residual captures the x_a slope; pass-2 should find the non-linear sin-on-x_b structure that pass-1 cannot represent). Even on this structurally
-    # favourable problem the feature-stack pass discovered the SAME specs as single-pass and yielded NO holdout-RMSE improvement on the measured n=4000. Verdict: keep
-    # default False. Re-run the benchmark on a problem closer to your production target before opting in.
+    # favourable problem the feature-stack pass discovered the SAME specs as single-pass and yielded NO holdout-RMSE improvement on the measured n=4000.
+    # Verdict: keep default False. Re-run the benchmark on a problem closer to your production target before opting in.
     use_stacked_discovery: bool = False
     stacked_n_oof_folds: int = 3
     stacked_max_pass1_specs: int = 3
@@ -362,10 +363,11 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # dataset. Information-criterion validation of transform choice. When True, the discovery loop MAY consult a WAIC/LOO-style score (the expected pointwise
     # out-of-fold predictive density of the tiny-CV residuals, penalised for effective across-fold complexity -- see ``discovery._eval_waic``) as an ADDITIONAL
     # ranking signal alongside MI-gain, never replacing it. It separates two transforms that MI-gain ties when one genuinely generalises and the other overfits the
-    # screen. Default ON: the tiny-rerank folds the per-transform WAIC into its ordering as a tie-break, re-ranking only specs whose tiny-CV RMSE falls within a
-    # relative noise band (so it never overrides a real RMSE difference) and only when every tied spec has a valid score -- a strict refinement that picks the
-    # generalising transform over an overfit one RMSE alone cannot tell apart. Costs one extra cheap K-fold OOF pass per surviving candidate on the small screen
-    # sample. Set False to restore the pre-tie-break (RMSE+name) ordering.
+    # screen.
+    # Default ON: the tiny-rerank folds the per-transform WAIC into its ordering as a tie-break, re-ranking only specs whose tiny-CV RMSE falls within a relative
+    # noise band (so it never overrides a real RMSE difference) and only when every tied spec has a valid score -- a strict refinement that picks the generalising
+    # transform over an overfit one RMSE alone cannot tell apart. Costs one extra cheap K-fold OOF pass per surviving candidate on the small screen sample. Set False
+    # to restore the pre-tie-break (RMSE+name) ordering.
     transform_waic_validation_enabled: bool = True
     transform_waic_n_folds: int = 4
 
@@ -397,9 +399,9 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
 
     # Parallelise the per-spec rerank loop in ``_tiny_model_rerank``. Each spec runs ``_tiny_cv_rmse_y_scale_multiseed`` per family — typically the dominant wall-time
     # slice of Phase B on subsample=200k+ configs. Threads share base/x_matrix arrays via ``backend="threading"``; LightGBM and the inner CV release the GIL. Set to 0
-    # = auto (min(len(kept_specs)*len(families), cpu_count)). Default 0 (auto): Phase B dominates discovery wall-time and the rerank threads share base/x_matrix
-    # arrays (no copy) while LightGBM + inner CV release the GIL, so threading parallelism is near-free and bit-equivalent to serial
-    # (test_composite_discovery_parallel.py). Set 1 to force serial.
+    # = auto (min(len(kept_specs)*len(families), cpu_count)).
+    # Default 0 (auto): Phase B dominates discovery wall-time and the rerank threads share base/x_matrix arrays (no copy) while LightGBM + inner CV release the GIL,
+    # so threading parallelism is near-free and bit-equivalent to serial (test_composite_discovery_parallel.py). Set 1 to force serial.
     tiny_rerank_n_jobs: int = 0
 
     # How a parallel rerank (``tiny_rerank_n_jobs`` resolving above 1) runs its specs. "processes" (the "auto" default) gives each spec's fits their own heap in a
@@ -412,9 +414,9 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # - LightGBM: ``deterministic=True``, ``force_row_wise=True``
     # - XGBoost: explicit ``tree_method="hist"``, ``predictor="auto"``
     # - CatBoost: ``boosting_type="Plain"`` (Plain is deterministic; Ordered is the non-deterministic default)
-    # Bit-exact run-to-run reproducibility on the rerank stage at a 5-10% per-fit cost. Default OFF. Scope: this controls the tiny models we BUILD ourselves for
-    # rerank. The actual composite-target inner training (the K LightGBM/XGB models that train the per-spec composite targets) is configured via
-    # ``hyperparams_config``, not this flag.
+    # Bit-exact run-to-run reproducibility on the rerank stage at a 5-10% per-fit cost. Default OFF.
+    # Scope: this controls the tiny models we BUILD ourselves for rerank. The actual composite-target inner training (the K LightGBM/XGB models that train the
+    # per-spec composite targets) is configured via ``hyperparams_config``, not this flag.
     deterministic_screening_models: bool = False
 
     # Per-family screening: instead of one tiny LightGBM, train a tiny model of each family in the user's ``mlframe_models`` list (cb / lgb / xgb / linear). Different
@@ -448,9 +450,10 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     require_beats_raw_baseline: bool = False
     raw_baseline_tolerance: float = 1.02
 
-    # Regime-aware gate. In addition to the global mean RMSE comparison, also check per-quintile-of-base RMSE: a spec is rejected if its tiny CV-RMSE in any quintile
-    # exceeds raw_baseline-in-that-quintile by ``raw_baseline_per_bin_tolerance``. This catches "two-regime" failure modes where logratio is correct on
-    # multiplicative-regime rows but actively wrong on additive-regime rows; mean RMSE hides this and the spec ships even though it's miscalibrated half the time.
+    # Regime-aware gate. In addition to the global mean RMSE comparison, also check per-quintile-of-base
+    # RMSE: a spec is rejected if its tiny CV-RMSE in any quintile exceeds raw_baseline-in-that-quintile by ``raw_baseline_per_bin_tolerance``. This catches
+    # "two-regime" failure modes where logratio is correct on multiplicative-regime rows but actively wrong on additive-regime rows; mean RMSE hides this and the spec
+    # ships even though it's miscalibrated half the time.
     #
     # Tolerance defaults looser than the global gate (1.10 vs 1.02) because per-bin estimates have higher variance on small screening samples. ``per_bin_n_bins=0``
     # disables the check.
@@ -467,8 +470,8 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     #
     # Default 0.0 (DISABLED). The current gate flips (eps_mi_gain=-10.0, require_beats_raw_baseline=False, top_k_after_mi=32) + the ``additive_residual`` transform
     # already produce the AR-diff spec organically on AR-style data; this flag is an explicit insurance for paranoid configurations where a user re-enables the gates.
-    # NOT IMPLEMENTED YET: nothing reads this field, and a non-default value only logs a warning (see the config's ``_warn_on_inert_fields``). It awaits the plumbing
-    # of per-feature ablation pct into discovery internals.
+    # NOT IMPLEMENTED YET: nothing reads this field, and a non-default value only logs a warning (see the config's
+    # ``_warn_on_inert_fields``). It awaits the plumbing of per-feature ablation pct into discovery internals.
     force_inject_diff_on_top_ablation_pct: float = 0.0
 
     # Median-of-seeds gate. Tiny CV-RMSE with 3 folds is variance-prone (one unlucky split can drag the mean). Optionally repeat the K-fold split with multiple seeds
@@ -487,8 +490,9 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # candidate is doomed and further seeds are skipped. This never touches the ACCEPT path (an accepted spec's exact score is still needed for cross-candidate
     # ranking), so early-stopped candidates are always rejects -- the kept-spec set and the ranking among survivors are unaffected. Only sound for ``cv_selector_mode
     # == "mean"`` (see ``_screening_tiny._seed_median_lower_bound``); every other selector mode is a strict no-op (all seeds always run, bit-identical to the flag
-    # being off). Default True: proven no accuracy cost (identical kept-spec sets/rankings vs all-seeds) in
-    # tests/training/composite/discovery/test_multiseed_early_stop.py; cuts wasted seed-fits on candidates the raw-baseline gate rejects anyway.
+    # being off).
+    # Default True: proven no accuracy cost (identical kept-spec sets/rankings vs all-seeds) in tests/training/composite/discovery/test_multiseed_early_stop.py; cuts
+    # wasted seed-fits on candidates the raw-baseline gate rejects anyway.
     enable_multiseed_early_stop: bool = True
 
     # Paired one-sided Wilcoxon signed-rank test on per-fold-pair RMSE differences (composite minus raw). Replaces the static ``raw_baseline * tolerance`` threshold

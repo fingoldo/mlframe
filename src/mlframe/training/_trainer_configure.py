@@ -322,8 +322,8 @@ def _resolve_training_configs(
     #     OpenCL, not the CUDA topology this probe reports.
     _t0_gpu = timer()
     # ``cb_kwargs`` may be present-but-None (an explicit ``cb_kwargs=None`` in config_params), so ``dict.get(..., {})`` is not enough -- it only substitutes the
-    # default for a MISSING key, not for a present None value. Coerce to {} before the nested ``.get`` to avoid an AttributeError: 'NoneType' object has no attribute
-    # 'get' (observed on the binary-imbalanced edge-case path where the strategy left cb_kwargs unset to None).
+    # default for a MISSING key, not for a present None value. Coerce to {} before the nested ``.get`` to avoid an
+    # AttributeError: 'NoneType' object has no attribute 'get' (observed on the binary-imbalanced edge-case path where the strategy left cb_kwargs unset to None).
     _cb_kwargs = config_params.get("cb_kwargs") or {}
     cb_task_type = _cb_kwargs.get("task_type")
     cb_devices = _cb_kwargs.get("devices")

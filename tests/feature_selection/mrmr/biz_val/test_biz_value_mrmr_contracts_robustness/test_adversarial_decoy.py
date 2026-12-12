@@ -281,8 +281,8 @@ class TestDecoySeedRobustness:
             sel = MRMR(verbose=0, interactions_max_order=1, fe_max_steps=0).fit(X, y)
         names = list(sel.get_feature_names_out())
         # Re-baselined for full-mode default: across decoy-noise levels the decoy remains a (near-)sufficient statistic, so full mode keeps the compact {decoy} selection.
-        # The robust contract is predictive parity with the all-signal baseline rather than literal x1/x2 membership. Falsifiable: a noise level where the signal is lost
-        # drops the AUC.
+        # The robust contract is predictive parity with the all-signal baseline rather than literal x1/x2 membership.
+        # Falsifiable: a noise level where the signal is lost drops the AUC.
         auc_sel = _selected_auc(sel, X, y)
         auc_base = _two_col_auc(X, y)
         assert (

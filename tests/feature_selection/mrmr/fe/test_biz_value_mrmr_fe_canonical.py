@@ -800,12 +800,12 @@ def test_redundancy_drop_drops_dominant_subsumed_operand_unit():
 # ---------------------------------------------------------------------------
 # 2026-06-11 regression for the EMPTY-SELECTION value bug. On the canonical golden ``y=a**2/b + log(c)*sin(d)`` at moderate n (n=8000, random_seed=42) the fit
 # returned an EMPTY support_ -- ``get_feature_names_out()==[]`` and ``transform()`` shape ``(n, 0)`` -- so the downstream model got ZERO features and could not
-# even train (sklearn ``ValueError: Found array with 0 feature(s)``). ROOT CAUSE: ``drop_redundant_raw_operands`` credited the raw operands a,b,c,d as
-# "conditionally subsumed" by the NESTED-engineered child ``add(prewarp(div(sqr(a),abs(b))),neg(mul(log(c),sin(d))))`` whose parents are themselves engineered, so
-# it has NO replayable recipe and is DROPPED from transform output. The raws were dropped against a child that then ceased to exist -> raws gone AND child gone ->
-# empty selection. The fix restricts the redundancy-drop subsumer/anchor set to REPLAYABLE engineered survivors (passed as ``replayable_eng_names``): a raw can
-# only be redundant given a child that will actually exist at predict time. The two unit cases below drive the helper directly (fast, deterministic, no
-# RNG-sensitive full-FE recipe selection).
+# even train (sklearn ``ValueError: Found array with 0 feature(s)``).
+# ROOT CAUSE: ``drop_redundant_raw_operands`` credited the raw operands a,b,c,d as "conditionally subsumed" by the NESTED-engineered child
+# ``add(prewarp(div(sqr(a),abs(b))),neg(mul(log(c),sin(d))))`` whose parents are themselves engineered, so it has NO replayable recipe and is DROPPED from
+# transform output. The raws were dropped against a child that then ceased to exist -> raws gone AND child gone -> empty selection. The fix restricts the
+# redundancy-drop subsumer/anchor set to REPLAYABLE engineered survivors (passed as ``replayable_eng_names``): a raw can only be redundant given a child that will
+# actually exist at predict time. The two unit cases below drive the helper directly (fast, deterministic, no RNG-sensitive full-FE recipe selection).
 # ---------------------------------------------------------------------------
 def test_redundancy_drop_keeps_raws_when_subsumer_is_unreplayable_nested():
     """A raw must NOT be dropped when its only subsumer is a NESTED-engineered survivor with no replayable recipe (it would vanish from transform output, emptying the

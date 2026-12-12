@@ -521,8 +521,8 @@ def _score_one_pair_step3_step1_pair_phase_produced_part1(
     # FE scoring, so it is NOT changed. Verdict: ``_score_one_pair`` is already lean on Python overhead
     # - the wall IS candidate-column materialisation COMPUTE. iter11 RESOLVES that wall:
     # the line-310 CPU ``bin_func`` materialise is now routed to the GPU FUSED materialise+bin (the GPU-fused branch directly below), measured F2 100k 83.8s -> 30.0s
-    # (2.8x), selection bit-identical - so the "no win" tail of the iter10 verdict is SUPERSEDED for this path. Phase 1: materialise + nan_to_num + record. ``i``
-    # advances exactly as in the per-candidate path so ``config``'s buffer index and ``_config_by_i`` are identical.
+    # (2.8x), selection bit-identical - so the "no win" tail of the iter10 verdict is SUPERSEDED for this path.
+    # Phase 1: materialise + nan_to_num + record. ``i`` advances exactly as in the per-candidate path so ``config``'s buffer index and ``_config_by_i`` are identical.
     _batch_candidates: list = []  # (transformations_pair, bin_func_name, i, uses_pw)
     _disc_2d = None  # set by the GPU FUSED materialise+bin path below; None -> CPU Phase 2 bins it
 

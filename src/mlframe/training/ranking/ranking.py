@@ -289,8 +289,8 @@ def _fit_cb_ranker(
     if X_val is not None and y_val is not None and group_ids_val is not None:
         X_va, y_va, g_va, _ = prepare_cb_inputs(X_val, y_val, group_ids_val)
         X_va = _fill_obj_cat_nones(X_va)
-        # CatBoostRanker.fit accepts eval_set as a tuple of (X, y) plus eval_group_id is set on the Pool internally when X is a Pool. Easiest: build a Pool for eval and
-        # pass that.
+        # CatBoostRanker.fit accepts eval_set as a tuple of (X, y) plus eval_group_id is set on the Pool internally when X is a Pool.
+        # Easiest: build a Pool for eval and pass that.
         from catboost import Pool
         eval_pool = Pool(
             data=X_va, label=y_va, group_id=g_va, cat_features=cat_features,

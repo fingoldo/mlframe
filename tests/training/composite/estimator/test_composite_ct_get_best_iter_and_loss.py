@@ -296,8 +296,9 @@ class TestCompositeTargetEstimatorTClip:
         """Blowup inner predictions get clipped."""
         wrapper, X, _base, y_scale = self._make_fitted_estimator()
         y_hat = wrapper.predict(X)
-        # Without T-clip: y_hat = T_blow + base where T_blow = 30 * y_scale. With T-clip: T capped at ~10*MAD < y_scale*10 < 30*y_scale. Inner returned a constant blowup
-        # so all rows hit the same clip. y-clip on top further bounds y_hat to [y_min - span*0.9, y_max + span*9].
+        # Without T-clip: y_hat = T_blow + base where T_blow = 30 * y_scale.
+        # With T-clip: T capped at ~10*MAD < y_scale*10 < 30*y_scale. Inner returned a constant blowup so all rows hit the same clip. y-clip on top further bounds y_hat
+        # to [y_min - span*0.9, y_max + span*9].
         # Effective bound: |y_hat| < |y_max| + 9 * span < y_scale * (10 + 9*10).
         # Most importantly: y_hat must NOT contain the 30x outlier directly.
         assert np.all(np.abs(y_hat) < y_scale * 100), f"y_hat range [{y_hat.min():.1f}, {y_hat.max():.1f}] suggests T-clip didn't fire"

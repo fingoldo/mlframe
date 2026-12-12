@@ -70,8 +70,9 @@ def test_remove_constant_keeps_varying(values):
 
     arr = np.array(values, dtype=np.float32)
     varying = arr.copy()
-    # Force variation IFF the input IS constant under the same semantics the code-under-test uses: min == max with NaN-skip via nanmin/nanmax. Earlier nanstd==0
-    # branch diverged for high-magnitude float32 (precision loss in mean) - keep min==max here to match production behaviour.
+    # Force variation IFF the input IS constant under the same semantics the
+    # code-under-test uses: min == max with NaN-skip via nanmin/nanmax. Earlier nanstd==0 branch diverged for high-magnitude float32 (precision loss in mean) - keep
+    # min==max here to match production behaviour.
     varying_is_nan_only = np.all(np.isnan(arr))
     finite = arr[np.isfinite(arr)]
     varying_is_constant = finite.size > 0 and np.nanmin(arr) == np.nanmax(arr)

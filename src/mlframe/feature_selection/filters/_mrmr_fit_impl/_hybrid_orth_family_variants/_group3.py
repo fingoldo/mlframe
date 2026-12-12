@@ -366,8 +366,8 @@ def _hybrid_orth_family_variants_group3_part1(
     # Layer 74 — CMIM (Conditional Mutual Information Maximisation, Fleuret 2004) redundancy-aware ranking for hybrid orth-poly FE (independent opt-in; does NOT
     # require fe_hybrid_orth_enable). Each engineered candidate is scored by the WORST-CASE conditional MI against EACH selected support member
     # individually: ``min_j CMI(X_cand; Y | X_j)``. Companion to JMIM
-    # (Layer 72): CMIM penalises redundancy via the conditioning operator while JMIM rewards complementarity via the joint MI. Selection: same absolute floor as
-    # Layers 65 / 66 / 67 / 71 / 72 /
+    # (Layer 72): CMIM penalises redundancy via the conditioning operator while JMIM rewards complementarity via the joint MI.
+    # Selection: same absolute floor as Layers 65 / 66 / 67 / 71 / 72 /
     # 73. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the
     # ``orth_univariate`` kind.
 

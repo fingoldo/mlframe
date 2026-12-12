@@ -322,8 +322,8 @@ def _polars_rows_payload(df: Any, cols_sorted: list, sample_idx: np.ndarray) -> 
         return bytes(sub.hash_rows().to_numpy().tobytes())
     # xxhash-absent fallback. Legacy ``to_arrow().to_pandas().to_csv()`` materialised an entire pandas DataFrame and CSV-encoded every cell
     # - ~45 ms / 173 kB on a 4096-row 5-column frame.
-    # ``write_ipc`` to a BytesIO is the polars-native Arrow IPC stream: zero-copy from the polars buffer, byte-deterministic across runs, and ~140x faster (~0.3 ms on
-    # the same frame).
+    # ``write_ipc`` to a BytesIO is the polars-native Arrow
+    # IPC stream: zero-copy from the polars buffer, byte-deterministic across runs, and ~140x faster (~0.3 ms on the same frame).
     buf = io.BytesIO()
     sub.write_ipc(buf, compression="uncompressed")
     return buf.getvalue()

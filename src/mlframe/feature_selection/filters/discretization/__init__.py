@@ -428,8 +428,9 @@ def discretize_array(
     quantiles = np.linspace(0, 100, n_bins + 1)
     # bench-attempt-rejected (2026-06-14): routing the NaN-free 1-D case to np.percentile (skipping
     # nanpercentile's nan-mask) to mirror the 2-D batch win. Microbench at n=100k float32 x 2000 calls:
-    # 9.74s vs 9.68s nanpercentile - a WASH (the O(n) np.isfinite(arr).all() guard offsets the saved nan-mask on the 1-D path; the 2-D win came from amortising
-    # dispatch over many columns, absent here). Kept nanpercentile: equal speed, simpler, and NaN-correct without a guard.
+    # 9.74s vs 9.68s nanpercentile - a WASH (the O(n) np.isfinite(arr).all() guard offsets the saved
+    # nan-mask on the 1-D path; the 2-D win came from amortising dispatch over many columns, absent here).
+    # Kept nanpercentile: equal speed, simpler, and NaN-correct without a guard.
     #
     # bench-attempt-rejected (2026-06-24): a FUSED 1-D njit kernel ``_quantile_codes_1d_njit`` (kept in _kernels.py for reuse/re-bench on other HW) that partitions
     # the column ONCE at the lerp's read indices (the same one-partition technique that WON in the 2-D ``_quantile_edges_2d_njit``) and assigns codes via an inline
@@ -539,15 +540,16 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
     # tiny K), 300/f64 0.78x, 1000 cols 0.49x, 4000 cols 0.04x (28x REGRESSION at the K=4000-8000 the FE buffer actually uses - the scatter blows the LLC). The
     # existing 2-pass (parallel edges-sort
     # + parallel searchsorted, the latter only 26-34% of full) is already optimal; do not
-    # re-attempt argsort-fusion. (proto D:/Temp/q1_fused_proto.py) Fast path: NaN-free buffer -> ``_quantile_edges_2d_njit`` (sort each column ONCE, read all
-    # quantiles) is BIT-IDENTICAL to ``np.percentile(axis=0, method='linear')`` (verified across float32/64, ties, constant columns) and removes the numpy
-    # ``ndarray.partition`` hotspot - the FE sweep's single dominant numpy cost (scene 1500x299 cProfile: 114.5s / 20% of fit in ``partition``, re-partitioning the
-    # whole buffer once per quantile). NaN path keeps ``np.nanpercentile`` (the njit kernel does not NaN-handle; callers that pass NaN are rare and stay correct +
-    # bit-identical). ``assume_finite``: the caller already scrubbed NaN/inf out of ``arr2d`` (e.g. the FE-chunk path does ``np.nan_to_num(buf, copy=False)`` on the
-    # line immediately before this call), so the per-call ``np.isnan(arr2d).any()`` scan - a full O(n_rows*n_cols) pass plus a full bool-array allocation, run on
-    # every one of 1000+ discretise calls in a wide FE sweep - is pure wasted work whose result is always False. Skipping it goes straight to the fast
-    # ``_quantile_edges_2d_njit`` branch; BIT-IDENTICAL by construction on a NaN-free buffer (the scan would pick exactly that branch). Leave the default False so any
-    # caller that has NOT scrubbed keeps the safe NaN-aware path.
+    # re-attempt argsort-fusion. (proto D:/Temp/q1_fused_proto.py)
+    # Fast path: NaN-free buffer -> ``_quantile_edges_2d_njit`` (sort each column ONCE, read all quantiles) is BIT-IDENTICAL to ``np.percentile(axis=0,
+    # method='linear')`` (verified across float32/64, ties, constant columns) and removes the numpy ``ndarray.partition`` hotspot - the FE sweep's single dominant
+    # numpy cost (scene 1500x299 cProfile: 114.5s / 20% of fit in ``partition``, re-partitioning the whole buffer once per quantile). NaN path keeps
+    # ``np.nanpercentile`` (the njit kernel does not NaN-handle; callers that pass NaN are rare and stay correct + bit-identical). ``assume_finite``: the caller
+    # already scrubbed NaN/inf out of ``arr2d`` (e.g. the FE-chunk path does ``np.nan_to_num(buf, copy=False)`` on the line immediately before this call), so the
+    # per-call ``np.isnan(arr2d).any()`` scan - a full O(n_rows*n_cols) pass plus a full bool-array allocation, run on every one of 1000+ discretise calls in a wide
+    # FE sweep - is pure wasted work whose result is always False. Skipping it goes straight to the fast ``_quantile_edges_2d_njit`` branch; BIT-IDENTICAL by
+    # construction on a NaN-free buffer (the scan would pick exactly that branch). Leave the default False so any caller that has NOT scrubbed keeps the safe
+    # NaN-aware path.
     nan_cols = None if assume_finite else np.flatnonzero(np.isnan(arr2d).any(axis=0))
     if nan_cols is not None and nan_cols.size:
         # only the columns that hold a NaN take the slow ``np.nanpercentile``; the others go through the sort kernels (per column the two give the same edges)
@@ -567,9 +569,9 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
     # kernel's per-element ``arr2d[r,j] < edges_inner[mid,j]`` promotes a float32 value to float64 against the float64 edge in numba, EXACTLY matching numpy's
     # ``searchsorted(float64_edges, float32_col)`` (which finds the float64 common dtype and compares there) - so the codes are byte-identical to both the
     # float64-copy path and the per-column 1-D path. ``np.ascontiguousarray(arr2d)`` (no dtype) is a no-op view when arr2d is already C-contiguous (the common FE case
-    # incl. column-slices ``buf[:, :k]``); a genuinely non-contiguous input copies at the native float32 width, still half the float64 cost. bench-attempt-rejected
-    # (2026-06-07): F-CONTIGUOUS buffers (Q4) so the kernels' ``for j(cols): for r(rows): arr2d[r,j]`` inner r-loop is unit-stride instead of column-strided.
-    # Bit-identical (layout-only) but a NET LOSS at the real FE width:
+    # incl. column-slices ``buf[:, :k]``); a genuinely non-contiguous input copies at the native float32 width, still half the float64 cost.
+    # bench-attempt-rejected (2026-06-07): F-CONTIGUOUS buffers (Q4) so the kernels' ``for j(cols): for r(rows): arr2d[r,j]`` inner r-loop is unit-stride instead of
+    # column-strided. Bit-identical (layout-only) but a NET LOSS at the real FE width:
     # ``np.asfortranarray(arr2d)`` copies the whole (n x K) buffer, and that copy costs
     # more than the cache win once K is large. Bench (scene FE shapes, copy included):
     #   300 cols/f32 1.30-1.46x (only win, tiny K); 1000 cols 0.76-0.91x; 4000 cols 0.80-0.88x.
@@ -619,9 +621,9 @@ def _discretize_array_impl(
     return np.asarray(quantize_search(arr, bins_edges).astype(dtype))
 
 
-# cache=True persists the parallel-fused artefact alongside the serial @njit kernels above. Pre-fix iter-366: the only cache=False kernel in this module re-paid
-# ~7.9s LLVM compile (18% of a 43.5s 1M cb+MRMR train) on every fresh process. Caching reduces second-run fit time by the full compile budget; the parallel=True
-# specialisation caches per CPU arch the same way the serial variants already did.
+# cache=True persists the parallel-fused artefact alongside the serial @njit kernels above.
+# Pre-fix iter-366: the only cache=False kernel in this module re-paid ~7.9s LLVM compile (18% of a 43.5s 1M cb+MRMR train) on every fresh process. Caching
+# reduces second-run fit time by the full compile budget; the parallel=True specialisation caches per CPU arch the same way the serial variants already did.
 @njit(parallel=True, cache=True, nogil=True)
 def _discretize_2d_array_njit(
     arr: np.ndarray,

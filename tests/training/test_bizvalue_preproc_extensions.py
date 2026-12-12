@@ -175,8 +175,8 @@ def test_polynomial_features_lift_on_xor_like_data(tmp_path, seed):
 # correctly (verified via the "[pre-screen] dropped 50 column(s)" log line) but the unsupervised pre-screen at _phase_train_one_target_pre_screen.py:74 dropped
 # every one of them because pd.SparseDtype columns with ``fill_value=NaN`` (the default under ``tfidf_keep_sparse=True``) report ``isna().sum() > 99%`` -- the
 # sparse storage of "0 in unfilled cells" was conflated with "mostly null". Fix landed in pre_screen.py: SparseDtype-aware null count walks the sp_values rather
-# than the dense materialisation. Verified: baseline AUROC=0.5111 vs tfidf AUROC=1.0000 (delta=+0.4889 on seed=42 -- pure-text signal now reaches the linear
-# model).
+# than the dense materialisation.
+# Verified: baseline AUROC=0.5111 vs tfidf AUROC=1.0000 (delta=+0.4889 on seed=42 -- pure-text signal now reaches the linear model).
 @pytest.mark.parametrize("seed", [42, 7])
 def test_tfidf_column_path_lifts_auroc(tmp_path, seed):
     """Tfidf column path lifts auroc."""

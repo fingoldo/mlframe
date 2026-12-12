@@ -64,8 +64,9 @@ def _discretize_input_dtype():
 # column AND of the target, so a column's ordinal codes are a pure function of (its values, n_bins, method, min_ncats, dtype). Across a suite that trains MANY
 # targets on the SAME feature frame, every feature column recurs byte-identically while only the (injected) target column is new, so caching per-column codes lets
 # the 2nd..Nth target reuse the feature codes and rebin only the target. The cache is process-wide + LRU-bounded; keyed on a content hash so a hit is
-# bit-identical BY CONSTRUCTION. NOTE: deliberately NOT used on the supervised ``binning`` path (mdlp/optimal_joint/...), where bins depend on y -> a feature's
-# codes differ per target and sharing would be WRONG. Disable via env if needed.
+# bit-identical BY CONSTRUCTION.
+# NOTE: deliberately NOT used on the supervised ``binning`` path (mdlp/optimal_joint/...), where bins
+# depend on y -> a feature's codes differ per target and sharing would be WRONG. Disable via env if needed.
 from collections import OrderedDict as _OrderedDict
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
@@ -411,10 +412,10 @@ def _discretize_with_binning(
     # v, and a finite v is never >= +inf, so padding entries are never counted - identical to the per-column call with that column's OWN (shorter) edge vector. A
     # column with ``ej.size == 0`` is an all-``+inf`` row: every comparison resolves to bin 0, matching the original explicit ``data[:, j] = 0`` branch exactly. NaN
     # never reaches this call (``_handle_missing`` above unconditionally fills or raises on NaN for every strategy), so the kernel's separate
-    # NaN-walks-to-``len(edges)`` contract - which WOULD differ under padding - never engages here. PARALLEL (not the serial ``nogil`` twin): measured - the serial
-    # kernel is a WASH-TO-SLIGHT-LOSS against numpy's per-column ``searchsorted`` (0.83-1.26x across n=20k-100k, p=200-4000; numpy's C binary search is already fast
-    # per call, so a single-threaded scalar njit loop doesn't beat it) while the ``prange``-parallel twin is a consistent 6-10x win at the same scales. Safe here
-    # (unlike the
+    # NaN-walks-to-``len(edges)`` contract - which WOULD differ under padding - never engages here.
+    # PARALLEL (not the serial ``nogil`` twin): measured - the serial kernel is a WASH-TO-SLIGHT-LOSS against numpy's per-column ``searchsorted`` (0.83-1.26x across
+    # n=20k-100k, p=200-4000; numpy's C binary search is already fast per call, so a single-threaded scalar njit loop doesn't beat it) while the ``prange``-parallel
+    # twin is a consistent 6-10x win at the same scales. Safe here (unlike the
     # FE pair-search hot path, which must stay serial to avoid nesting under joblib ``backend="threading"``):
     # ``categorize_dataset`` has exactly ONE call site (``_fit_impl_core.py``, ``MRMR.fit``'s top-level
     # entry, before any joblib worker spawns), so there is no nested-parallelism hazard.
@@ -796,9 +797,9 @@ def _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtyp
     if categorical_cols and new_vals is not None:
         # The categorical block bypassed ``missing_strategy`` entirely. ``_multi_col_factorize_native`` / ``pd.factorize`` / ``.cat.codes`` emit ``-1`` for NaN, which
         # then silently flowed into the joint-histogram allocator and got negative-index wrapped to the LAST real category bin (or, under unsigned dtype, wrapped to
-        # 2^bits - 1 = a phantom huge category). Net effect: NaN observations silently merged with the largest real category, biasing every MI / SU / MRMR score on
-        # columns with NaN in pd.Categorical / object / string / bool columns. Sibling of iter 9 (numeric NaN bin collision) and iter 11 (propagate strategy silent
-        # merge).
+        # 2^bits - 1 = a phantom huge category).
+        # Net effect: NaN observations silently merged with the largest real category, biasing every MI / SU / MRMR score on columns with NaN in pd.Categorical / object /
+        # string / bool columns. Sibling of iter 9 (numeric NaN bin collision) and iter 11 (propagate strategy silent merge).
         #
         # Fix: shift codes by +1 so NaN sentinel becomes 0 and real categories become 1..K. Under ``missing_strategy='separate_bin'`` (the default) this gives NaN its own
         # honest bin. Under 'fillna_zero' the shift is equivalent: NaN ends up at bin 0 which any downstream code reading "0 = first category" treats uniformly. Under
@@ -838,9 +839,9 @@ def _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtyp
         if data is None:
             data = new_vals
         else:
-            # Single merge of the numeric block + the one categorical block (not a loop). np.concatenate is np.append without its internal ravel/reshape wrapper - one alloc +
-            # two block copies either way. bench-attempt-rejected (bench_discretize_dataset_merge.py): a preallocated-empty + two-slice write is a wash (identical
-            # alloc+copies); the only real win is an out=-slice discretiser writing the numeric block straight into the combined buffer, deferred (touches the cached
-            # discretiser).
+            # Single merge of the numeric block + the one categorical block (not a loop). np.concatenate is
+            # np.append without its internal ravel/reshape wrapper - one alloc + two block copies either way.
+            # bench-attempt-rejected (bench_discretize_dataset_merge.py): a preallocated-empty + two-slice write is a wash (identical alloc+copies); the only real win is an
+            # out=-slice discretiser writing the numeric block straight into the combined buffer, deferred (touches the cached discretiser).
             data = np.concatenate([data, new_vals], axis=1)
     return data, dtype

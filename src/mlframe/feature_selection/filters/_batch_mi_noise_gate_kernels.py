@@ -410,9 +410,10 @@ def _gate_from_mi(
 
 
 # Bit-identical host LCG used to fill a WHOLE (npermutations, n) shuffle matrix in one njit-prange pass - the GPU-resident kernel uploads this matrix ONCE instead
-# of one cp.asarray(shuffled) per permutation. Each row i reproduces ``_fisher_yates_shuffle(classes_y_safe, base_seed, i)`` EXACTLY. NOTE: ``prange`` MUST be
-# imported from numba (see the module-level import); with ``parallel=True`` a bare ``prange`` is an undefined global -> TypingError at JIT compile, which
-# previously crashed the GPU-resident permutation path for every npermutations>0 call (nperm=0 never builds the matrix, so it appeared to "work").
+# of one cp.asarray(shuffled) per permutation. Each row i reproduces ``_fisher_yates_shuffle(classes_y_safe, base_seed, i)`` EXACTLY.
+# NOTE: ``prange`` MUST be imported from numba (see the module-level import); with ``parallel=True`` a bare ``prange`` is an undefined global -> TypingError at
+# JIT compile, which previously crashed the GPU-resident permutation path for every npermutations>0 call (nperm=0 never builds the matrix, so it appeared to
+# "work").
 @njit(nogil=True, cache=True, parallel=True)
 def _build_shuffle_matrix(classes_y_safe: np.ndarray, base_seed: np.uint64, npermutations: int) -> np.ndarray:
     """``out[i, :]`` = ``classes_y_safe`` Fisher-Yates-shuffled with the per-perm LCG seed ``base_seed*2654435761 + (i+1)`` - bit-identical to the CPU kernel's stream

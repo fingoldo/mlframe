@@ -65,9 +65,9 @@ class RecurrentDataset(Dataset):
 
         # F-51: promote the fixed-size tensor attrs to shared memory so DataLoader child workers (num_workers > 0) attach to a single backing buffer instead of pickling a
         # fresh copy each. Mirrors MLP TorchDataset's design (data.py:45 docstring, Yuxin Wu "Demystify RAM Usage" pattern). Per-worker RAM saving is roughly
-        # (num_workers - 1) * sum(tensor.nbytes for tensor in promoted). Caveat: self.sequences stays a list of variable-length np arrays because share_memory_() doesn't
-        # apply to Python lists; for huge sequence corpora a follow-up should consider concat-tensor + offsets or worker_init_fn shared-memory plumbing. Tensors only
-        # promote when on CPU (CUDA tensors are already shared via UVM).
+        # (num_workers - 1) * sum(tensor.nbytes for tensor in promoted).
+        # Caveat: self.sequences stays a list of variable-length np arrays because share_memory_() doesn't apply to Python lists; for huge sequence corpora a follow-up
+        # should consider concat-tensor + offsets or worker_init_fn shared-memory plumbing. Tensors only promote when on CPU (CUDA tensors are already shared via UVM).
         for _attr in ("labels", "aux_features", "sample_weights"):
             _t = getattr(self, _attr)
             if _t is None or _t.device.type != "cpu":

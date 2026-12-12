@@ -625,9 +625,9 @@ def create_windowed_features(
             verbose=verbose,
         )
 
-        # Past-side window-count sanity check, symmetric with the future-side check above (same dict-mode-vs-list-mode reasoning: whichever container this call actually
-        # populated holds the reliable per-window count). Skip the row when past windows didn't produce the FULL expected count (data boundary -- not enough history yet
-        # at this base_point), not just when it produced none at all.
+        # Past-side window-count sanity check, symmetric with the future-side check above (same
+        # dict-mode-vs-list-mode reasoning: whichever container this call actually populated holds the reliable per-window count). Skip the row when past windows didn't
+        # produce the FULL expected count (data boundary -- not enough history yet at this base_point), not just when it produced none at all.
         insufficient_past = len(past_windows_features) < past_nwindows_expected if features_creation_fcn else len(row_features) < past_nwindows_expected
         if past_nwindows_expected and insufficient_past:
             continue

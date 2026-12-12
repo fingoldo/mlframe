@@ -127,8 +127,9 @@ def _build_cb_param_sets(
         early_stopping_rounds=early_stopping_rounds,
         random_seed=random_seed,
         # metric_period=5: evaluate the custom eval metric every 5th boost iteration instead of every iteration. On 1M-row multiclass with the ICE calibration metric this
-        # cut suite wall from ~95s to ~60s (the per-iter metric was 110ms and CB ran 350+ boost rounds). Trade-off: early-stopping detects "best iteration" with a 5-iter
-        # granularity instead of 1-iter; on a 100+-iter run this is a negligible accuracy hit. CB caller can override via cb_kwargs.
+        # cut suite wall from ~95s to ~60s (the per-iter metric was 110ms and CB ran 350+ boost rounds).
+        # Trade-off: early-stopping detects "best iteration" with a 5-iter granularity instead of 1-iter; on a 100+-iter run this is a negligible accuracy hit. CB caller
+        # can override via cb_kwargs.
         metric_period=5,
         # allow_writing_files=False: CatBoost's catboost_info/ JSON+TSV side-outputs are unused by mlframe (we have our own metric/plot pipeline) and clash with
         # multi-process pytest-xdist on Windows (every worker contends on the shared cwd path). Booster itself, SHAP, FI, and get_evals_result() are unaffected. Re-enable

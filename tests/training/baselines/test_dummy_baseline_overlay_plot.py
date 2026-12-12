@@ -176,8 +176,8 @@ class TestDummyGoesThroughReportModelPerf:
         n = 500
         y_true = rng.normal(loc=10, scale=2, size=n)
         dummy_preds = np.full(n, y_true.mean())
-        # Use ``show_perf_chart=False`` + ``print_report=False`` so the test doesn't open matplotlib windows or print to log. The contract: no crash + returns predictions
-        # back.
+        # Use ``show_perf_chart=False`` + ``print_report=False`` so the test doesn't open matplotlib windows or print to log.
+        # The contract: no crash + returns predictions back.
         preds_out, probs_out = report_model_perf(
             targets=y_true,
             columns=["x1", "x2"],

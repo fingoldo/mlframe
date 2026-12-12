@@ -89,8 +89,9 @@ def sample_random_variable(
 
     dist_name, params = source[generator.randint(0, len(source))]
 
-    # Append recommended dist params. Note: `params` came out of random.choice as a tuple, but we convert to list to allow appending. The membership check below must
-    # compare tuples since `conts` entries are tuples.
+    # Append recommended dist params.
+    # Note: `params` came out of random.choice as a tuple, but we convert to list to allow appending. The membership check below must compare tuples since `conts`
+    # entries are tuples.
     params = list(params)
     if (dist_name, tuple(params)) in conts:
         if randomize_params:

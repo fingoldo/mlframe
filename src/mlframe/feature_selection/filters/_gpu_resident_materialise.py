@@ -814,13 +814,14 @@ def gpu_discretize_codes_host(cand: np.ndarray, nbins: int, *, dtype: Any = np.i
     cand = np.ascontiguousarray(cand)  # keep native dtype (float32 FE buffer) - no f64 up-cast
     n, K = cand.shape
     out = np.empty((n, K), dtype=dtype)
-    # Removed the unconditional clear_resident_codes_handoff blanket call here - see the matching note in gpu_materialise_discretize_codes_host above. RESIDENT-CODES
-    # HANDOFF (gated, default ON when CUDA present): this is the SECOND codes leg - the binning-only path the canonical FE chunk takes when the candidate buffer is
-    # materialised on the CPU (the default minimal preset's numpy-fallback materialise) then binned on the GPU. It produces the SAME on-device int codes as the fused
-    # materialise path, so keep them RESIDENT (one (n, K) cupy array in the narrow code dtype) and stash them by the returned host array's identity - the noise-gate
-    # dispatch then consumes the device codes IN PLACE, skipping the codes' GPU->host (here) ->GPU (the gate's H2D) round-trip. The host ``out`` is STILL filled (the
-    # CPU / analytic / opt-out / any-failure branches read it, and it is the safe fallback), so this only ADDS a resident copy when the gate is on; the round-trip is
-    # skipped only when the resident CUDA gate is the actual consumer (it matches ``out`` by identity). Bit-identical to the host codes -> selection unchanged.
+    # Removed the unconditional clear_resident_codes_handoff blanket call here - see the matching note in gpu_materialise_discretize_codes_host above.
+    # RESIDENT-CODES HANDOFF (gated, default ON when CUDA present): this is the SECOND codes leg - the binning-only path the canonical FE chunk takes when the
+    # candidate buffer is materialised on the CPU (the default minimal preset's numpy-fallback materialise) then binned on the GPU. It produces the SAME on-device int
+    # codes as the fused materialise path, so keep them RESIDENT (one (n, K) cupy array in the narrow code dtype) and stash them by the returned host array's
+    # identity - the noise-gate dispatch then consumes the device codes IN PLACE, skipping the codes' GPU->host (here) ->GPU (the gate's H2D) round-trip. The host
+    # ``out`` is STILL filled (the CPU / analytic / opt-out / any-failure branches read it, and it is the safe fallback), so this only ADDS a resident copy when the
+    # gate is on; the round-trip is skipped only when the resident CUDA gate is the actual consumer (it matches ``out`` by identity). Bit-identical to the host codes
+    # -> selection unchanged.
     _resident_codes_on = fe_gpu_resident_codes_enabled()
     if _resident_codes_on:
         # Residency is an optimisation: when the full (n, K) resident buffer cannot fit free VRAM, drop it and keep the

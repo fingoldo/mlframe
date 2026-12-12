@@ -234,89 +234,96 @@ class RFECV(RFECVStateCompatMixin, TransformerMixin, BaseEstimator):
     # sklearn.cross_val_score directly and do NOT honour fit_params / val_cv / early stopping; use as a final-mile refinement. optimizer_config: MBH fits an internal
     # surrogate to predict score-per-nfeatures and pick the next candidate. On small problems (p<=30 with cheap outer estimators like Ridge / LR) a 150-tree CatBoost
     # surrogate dominates wall-clock. Auto-tune: when left None and the max-evaluations budget is small, use a right-sized surrogate (ETR n_estimators=20 for budgets
-    # up to 30; CB iterations=50 up to 100; CB iterations=150 above). Escape hatch: pass an explicit dict (e.g. ``{"model_name": "CBQ", "model_params": {"iterations":
-    # 50}}`` or any other MBHOptimizer kwarg subset) to override. ----- ML-correctness knobs ----- F9: when False (NEW default), the FI runs of a re-explored same-N
-    # subset that LOSES the best-of-N gate are popped from feature_importances so they don't contaminate the next voting round. Set True to restore the previous
-    # behaviour (every explored subset votes equally). F1+F2+F3 missing-entry policy for voting. The historical default left ragged-NaN tables intact, which made
-    # Borda/Dowdall/Copeland/Minimax silently bias toward late-surviving features (a feature present in 30/30 runs sums over 30 columns; a feature eliminated at iter
-    # 3, only over 3). Options:
+    # up to 30; CB iterations=50 up to 100; CB iterations=150 above).
+    # Escape hatch: pass an explicit dict (e.g. ``{"model_name": "CBQ", "model_params": {"iterations": 50}}`` or any other MBHOptimizer kwarg subset) to override.
+    # ----- ML-correctness knobs -----
+    # F9: when False (NEW default), the FI runs of a re-explored same-N subset that LOSES the best-of-N gate are popped from feature_importances
+    # so they don't contaminate the next voting round. Set True to restore the previous behaviour (every explored subset votes equally).
+    # F1+F2+F3 missing-entry policy for voting. The historical default left ragged-NaN tables intact, which made Borda/Dowdall/Copeland/Minimax silently
+    # bias toward late-surviving features (a feature present in 30/30 runs sums over 30 columns; a feature eliminated at iter 3, only over 3). Options:
     #   'worst'  (NEW default): impute missing per-run FI with min(FI)-eps for that run -> features eliminated early get LAST place in those runs
     #            uniformly across every voting rule. Equivalent to "treated as eliminated" rather than "treated as absent".
     #   'median': impute with the run's median FI -> features eliminated early get average treatment (older project default for AM/GM/OG via fillna).
-    # 'skip': previous raw behaviour (ragged NaN). Documented as biased but exposed for back-compat A/B benches. C2: dummy-baseline-at-N=0 is fed to the MBH surrogate
-    # when True. Bench showed that on small p (~8) problems removing this anchor halves the explored-N count - MBH can't extrapolate to low N without a low-anchor and
-    # converges to even-N only. So the safer default is True until S9 (proper low-N init design) lands later. Set False on imbalanced accuracy/F1 datasets where the
-    # dummy ~= model score and the optimizer biases toward small N. The legacy 'auto' = ('one_se_max' for multi else 'argmax') was inverted: multi-estimator scoring
-    # takes min() across estimators, so its 1-SE band is WIDER and 'one_se_max' over-selects MORE there, not less. An interim fix made 'auto' mean plain 'argmax'; a
-    # bench (n=8000, p=200, 30 informative, flat curve) then measured argmax at recall 0.30 against one_se_max's 1.0, so 'auto' resolves to 'one_se_max' for both. The
-    # resolution block in _stability_select.select_optimal_nfeatures_ is the single source of truth and stamps resolved_n_features_rule_. E2 escape hatch: keep
-    # swap_top_k active even when val_cv is set (compare ES vs non-ES scores, accepting potential overfit-swaps). ----- search-strategy knobs ----- S8: what target
-    # value to feed the MBH surrogate. 'mean' (NEW default) submits raw cv_mean_perf -> aligned with the 1-SE rule
+    # 'skip': previous raw behaviour (ragged NaN). Documented as biased but exposed for back-compat A/B benches.
+    # C2: dummy-baseline-at-N=0 is fed to the MBH surrogate when True. Bench showed that on small p (~8) problems removing this anchor halves the explored-N count -
+    # MBH can't extrapolate to low N without a low-anchor and converges to even-N only. So the safer default is True until S9 (proper low-N init design) lands later.
+    # Set False on imbalanced accuracy/F1 datasets where the dummy ~= model score and the optimizer biases toward small N. The legacy 'auto' = ('one_se_max' for multi
+    # else 'argmax') was inverted: multi-estimator scoring takes min() across estimators, so its 1-SE band is WIDER and 'one_se_max' over-selects MORE there, not
+    # less. An interim fix made 'auto' mean plain 'argmax'; a bench (n=8000, p=200, 30 informative, flat curve) then measured argmax at recall 0.30 against
+    # one_se_max's 1.0, so 'auto' resolves to 'one_se_max' for both. The resolution block in _stability_select.select_optimal_nfeatures_ is the single source of truth
+    # and stamps resolved_n_features_rule_.
+    # E2 escape hatch: keep swap_top_k active even when val_cv is set (compare ES vs non-ES scores, accepting potential overfit-swaps).
+    # ----- search-strategy knobs -----
+    # S8: what target value to feed the MBH surrogate. 'mean' (NEW default) submits raw cv_mean_perf -> aligned with the 1-SE rule
     #   semantics in select_optimal_nfeatures_; 'final_score' (legacy) submits mean*w_mean - std*w_std (a UCB-of-noise) which can
     #   disagree with the post-processing rule when std_perf_weight or feature_cost are non-default.
     # S7: tolerance-based convergence. When set, break when max(last K final_scores) - min(...) < tol * |best_score|. None disables.
-    # Futility stop (default ON; False restores the exhaustive search - see _futility_stop.py): quit once no smaller subset is likely to beat the FULL set by more
-    # than the one_se_max band, judged on paired per-fold differences vs iteration 0. Armed only for n_features_selection_rule in {auto, one_se_max,
-    # one_se_max_foldstd} with feature_cost=0 and max_nfeatures=None; selection-neutral by construction while the pick is the full set. min_iters = smaller sizes that
-    # must be evaluated first; alpha = one-sided confidence level of the upper bound on any subset's gain; patience_frac = flat stretch demanded as a fraction of the
-    # iterations left. futility_anchor: 'full' (default) only stops while the pick is the FULL set (selection-neutral by construction); 'pick' also stops while a
-    # smaller pick holds, judged against that pick (saves more, measured ~94% same-N on the one-SE bench, unproven - unevaluated sizes above the pick stay possible).
-    # S9+S10: richer init design seeding the MBH optimizer with multiple low/mid/high N anchors. None = legacy single seed; int K = exactly K equidistant anchors;
-    # 'auto' (NEW default) scales K by p AND evaluation budget so init-seed wall stays small relative to user-driven exploration: p<=10 -> K=2, p<=50 OR budget<30 ->
-    # K=3, else -> K=5. S6: epsilon random kick for ExhaustiveDichotomic to avoid getting stuck in the first local maximum on multi-modal score-vs-N curves. Default
-    # 0.1 (NEW) sets ~10% iters to pick a random unevaluated N outside the best-known neighbourhood. Set 0.0 to restore pure dichotomic behaviour. dichotomic_step:
-    # elimination-pace schedule for ExhaustiveDichotomic. 'midpoint' (default) is the legacy fixed bisection. 'auto' is the adaptive coarse-to-fine schedule: stride
-    # by max(1, floor(frac*n_remaining)) away from the best while the unevaluated N-pool is large AND the CV curve is flat, then collapse to step=1 midpoint
-    # refinement near the knee. bench-attempt-rejected-as-default (see _benchmarks/bench_dichotomic_adaptive_step.py): selection is exactly equivalent (Jaccard 1.00,
-    # held-out delta 0.0000 across 5 scenarios x 3 seeds, p in 30..600) but NO replicated wall win (median 1.00x, 3/15 wins) - the outer-loop early-stop terminates
-    # the dichotomic search before the pool is ever large+ flat enough for a coarse stride to SAVE an iteration (iters identical auto/midpoint every row). Kept as an
-    # opt-in for future re-test on harder curves / different stopping budgets. ----- FI-semantics knobs ----- F8: exponential decay of FI history weights. With
-    # rate=r>0, a K-iter-old FI run weighs (1-r)^K vs the freshest run = 1.0. Without decay, voting treats iter-1 FI (on the full feature set) and iter-30 FI (on the
-    # narrowed-down survivor set) equally, even though late-iter FI is generally more reliable (fewer correlated co-features). Recommended 0.02-0.1 for runs >=30
-    # iters. Default 0.0 = no decay (legacy).
+    # Futility stop (default ON; False restores the exhaustive search - see _futility_stop.py): quit once no smaller subset is likely to beat the FULL set by more than the one_se_max band, judged on paired
+    # per-fold differences vs iteration 0. Armed only for n_features_selection_rule in {auto, one_se_max, one_se_max_foldstd} with feature_cost=0 and
+    # max_nfeatures=None; selection-neutral by construction while the pick is the full set. min_iters = smaller sizes that must be evaluated first;
+    # alpha = one-sided confidence level of the upper bound on any subset's gain; patience_frac = flat stretch demanded as a fraction of the iterations left.
+    # futility_anchor: 'full' (default) only stops while the pick is the FULL set (selection-neutral by construction); 'pick' also stops while a smaller
+    # pick holds, judged against that pick (saves more, measured ~94% same-N on the one-SE bench, unproven - unevaluated sizes above the pick stay possible).
+    # S9+S10: richer init design seeding the MBH optimizer with multiple low/mid/high N anchors. None = legacy single seed;
+    # int K = exactly K equidistant anchors; 'auto' (NEW default) scales K by p AND evaluation budget so init-seed wall stays
+    # small relative to user-driven exploration: p<=10 -> K=2, p<=50 OR budget<30 -> K=3, else -> K=5.
+    # S6: epsilon random kick for ExhaustiveDichotomic to avoid getting stuck in the first local maximum on multi-modal score-vs-N curves. Default 0.1 (NEW) sets ~10%
+    # iters to pick a random unevaluated N outside the best-known neighbourhood. Set 0.0 to restore pure dichotomic behaviour. dichotomic_step: elimination-pace
+    # schedule for ExhaustiveDichotomic. 'midpoint' (default) is the legacy fixed bisection. 'auto' is the adaptive coarse-to-fine schedule: stride by max(1,
+    # floor(frac*n_remaining)) away from the best while the unevaluated N-pool is large AND the CV curve is flat, then collapse to step=1 midpoint refinement near the
+    # knee. bench-attempt-rejected-as-default (see _benchmarks/bench_dichotomic_adaptive_step.py): selection is exactly equivalent (Jaccard 1.00, held-out delta
+    # 0.0000 across 5 scenarios x 3 seeds, p in 30..600) but NO replicated wall win (median 1.00x, 3/15 wins) - the outer-loop early-stop terminates the dichotomic
+    # search before the pool is ever large+ flat enough for a coarse stride to SAVE an iteration (iters identical auto/midpoint every row). Kept as an opt-in for
+    # future re-test on harder curves / different stopping budgets. ----- FI-semantics knobs -----
+    # F8: exponential decay of FI history weights. With rate=r>0, a K-iter-old FI run weighs (1-r)^K vs the freshest run = 1.0. Without decay, voting treats iter-1 FI
+    # (on the full feature set) and iter-30 FI (on the narrowed-down survivor set) equally, even though late-iter FI is generally more reliable (fewer correlated
+    # co-features). Recommended 0.02-0.1 for runs >=30 iters. Default 0.0 = no decay (legacy).
     # F5: how to collapse multi-class one-vs-rest |coef_| across classes. 'max' (NEW default) -> a feature important for ANY class is
-    # important; 'sum' (legacy) -> mixes class-specific signals into a noisy aggregate (a 1-class discriminator equals a mid-relevance feature for every class). 'max'
-    # matches what permutation/SHAP would produce; 'sum' is documented for back-compat A/B. F4: which set to use for coef_ scale correction. 'train' (NEW default) ->
-    # stds computed from X_train of the fold (the data the model was fitted on); 'test' (legacy) -> stds from X_test (leaks test variance into FI). 'none' -> skip the
-    # rescale entirely. F10: max_depth for the conditional-permutation auxiliary tree. None (NEW default) lets the tree grow until min_samples_leaf constraint kicks
-    # in (more reliable conditioning on high-d feature sets). Integer caps depth at that value (legacy was 5). F10: min_samples_leaf for the conditional-permutation
-    # auxiliary tree. Default 10 (NEW) follows Strobl 2008 (>=5 recommended). repeats for 'permutation' / 'conditional_permutation' importance (forwarded to
-    # get_feature_importances at each fold + the stability bootstraps). Surfaced for tuning; default 5 keeps prior behaviour. Wide-data perm-FI cost guard.
-    # Permutation / conditional-permutation importance rescore the model O(p * n_repeats) times PER FOLD. On wide frames a single RFECV iteration can exceed the whole
-    # runtime budget (measured madelon p=500, n_repeats=5 -> ~208s/iter > a 180s budget), so only 2-3 iters complete, the CV curve is ~3 points, and the N-rule lands
-    # at the over-selection. When True (NEW default) and the search universe exceeds ``wide_data_fi_threshold``, RFECV falls back to the estimator's native
-    # (gain/impurity) importance for the elimination ranking so the outer loop can build a REAL multi-point curve in budget; ``wide_data_fi_n_repeats`` caps n_repeats
-    # just under the threshold to soften the cliff. False = exact permutation FI regardless of p. F6: when False (NEW default), multi-estimator + AM/GM
-    # auto-falls-back to Borda. Set True to keep the user's choice for benchmark / A-B purposes. F14: when True (NEW default), drop per-fold-per-estimator FI runs
-    # whose score was NaN (estimator failed / degenerate fold). Set False to keep them (legacy contaminates voting with garbage importances from collapsed fits).
-    # ----- TODO A / prelim: auto-parameter tuning ----- When True, ``fit`` first computes a DataFingerprint from (X, y) and picks SearchConfig + FIConfig +
-    # RobustnessConfig from a rule-based table (later: ML classifier trained on synthetic-bench sweep). The chosen combo is stored in ``self.auto_tune_decision_`` for
-    # inspection. Any flat kwarg or config explicitly passed by the caller is PRESERVED (auto-tune only fills the unspecified slots). ----- robustness knobs -----
-    # E15: when True (NEW default), raise if must_exclude contains names not in X (catches typos). False = silently ignore (legacy). C8: when False (NEW default), the
-    # no-improve counter only ticks when the iter actually stored a new best subset. Multi-revisit of the same N with a worse subset no longer trips
-    # max_noimproving_iters prematurely. True = legacy. CatBoost CPU fast path: quantization borders are computed once on the full source frame and reused by every
-    # fold fit (bit-identical selection, skips per-fold re-quantization). False disables it; env MLFRAME_RFECV_CB_CACHED_BORDERS=0 also forces it off regardless of
-    # this flag. ----- L4-L7 ----- L7: optional prescreen pass run BEFORE the MBH outer loop. Reduces the universe original_features to a smaller candidate set so MBH
-    # explores a tighter space. Supported values:
+    # important; 'sum' (legacy) -> mixes class-specific signals into a noisy aggregate (a 1-class discriminator equals a mid-relevance
+    # feature for every class). 'max' matches what permutation/SHAP would produce; 'sum' is documented for back-compat A/B.
+    # F4: which set to use for coef_ scale correction. 'train' (NEW default) -> stds computed from X_train of the fold (the data the
+    # model was fitted on); 'test' (legacy) -> stds from X_test (leaks test variance into FI). 'none' -> skip the rescale entirely.
+    # F10: max_depth for the conditional-permutation auxiliary tree. None (NEW default) lets the tree grow until min_samples_leaf
+    # constraint kicks in (more reliable conditioning on high-d feature sets). Integer caps depth at that value (legacy was 5).
+    # F10: min_samples_leaf for the conditional-permutation auxiliary tree. Default 10 (NEW) follows Strobl 2008 (>=5 recommended). repeats for 'permutation' /
+    # 'conditional_permutation' importance (forwarded to get_feature_importances at each fold + the stability bootstraps). Surfaced for tuning; default 5 keeps prior
+    # behaviour. Wide-data perm-FI cost guard. Permutation / conditional-permutation importance rescore the model O(p * n_repeats) times PER FOLD. On wide frames a
+    # single RFECV iteration can exceed the whole runtime budget (measured madelon p=500, n_repeats=5 -> ~208s/iter > a 180s budget), so only 2-3 iters complete, the
+    # CV curve is ~3 points, and the N-rule lands at the over-selection. When True (NEW default) and the search universe exceeds ``wide_data_fi_threshold``, RFECV
+    # falls back to the estimator's native (gain/impurity) importance for the elimination ranking so the outer loop can build a REAL multi-point curve in budget;
+    # ``wide_data_fi_n_repeats`` caps n_repeats just under the threshold to soften the cliff. False = exact permutation FI regardless of p.
+    # F6: when False (NEW default), multi-estimator + AM/GM auto-falls-back to Borda. Set True to keep the user's choice for benchmark / A-B purposes.
+    # F14: when True (NEW default), drop per-fold-per-estimator FI runs whose score was NaN (estimator failed / degenerate fold). Set False to keep them (legacy
+    # contaminates voting with garbage importances from collapsed fits). ----- TODO A / prelim: auto-parameter tuning ----- When True, ``fit`` first computes a
+    # DataFingerprint from (X, y) and picks SearchConfig + FIConfig + RobustnessConfig from a rule-based table (later: ML classifier trained on synthetic-bench
+    # sweep). The chosen combo is stored in ``self.auto_tune_decision_`` for inspection. Any flat kwarg or config explicitly passed by the caller is PRESERVED
+    # (auto-tune only fills the unspecified slots). ----- robustness knobs -----
+    # E15: when True (NEW default), raise if must_exclude contains names not in X (catches typos). False = silently ignore (legacy).
+    # C8: when False (NEW default), the no-improve counter only ticks when the iter actually stored a new best subset. Multi-revisit of the same N with a worse subset
+    # no longer trips max_noimproving_iters prematurely. True = legacy. CatBoost CPU fast path: quantization borders are computed once on the full source frame and
+    # reused by every fold fit (bit-identical selection, skips per-fold re-quantization). False disables it; env MLFRAME_RFECV_CB_CACHED_BORDERS=0 also forces it off
+    # regardless of this flag. ----- L4-L7 -----
+    # L7: optional prescreen pass run BEFORE the MBH outer loop. Reduces the universe original_features to a smaller candidate set
+    # so MBH explores a tighter space. Supported values:
     #   None              (default) : no prescreen
     #   'univariate_ht'              : in-tree native Mann-Whitney / Kruskal-Wallis / Kendall / chi-squared + BY-FDR
     #                                  (see _univariate_ht.py; numba-compiled rank/U/H/tau kernels).
     #   callable(X, y) -> list       : user-supplied prescreen returning the kept feature names/indices
-    # L7: top-K cap on the prescreen output. None = keep every feature that passes the prescreen's own significance filter. L7: relevance p-value FDR-level
-    # (Benjamini-Yekutieli). 0.05 is the standard default. audit4-C: honest nested prescreen. The full-data prescreen still defines the SEARCH universe (legitimate
-    # for the final model), but when True the per-fold cv_mean_perf is computed against a prescreen re-derived on that fold's TRAIN rows only, so a feature that
-    # survived the global prescreen purely via test-fold leakage is dropped in folds where it fails the train-only prescreen - eliminating the selection-metric
-    # optimism. Default True (honest); set False for the cheaper legacy in-universe estimate. multioutput_strategy: how to handle a 2D y (multilabel / multi-target
-    # regression). sklearn RFE/RFECV is single-target, so we fit one single-target RFECV per output column and aggregate the per-column support_. Default 'union' (OR)
-    # just works out of the box - keeps a feature selected for ANY output (recall-oriented, never drops a feature useful to one target). 'intersect' (AND) keeps only
-    # features selected for EVERY output (precision-oriented). Set None to opt OUT and get the historical clear NotImplementedError on a 2D y. Each sub-fit clones the
-    # full configured RFECV on one y column. drop_id_like_sequences: when True (default), drop near-unique columns whose sorted distinct values are (near-)perfectly
-    # affine-spaced at fit entry - an enumerated row-id / index / counter (or an affine rescale of one). Such a column is pure sample-order with ZERO generalisable
-    # signal yet a tree estimator memorises it via split-frequency bias and admits it into support_. The guard is deliberately NARROW: it fires only on the
-    # structureless affine-sequence shape (spacing coefficient-of-variation <= id_like_spacing_cv), so a continuous real signal (spacing CV ~O(1)) and a hash-style
-    # random id (irregular spacing) are NEVER touched - it cannot drop a weak recoverable signal. Set False to disable. drop_near_dup_corr: when True (default), drop
-    # columns that are a (near-)monotone copy of another already kept - a scaled / shifted / tiny-noise replica (``100*x``, ``x + 1e-3*eps``) the exact-dup hash
-    # misses bit-for-bit. RFECV's voting otherwise splits the replica's importance across the copies and admits
+    # L7: top-K cap on the prescreen output. None = keep every feature that passes the prescreen's own significance filter.
+    # L7: relevance p-value FDR-level (Benjamini-Yekutieli). 0.05 is the standard default. audit4-C: honest nested prescreen. The full-data prescreen still defines
+    # the SEARCH universe (legitimate for the final model), but when True the per-fold cv_mean_perf is computed against a prescreen re-derived on that fold's TRAIN
+    # rows only, so a feature that survived the global prescreen purely via test-fold leakage is dropped in folds where it fails the train-only prescreen -
+    # eliminating the selection-metric optimism. Default True (honest); set False for the cheaper legacy in-universe estimate. multioutput_strategy: how to handle a
+    # 2D y (multilabel / multi-target regression). sklearn RFE/RFECV is single-target, so we fit one single-target RFECV per output column and aggregate the
+    # per-column support_. Default 'union' (OR) just works out of the box - keeps a feature selected for ANY output (recall-oriented, never drops a feature useful to
+    # one target). 'intersect' (AND) keeps only features selected for EVERY output (precision-oriented). Set None to opt OUT and get the historical clear
+    # NotImplementedError on a 2D y. Each sub-fit clones the full configured RFECV on one y column. drop_id_like_sequences: when True (default), drop near-unique
+    # columns whose sorted distinct values are (near-)perfectly affine-spaced at fit entry - an enumerated row-id / index / counter (or an affine rescale of one).
+    # Such a column is pure sample-order with ZERO generalisable signal yet a tree estimator memorises it via split-frequency bias and admits it into support_. The
+    # guard is deliberately NARROW: it fires only on the structureless affine-sequence shape (spacing coefficient-of-variation <= id_like_spacing_cv), so a continuous
+    # real signal (spacing CV ~O(1)) and a hash-style random id (irregular spacing) are NEVER touched - it cannot drop a weak recoverable signal. Set False to
+    # disable. drop_near_dup_corr: when True (default), drop columns that are a (near-)monotone copy of another already kept - a scaled / shifted / tiny-noise replica
+    # (``100*x``, ``x + 1e-3*eps``) the exact-dup hash misses bit-for-bit. RFECV's voting otherwise splits the replica's importance across the copies and admits
     # the redundant copy into support_. Uses |Spearman| (rank) so any monotone rescale is caught regardless of slope/offset; keeps the FIRST of each pair. NARROW
     # BY CONSTRUCTION: the 0.999 default fires only on a near-perfect monotone replica - a legitimately-distinct correlated pair (corr ~0.7, even ~0.95 cluster mates)
     # sits far below it and BOTH survive, so it cannot drop a weak recoverable signal. Reducing a genuine high-VIF cluster to a representative remains the

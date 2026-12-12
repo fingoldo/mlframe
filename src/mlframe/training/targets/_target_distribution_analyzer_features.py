@@ -245,10 +245,11 @@ def analyze_feature_distribution(
         """Append ``msg`` to the per-column warning list, creating the list on first use for ``col``."""
         feature_warnings.setdefault(col, []).append(msg)
 
-    # --- numeric: low-variance + nan fraction --- bench-attempt-rejected (2026-05-21, 200k rows / 15 cols): tried materialising df[numeric_cols] -> (N, F) block once
-    # and reducing via np.nanmean / np.nanstd / np.isfinite axis=0 instead of the per-column loop below. Full-pass time unchanged (~270 ms), y-skipping path got ~15
-    # ms SLOWER. Root cause: np.nanmean and np.nanstd each do their own internal NaN scan, so vectorising on top of an isfinite mask scans the block 3x instead of the
-    # loop's 2x; pandas BlockManager extraction also has overhead vs per-column .to_numpy. Keep the per-column path.
+    # --- numeric: low-variance + nan fraction ---
+    # bench-attempt-rejected (2026-05-21, 200k rows / 15 cols): tried materialising df[numeric_cols] -> (N, F) block once and reducing via np.nanmean / np.nanstd /
+    # np.isfinite axis=0 instead of the per-column loop below. Full-pass time unchanged (~270 ms), y-skipping path got ~15 ms SLOWER. Root cause: np.nanmean and
+    # np.nanstd each do their own internal NaN scan, so vectorising on top of an isfinite mask scans the block 3x instead of the loop's 2x; pandas BlockManager
+    # extraction also has overhead vs per-column .to_numpy. Keep the per-column path.
     low_var_features: list[str] = []
     nan_heavy_features: list[str] = []
     for c in numeric_cols:

@@ -433,10 +433,11 @@ def _fe_stage_cascade_early_a_part1(
             from .._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hinge", _h_exc)
-    # Layer 56 — TRI-PRODUCT cross-basis FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable): captures genuine 3-way interactions like 3-way XOR and
-    # price*quantity*count that the pair stage cannot. O(seed_k^3 * deg^3) candidate count is bounded by seed_k=4 default. Recipes (``orth_triplet_cross``) replay
-    # from X only, no y, leakage-free by construction. The GBM seeder (#6) opens 3-way generation via order-3-floored explicit triples (``_seeded_triplets_names_``);
-    # run the triplet stage for those even when the legacy univariate-seeded triplet path (``fe_hybrid_orth_triplet_enable``) is OFF.
+    # Layer 56 — TRI-PRODUCT cross-basis FE stage.
+    # Independent opt-in (does NOT require fe_hybrid_orth_enable): captures genuine 3-way interactions like 3-way XOR and price*quantity*count that the pair stage
+    # cannot. O(seed_k^3 * deg^3) candidate count is bounded by seed_k=4 default. Recipes (``orth_triplet_cross``) replay from X only, no y, leakage-free by
+    # construction. The GBM seeder (#6) opens 3-way generation via order-3-floored explicit triples (``_seeded_triplets_names_``); run the triplet stage for those
+    # even when the legacy univariate-seeded triplet path (``fe_hybrid_orth_triplet_enable``) is OFF.
     _gbm_seeded_triplet_names = list(getattr(self, "_seeded_triplets_names_", []) or [])
     from ._hybrid_orth_family_variants import _hybrid_orth_family_variants
 

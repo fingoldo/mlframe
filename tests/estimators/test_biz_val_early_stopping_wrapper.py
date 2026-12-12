@@ -82,8 +82,9 @@ _CLASSIFIERS = _partial_fit_estimators("classifier")
 _REGRESSORS = _partial_fit_estimators("regressor")
 
 
-# Exceptions that legitimately mean "this estimator structurally cannot consume continuous Gaussian features", NOT "the wrapper regressed". Count-only naive Bayes
-# (CategoricalNB / MultinomialNB) require non-negative integer-encoded categoricals: signed input raises ValueError("Negative values ..."), and even
+# Exceptions that legitimately mean "this estimator structurally cannot consume continuous Gaussian
+# features", NOT "the wrapper regressed". Count-only naive Bayes (CategoricalNB / MultinomialNB) require
+# non-negative integer-encoded categoricals: signed input raises ValueError("Negative values ..."), and even
 # on |X| the held-out val fold contains category indices unseen during partial_fit -> IndexError. These are
 # data-shape incompatibilities of the WRAPPED estimator, not of EarlyStoppingWrapper, so they warrant a skip.
 # Anything else (an EarlyStoppingWrapper.fit regression) must propagate and FAIL the test.

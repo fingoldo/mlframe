@@ -371,8 +371,8 @@ def _score_one_pair_step4_iteration_serialization_point_part1(
     # (genuine synergy val/train 0.90-1.04 vs noise-FE 0.12-0.36), BUT in the real pipeline the tighter prevalence-gate defaults (fe_synergy_min_prevalence 1.5 /
     # fe_min_engineered_mi_prevalence 0.97) already remove the pure noise*noise products, and the RESIDUAL "noise" FE are signal*noise combos (e.g.
     # max(log(L4_s2),noise_3) - L4_s2 is a real sensor) that genuinely generalise (val/train > 0.5) and SHOULD be kept; the firewall's train-based selection (half the
-    # rows) then merely added selection noise (+1 support). Prevalence gating subsumes the win -> not shipped. Standard acceptance: the best engineered MI clears the
-    # configured fraction of the 2-D pair-joint MI.
+    # rows) then merely added selection noise (+1 support). Prevalence gating subsumes the win -> not shipped.
+    # Standard acceptance: the best engineered MI clears the configured fraction of the 2-D pair-joint MI.
     #
     # MILLER-MADOW DEBIAS (+ #4). The RAW ratio ``best_mi / pair_mi`` compares a 1-D engineered MI (over ~``quantization_nbins`` bins) against a 2-D joint MI (over
     # ~``nbins^2`` bins). Both are plug-in MIs whose positive bias is ``(k_x-1)(k_y-1)/2n``; the JOINT denominator's term is ~``nbins``x larger, so the raw ratio is

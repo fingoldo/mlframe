@@ -42,7 +42,8 @@ def test_c1_auto_variance_stabilise_with_dropped_rows() -> None:
         auto_variance_stabilise=True,
     )
 
-    # Pre-fix: IndexError("boolean index did not match indexed array...") Post-fix: succeeds; sample_weight has length matching the filtered train rows.
+    # Pre-fix: IndexError("boolean index did not match indexed array...")
+    # Post-fix: succeeds; sample_weight has length matching the filtered train rows.
     wrapper.fit(df, y)
 
     assert wrapper.fitted_params_["n_train_invalid"] >= 30

@@ -37,8 +37,8 @@ def test_regression_cmi_perm_stop_kz_cap_bounded_at_10k():
 
 
 # ---------------------------------------------------------------------------
-# SCREEN_CONFIRM_B-4 (P1): mi_direct's internal prefer_gpu fastpath gate never consulted gpu_globally_disabled()/MLFRAME_DISABLE_GPU. SCREEN_CONFIRM_B-5 (P1): the
-# order-1 resident-GPU maxT floor's fault paths had zero logging and no circuit breaker, unlike the order-2 sibling.
+# SCREEN_CONFIRM_B-4 (P1): mi_direct's internal prefer_gpu fastpath gate never consulted gpu_globally_disabled()/MLFRAME_DISABLE_GPU.
+# SCREEN_CONFIRM_B-5 (P1): the order-1 resident-GPU maxT floor's fault paths had zero logging and no circuit breaker, unlike the order-2 sibling.
 # ---------------------------------------------------------------------------
 
 

@@ -58,11 +58,11 @@ def filter_sort_and_gate_candidates(
         kept_specs.append(spec)
         entry["kept"] = True
 
-    # Plugin MI quantises to a fixed grid, so tied mi_gain is realistic; the spec-name secondary key makes top-K deterministic across runs. Known minor inconsistency:
-    # the gate above admits on mi_gain_lcb but this ranks on the point mi_gain, so under bootstrap a high-variance big-point/low-LCB spec can outrank a stable
-    # better-LCB one (the lcb is not carried on the spec). Default bootstrap_n=0, so ranking is exact. WINNER'S CURSE (SA27): mi_gain is the SELECTION score (max over
-    # many candidates) -- optimistically biased, NOT a calibrated generalisation gain. The de-bias is the post-selection holdout re-score below
-    # (``apply_honest_holdout``); use mi_gain only as the ranking key here, read ``honest_holdout_gain`` for a generalisation estimate.
+    # Plugin MI quantises to a fixed grid, so tied mi_gain is realistic; the spec-name secondary key makes top-K deterministic across runs.
+    # Known minor inconsistency: the gate above admits on mi_gain_lcb but this ranks on the point mi_gain, so under bootstrap a high-variance big-point/low-LCB spec
+    # can outrank a stable better-LCB one (the lcb is not carried on the spec). Default bootstrap_n=0, so ranking is exact. WINNER'S CURSE (SA27): mi_gain is the
+    # SELECTION score (max over many candidates) -- optimistically biased, NOT a calibrated generalisation gain. The de-bias is the post-selection holdout re-score
+    # below (``apply_honest_holdout``); use mi_gain only as the ranking key here, read ``honest_holdout_gain`` for a generalisation estimate.
     kept_specs = rank_specs(kept_specs, lambda s: Score(s.mi_gain, "mi_nats", "screen", "mi_gain", s.transform_name), descending=True)
     kept_specs = kept_specs[: self.config.top_k_after_mi]
 

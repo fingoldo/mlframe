@@ -165,7 +165,8 @@ def test_stale_identity_skip_when_input_prefilter_narrows_recorded_width():
         selector_passthrough_cols=None,
     )
 
-    # Post-fix: the raw 7-col test frame is reduced to the selected width. Pre-fix: stayed at 7 (n_features_in_=6 != 7 -> "already transformed" -> skip).
+    # Post-fix: the raw 7-col test frame is reduced to the selected width.
+    # Pre-fix: stayed at 7 (n_features_in_=6 != 7 -> "already transformed" -> skip).
     assert out_test_df.shape[1] == n_selected, (
         f"raw 7-col test frame must be reduced to the selector's {n_selected} "
         f"selected columns; got {out_test_df.shape[1]} (the zero-variance "

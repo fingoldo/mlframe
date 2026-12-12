@@ -162,8 +162,9 @@ def _eval_coef_pair(coef_a, coef_b, *, z_a, z_b, eval_func, bf_callables,
     # degree). The refinement step in ``optimise_hermite_pair`` explicitly sets B_a = B_b = None when switching to full-n z - omitting that produced shape (1500,) vs
     # (n,) errors / silent hermite=0 regression measured in development.
     if B_a is not None and B_b is not None:
-        # B_a / B_b arrive PRE-TRUNCATED to (ca_size, cb_size) by the only caller that ever sets them (optimise_hermite_pair slices once per degree, before the trial
-        # loop) - do not re-slice per trial. Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
+        # B_a / B_b arrive PRE-TRUNCATED to (ca_size, cb_size) by the only caller that ever sets them
+        # (optimise_hermite_pair slices once per degree, before the trial loop) - do not re-slice per trial.
+        # Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
         _ca = np.ascontiguousarray(coef_a, dtype=np.float64)
         # Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
         _cb = np.ascontiguousarray(coef_b, dtype=np.float64)
@@ -638,7 +639,8 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
         best_score, best_raw, best_idx, best_coefs, n_evals = _cma_warm_start_pass(
             warm_start_seeds, ca_size, direction_only, eval_kwargs, eval_pair_fn, track_history, history, best_score, best_raw, best_idx, best_coefs, n_evals,
         )
-        # Use the best canonical seed as CMA's starting point. Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
+        # Use the best canonical seed as CMA's starting point.
+        # Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
         x0 = np.concatenate([best_coefs[0], best_coefs[1]]) if best_coefs is not None else np.zeros(dim, dtype=np.float64)
         # Tighter sigma when we already have a good seed - exploit rather than explore.
         sigma0 = sigma0 * 0.5
@@ -659,8 +661,8 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
             "tolx": 1e-6,
         },
     )
-    # Inject remaining canonical seeds into the first generation - CMA 4.x lets us replace ask()'s random samples directly. Intentional float64: CMA-ES state (cma
-    # library) is float64, so the seed and start vectors are float64 too
+    # Inject remaining canonical seeds into the first generation - CMA 4.x lets us replace ask()'s random samples directly.
+    # Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
     inject_arrays = [np.asarray(s, dtype=np.float64) for s in (warm_start_seeds or [])]
 
     first_gen = True
@@ -726,8 +728,8 @@ def _baseline_mi_pair(x_a, x_b, y, *, discrete_target: bool, n_neighbors: int = 
     from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_njit as _plugin_mi_classif_njit, plugin_mi_regression_njit as _plugin_mi_regression_njit
     if mi_estimator == "plugin":
         # Plug-in is 1-D-x by design; use max(MI(x_a, y), MI(x_b, y)) as a lower bound on the true joint MI. Conservative gate (under-estimates baseline so engineered
-        # features clear it more easily); for the final uplift number the bias is consistent (same estimator on both sides of the ratio). Intentional float64: pair
-        # evaluation inputs in double, as the basis and MI evaluators compute them
+        # features clear it more easily); for the final uplift number the bias is consistent (same estimator on both sides of the ratio).
+        # Intentional float64: pair evaluation inputs in double, as the basis and MI evaluators compute them
         x_a_arr = np.asarray(x_a, dtype=np.float64)
         # Intentional float64: pair evaluation inputs in double, as the basis and MI evaluators compute them
         x_b_arr = np.asarray(x_b, dtype=np.float64)

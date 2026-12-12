@@ -85,8 +85,9 @@ class TestFourier:
         np.testing.assert_allclose(out, np.sin(2 * math.pi * z), atol=1e-12)
 
     def test_biz_fourier_recovers_periodic_signal(self):
-        # y = sign(sin(2*pi*5*x)); Fourier feature at the matching frequency must beat raw x. Calibrated: observed mi_fourier=0.666, mi_raw=0.538 (binning preserves rank
-        # for periodic targets too). Assert >= 1.10x for CI margin; absolute floor mi_fourier > 0.4.
+        # y = sign(sin(2*pi*5*x)); Fourier feature at the matching frequency must beat raw x.
+        # Calibrated: observed mi_fourier=0.666, mi_raw=0.538 (binning preserves rank for periodic targets too).
+        # Assert >= 1.10x for CI margin; absolute floor mi_fourier > 0.4.
         """Biz fourier recovers periodic signal."""
         pytest.importorskip("numba")
         rng = np.random.default_rng(0)

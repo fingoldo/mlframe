@@ -477,8 +477,8 @@ def _build_configs_from_params(
     test_probs=None,
     # Catch-all for new ReportingConfig fields that flow through train_eval.py:300 via ``**all_params`` (which expands the caller's reporting_config). Each new
     # ReportingConfig field otherwise breaks the splat with TypeError. Recognised fields below are routed into the config objects; everything else is silently dropped
-    # so the splat survives future additions. Observed in prod: ``honest_estimator_diagnostics`` (added to ReportingConfig but never plumbed here) raised TypeError at
-    # process_model.
+    # so the splat survives future additions.
+    # Observed in prod: ``honest_estimator_diagnostics`` (added to ReportingConfig but never plumbed here) raised TypeError at process_model.
     honest_estimator_diagnostics=None,
     # ReportingConfig.mase_seasonality
     # (default 1 at _reporting_configs.py:140). Passed as int|None

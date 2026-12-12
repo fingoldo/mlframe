@@ -40,8 +40,9 @@ class _PhaseRegistry:
         self._lock = threading.Lock()
         self._totals: dict[str, float] = {}
         self._counts: dict[str, int] = {}
-        # Per-phase cumulative RAM delta (GB). Phase-level RAM growth surfaces leaks that the per-call ``Done. RAM usage: NGB`` line can't show -- e.g.
-        # "compute_split_metrics +1.2GB across 32 calls" tells the operator which phase to investigate when total RSS climbs unexpectedly.
+        # Per-phase cumulative RAM delta (GB). Phase-level RAM growth surfaces leaks that the per-call ``Done.
+        # RAM usage: NGB`` line can't show -- e.g. "compute_split_metrics +1.2GB across 32 calls" tells the operator which phase to investigate when total RSS climbs
+        # unexpectedly.
         self._ram_deltas_gb: dict[str, float] = {}
 
     def record(self, name: str, seconds: float, ram_delta_gb: float = 0.0) -> None:

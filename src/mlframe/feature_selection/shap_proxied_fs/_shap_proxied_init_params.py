@@ -169,13 +169,13 @@ def _assign_part1(est: Any, p: dict[str, Any]) -> None:
     # 0.8420 -> 0.7790 -> 0.5571. Spearman alone (0.9746 -> 0.9286) stays inside +/-5% across the whole sweep, but the composite is the gated metric so its dynamic
     # range matters; at small anchors recall@k loses range (k = max(1, n_anchors//5) collapses to 1 by n=8, so a single anchor disagreement zeros it). trust_guard
     # wall cut is also marginal until n=8: 1.54s (30) -> 1.30s (24) -> 1.22s (16) -> 1.52s (12) -> 0.97s (8); the wall is parallelism-overhead bound, not anchor-count
-    # bound, until cardinality drops far enough to shrink the dispatch fan-out. ADAPTIVE anchor budget (default ``"auto"``, bench-FLIPPED from fixed 30): the
-    # historical fixed 30 anchors thinly cover a very wide raw feature space, weakening the trust guard exactly where the proxy is least trustworthy. ``"auto"``
-    # self-tunes n_anchors = clip(round(6*sqrt(p)), 10, 100) from the RAW input width ``p = n_features_in_`` (resolved at fit time in _shap_proxied_fit): ~30 at p=25,
-    # ceiling 100 for p>=278. bench_shapproxied_adaptive_guards WIDE majority win (5/6 seeds x {p=2000, p=6000}): proxy_fidelity_score auto>=fixed at 100 anchors -
-    # e.g. p=6000 fid 0.913/0.960/0.974 (auto) vs 0.830/0.907/0.907 (fixed); the one loss is a near-tie (0.898 vs 0.914). A literal int pins the count (recovers
-    # legacy fixed-30 via ``n_anchors=30``). The iter93 note below explains why a fixed small count erodes the trust SCORE margin - the adaptive scale lifts the count
-    # exactly on the wide frames it was thinnest.
+    # bound, until cardinality drops far enough to shrink the dispatch fan-out.
+    # ADAPTIVE anchor budget (default ``"auto"``, bench-FLIPPED from fixed 30): the historical fixed 30 anchors thinly cover a very wide raw feature space, weakening
+    # the trust guard exactly where the proxy is least trustworthy. ``"auto"`` self-tunes n_anchors = clip(round(6*sqrt(p)), 10, 100) from the RAW input width ``p =
+    # n_features_in_`` (resolved at fit time in _shap_proxied_fit): ~30 at p=25, ceiling 100 for p>=278. bench_shapproxied_adaptive_guards
+    # WIDE majority win (5/6 seeds x {p=2000, p=6000}): proxy_fidelity_score auto>=fixed at 100 anchors - e.g. p=6000 fid 0.913/0.960/0.974 (auto) vs
+    # 0.830/0.907/0.907 (fixed); the one loss is a near-tie (0.898 vs 0.914). A literal int pins the count (recovers legacy fixed-30 via ``n_anchors=30``). The iter93
+    # note below explains why a fixed small count erodes the trust SCORE margin - the adaptive scale lifts the count exactly on the wide frames it was thinnest.
     est.n_anchors = p["n_anchors"]
     # ``prescreen_ladder_mode`` (default ``"hardcoded"``): how the post-OOF prescreen cap narrows.
     #   - ``"hardcoded"`` (DEFAULT): the legacy stability-table ladder (requires
@@ -273,10 +273,11 @@ def _assign_part2(est: Any, p: dict[str, Any]) -> None:
     # (29.6s tottime / 40.4s cum out of 43.3s SERIAL OOF-SHAP - 96% of stage). Mirror of the iter9/iter10 ``prefilter_n_estimators`` / ``trust_guard_n_estimators`` /
     # ``refine_n_estimators`` pattern. Same clamp semantics: ``min(current_template_n_estimators, cap)`` so a custom model whose ``n_estimators`` is already below the
     # cap is left untouched. ``None`` disables the cap (legacy 300-tree fit). Honest re-validation + trust-guard still use the FULL template (uncapped) on the final
-    # chosen subset, so the user-facing OOF loss reported in ``report['holdout_loss']`` is unaffected. bench-attempt-rejected (iter90, 2026-06-01): tried lowering
-    # default 100 -> 50 at C3 (n_samples=10000, width=10000, n_inf=20, n_red=20, snr=8.0, seed=0). Recall tied at 17/20 AND oof_shap stage 7.84s -> 2.44s (3.2x
-    # faster). But chosen-subset honest brier loss regressed 0.1348 -> 0.1498 (loss_ratio 0.581 -> 0.6518, +12% worse vs random baseline). The OOF-SHAP ranking is
-    # recall-stable below 100 trees but the coalition value used in the chosen-subset pick degrades, surfacing as a worse holdout brier. Keeping default=100.
+    # chosen subset, so the user-facing OOF loss reported in ``report['holdout_loss']`` is unaffected.
+    # bench-attempt-rejected (iter90, 2026-06-01): tried lowering default 100 -> 50 at C3 (n_samples=10000, width=10000, n_inf=20, n_red=20, snr=8.0, seed=0). Recall
+    # tied at 17/20 AND oof_shap stage 7.84s -> 2.44s (3.2x faster). But chosen-subset honest brier loss regressed 0.1348 -> 0.1498 (loss_ratio 0.581 -> 0.6518, +12%
+    # worse vs random baseline). The OOF-SHAP ranking is recall-stable below 100 trees but the coalition value used in the chosen-subset pick degrades, surfacing as a
+    # worse holdout brier. Keeping default=100.
     est.oof_shap_n_estimators = p["oof_shap_n_estimators"]
     # ``prefilter_stage1_keep`` overrides the two_stage prefilter's stage-A survivor count. None -> the prefilter module computes ``min(2000, 0.2*n_features)``
     # (default funnel). Other methods ignore this knob.
@@ -294,10 +295,10 @@ def _assign_part2(est: Any, p: dict[str, Any]) -> None:
     # ``shap_prefilter_enabled=True`` (default), the selector passes ``min(prefilter_top, shap_prefilter_top)`` to ``prefilter_columns`` where ``shap_prefilter_top =
     # max(brute_force_max_features * safety_factor, min_features)`` (default ``max(22*4, 40) = 88``) so the EXISTING prefilter booster's ranking already produces the
     # tighter output - no second booster fit is paid. ``safety_factor=4`` keeps a 4x cushion over the search cap so OOF-SHAP variance can still surface signal the
-    # prefilter booster's ranking missed; ``min_features=40`` is a floor for small ``brute_force_max_features``. Bench-attempt-rejected variant (separate
-    # post-clustering booster fit, 2026-05-28): width= 1000/n_rows=5000/seed=1 measured ~1.2s extra booster + ~1.3s OOF-SHAP savings = +0.1s wash. The current
-    # realisation amortises into the prefilter booster the pipeline already pays. Disable via ``shap_prefilter_enabled=False`` to restore the legacy default-2000 cap
-    # for parity / regression checks. ``shap_prefilter_top`` overrides the derived cap.
+    # prefilter booster's ranking missed; ``min_features=40`` is a floor for small ``brute_force_max_features``.
+    # Bench-attempt-rejected variant (separate post-clustering booster fit, 2026-05-28): width= 1000/n_rows=5000/seed=1 measured ~1.2s extra booster + ~1.3s OOF-SHAP
+    # savings = +0.1s wash. The current realisation amortises into the prefilter booster the pipeline already pays. Disable via ``shap_prefilter_enabled=False`` to
+    # restore the legacy default-2000 cap for parity / regression checks. ``shap_prefilter_top`` overrides the derived cap.
     est.shap_prefilter_enabled = bool(p["shap_prefilter_enabled"])
     est.shap_prefilter_top = p["shap_prefilter_top"]
     est.shap_prefilter_safety_factor = int(p["shap_prefilter_safety_factor"])
@@ -392,21 +393,22 @@ def _assign_part3(est: Any, p: dict[str, Any]) -> None:
     # the capped value is preserved as ``honest_loss_capped`` for diagnostics. The capped fits are cache-namespaced via ``template_id=('reval_cap', cap)`` so they
     # never collide with full-template entries from elsewhere in the pipeline. ``None`` disables the cap (legacy 300-tree behaviour).
     est.revalidation_n_estimators = p["revalidation_n_estimators"]
-    # ``revalidation_ucb_*`` (iter34): batched-dispatch early-stop on the candidate scoring loop. Mechanism: sort top_n candidates by proxy_loss, evaluate first
-    # ``min_eval_size`` in parallel to saturate workers, then dispatch follow-on batches one at a time. After each batch, the running best stable_score is compared
-    # against every un-evaluated candidate's UCB lower bound ``proxy_loss + slack``; dispatch stops when no remaining candidate can enter the parsimony band. Pays at
-    # width >= 10000 where per-fit cost is ~300 ms and 60 honest fits batch ~8 deep on 8 workers (Phase-0: wall 4.86s / per_fit 337 ms = 14.4x ratio). Defaulted ON
-    # because un-evaluated tail candidates are by construction worse-proxy and have low odds of winning; the UCB slack is auto-calibrated from the running batch's
-    # (proxy, honest) pairs so the gate adapts per-fit to the proxy's local fidelity. ``min_eval_size=None`` picks ``max(n_workers, 3)``; ``slack=None`` uses
-    # ``mean(delta) - stdev_multiplier * std(delta)`` where ``delta_i = honest_i - score_i`` over evaluated candidates (pessimistic on the un-evaluated side -> fewer
-    # wrong stops). The gate consumes the facade's per-candidate ``score`` (bias-corrector predicted honest loss when the corrector fit cleanly, raw proxy_loss
-    # otherwise), passed through as ``candidate_score`` so the UCB lower bound lives on the honest scale (raw proxy_loss spread is too tight to discriminate at width
-    # >= 10000 where every top_n=20 candidate is a near-duplicate union of the same SHAP-aware cluster picks). ``stdev_multiplier`` (iter41): None (default) routes to
-    # a width-dependent auto - 0.6 at ``n_features >= 10000``, 1.0 below. Explicit float overrides. Rationale: at C3 scale (width 10000, n_rows 10000), iter38/iter40
-    # prefilter-side tightening compressed the proxy spread, widening the residual delta std and slackening the UCB gate (smaller `mean(delta) - k*std(delta)` is more
-    # negative => lower UCB lower bounds => fewer stops). The two stages are coupled via UCB slack calibration. Smaller k => less std subtraction => higher (less
-    # pessimistic) lower bounds => gate fires sooner. The 0.6 floor was picked to cut revalidation ~30% without crossing the parsimony threshold on near-tie
-    # candidates. Smaller-width regimes retain k=1.0 because iter34 calibration is honest there and the proxy delta std is narrower.
+    # ``revalidation_ucb_*`` (iter34): batched-dispatch early-stop on the candidate scoring loop.
+    # Mechanism: sort top_n candidates by proxy_loss, evaluate first ``min_eval_size`` in parallel to saturate workers, then dispatch follow-on batches one at a time.
+    # After each batch, the running best stable_score is compared against every un-evaluated candidate's UCB lower bound ``proxy_loss + slack``; dispatch stops when
+    # no remaining candidate can enter the parsimony band. Pays at width >= 10000 where per-fit cost is ~300 ms and 60 honest fits batch ~8 deep on 8 workers
+    # (Phase-0: wall 4.86s / per_fit 337 ms = 14.4x ratio). Defaulted ON because un-evaluated tail candidates are by construction worse-proxy and have low odds of
+    # winning; the UCB slack is auto-calibrated from the running batch's (proxy, honest) pairs so the gate adapts per-fit to the proxy's local fidelity.
+    # ``min_eval_size=None`` picks ``max(n_workers, 3)``; ``slack=None`` uses ``mean(delta) - stdev_multiplier * std(delta)`` where ``delta_i = honest_i - score_i``
+    # over evaluated candidates (pessimistic on the un-evaluated side -> fewer wrong stops). The gate consumes the facade's per-candidate ``score`` (bias-corrector
+    # predicted honest loss when the corrector fit cleanly, raw proxy_loss otherwise), passed through as ``candidate_score`` so the UCB lower bound lives on the
+    # honest scale (raw proxy_loss spread is too tight to discriminate at width >= 10000 where every top_n=20 candidate is a near-duplicate union of the same
+    # SHAP-aware cluster picks). ``stdev_multiplier`` (iter41): None (default) routes to a width-dependent auto - 0.6 at ``n_features >= 10000``, 1.0 below. Explicit
+    # float overrides. Rationale: at C3 scale (width 10000, n_rows 10000), iter38/iter40 prefilter-side tightening compressed the proxy spread, widening the residual
+    # delta std and slackening the UCB gate (smaller `mean(delta) - k*std(delta)` is more negative => lower UCB lower bounds => fewer stops). The two stages are
+    # coupled via UCB slack calibration. Smaller k => less std subtraction => higher (less pessimistic) lower bounds => gate fires sooner. The 0.6 floor was picked to
+    # cut revalidation ~30% without crossing the parsimony threshold on near-tie candidates. Smaller-width regimes retain k=1.0 because iter34 calibration is honest
+    # there and the proxy delta std is narrower.
     est.revalidation_ucb_enabled = bool(p["revalidation_ucb_enabled"])
     est.revalidation_ucb_min_eval_size = p["revalidation_ucb_min_eval_size"]
     est.revalidation_ucb_slack = p["revalidation_ucb_slack"]
@@ -422,8 +424,9 @@ def _assign_part3(est: Any, p: dict[str, Any]) -> None:
     # iter48/iter49). UCB already short-circuits the proxy-loss tail, but still pays per-batch dispatch on redundant subsets. MMR processes candidates in their
     # (corrector-sorted) order, keeping candidate i if ``min_j Jaccard_distance(i, kept_j) > tau``. Conservation-preserving: dropped candidates are
     # corrector-equivalent (>= 1-tau feature overlap) to a retained one and would not pass the parsimony band as a meaningful improvement. ``None`` (default) routes
-    # to a width-dependent auto: 0.3 at ``n_features >= 20000`` (high redundancy regime), disabled below (smaller-width top_n is less redundant; no measurable win to
-    # make and risk of dropping a winner in distinct-tail candidates). Explicit float overrides for any width.
+    # to a
+    # width-dependent auto: 0.3 at ``n_features >= 20000`` (high redundancy regime), disabled below (smaller-width top_n is less redundant; no measurable win to make
+    # and risk of dropping a winner in distinct-tail candidates). Explicit float overrides for any width.
     est.revalidation_mmr_jaccard_threshold = float(p["revalidation_mmr_jaccard_threshold"]) if p["revalidation_mmr_jaccard_threshold"] is not None else None
 
 

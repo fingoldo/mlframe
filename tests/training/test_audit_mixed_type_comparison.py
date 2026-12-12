@@ -171,8 +171,9 @@ def test_sorted_with_str_key_handles_heterogeneous_input() -> None:
 
 def test_str_key_sort_idempotent_on_homogeneous_input() -> None:
     """The fix should not change order on already-homogeneous input."""
-    # Numeric -> str("0") < str("1") < str("10") < str("2") -- lexicographic NB: this is the expected behaviour change; downstream code must NOT assume numeric order.
-    # fingerprint.py only needs DETERMINISTIC order, not numeric order, so this is acceptable.
+    # Numeric -> str("0") < str("1") < str("10") < str("2") -- lexicographic
+    # NB: this is the expected behaviour change; downstream code must NOT assume numeric order. fingerprint.py only needs DETERMINISTIC order, not numeric order, so
+    # this is acceptable.
     cols = [0, 1, 10, 2]
     out = sorted(cols, key=str)
     # Lexicographic: '0', '1', '10', '2'

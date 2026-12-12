@@ -223,11 +223,12 @@ def test_pandas_text_feature_dtype_is_not_mutated():
 # Huge-dictionary Categorical NaN fill — production MemoryError 2026-04-19
 # ---------------------------------------------------------------------------
 # Production incident: CatBoost Polars fastpath rejected the data ("TypeError: No matching signature found" in
-# _set_features_order_data_polars_categorical_column.process). Fallback converted polars→pandas. A Categorical column arrived with an untrimmed Polars
-# global-string-pool dictionary: 3.3M unique categories, longest string 6133 chars. The NaN-fill path then ran
+# _set_features_order_data_polars_categorical_column.process). Fallback converted polars→pandas. A Categorical column arrived with an untrimmed
+# Polars global-string-pool dictionary: 3.3M unique categories, longest string 6133 chars. The NaN-fill path then ran
 #   df[var] = df[var].astype(str).fillna(na_filler).astype("category")
-# pandas' Categorical.astype(str) materialises ``categories._values`` as a fixed-width Unicode array: 3.3M × 6133 × 4B ≈ 75 GiB → MemoryError, the whole
-# 2.5-minute pipeline died one step before fit. Fix operates on integer codes via ``.cat.add_categories + .fillna`` — no dict expansion.
+# pandas' Categorical.astype(str) materialises ``categories._values`` as a
+# fixed-width Unicode array: 3.3M × 6133 × 4B ≈ 75 GiB → MemoryError, the whole 2.5-minute pipeline died one step before fit. Fix operates on integer codes via
+# ``.cat.add_categories + .fillna`` — no dict expansion.
 
 
 def test_cat_nan_fill_does_not_materialize_dictionary_as_strings():

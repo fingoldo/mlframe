@@ -267,8 +267,8 @@ class _FitStepsMixin:
         # F-36: opt-in torch.profiler integration via MLFRAME_TORCH_PROFILE=1. Per the PyTorch optimization audit (Agent B profiler research), shallow tabular MLPs are
         # typically kernel-launch-bound rather than compute-bound — the 20-40% wall typically spent in inter-kernel gaps is invisible to cProfile (a pure CPU profiler)
         # but immediately visible in torch.profiler's CUDA trace. Lightning's PyTorchProfiler wraps torch.profiler with per-hook record_function ranges already present in
-        # the LightningModule call graph, so the trace shows training_step / backward / optimizer_step bounds for free. Defaults: 5-step rolling window (wait=1, warmup=1,
-        # active=3) + Chrome trace export to MLFRAME_TORCH_PROFILE_DIR (or ./torch_traces).
+        # the LightningModule call graph, so the trace shows training_step / backward / optimizer_step bounds for free.
+        # Defaults: 5-step rolling window (wait=1, warmup=1, active=3) + Chrome trace export to MLFRAME_TORCH_PROFILE_DIR (or ./torch_traces).
         self._fit_common_chrome_trace_export_mlframe(trainer_params, _ckpt_root)
         return trainer_params, _requested
 

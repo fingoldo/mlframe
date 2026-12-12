@@ -554,10 +554,11 @@ def _suite_stage_defaults_and_conversion(ctx: Any, st: SimpleNamespace) -> None:
     #
     # train_df is still polars at this point IFF the upstream split kept the polars fastpath alive (no pandas-only preprocessor forced a conversion). The polars stats
     # path lazily expresses the numeric/categorical summaries without materialising a pandas copy, so we must branch here rather than always falling through to the
-    # pandas-typed get_trainset_features_stats below. Opt-in fast path: when caller supplies a pre-computed stats dict via ``precomputed``, skip the inline pass
-    # entirely. Useful for repeated suite runs on the same train frame (benchmarking). PRECOMP-NO-FP-CHECK: when the caller stamped ``train_df_fingerprint`` on the
-    # bundle, verify it matches the live train frame. A mismatch (caller passed a bundle from a different run) is a silent label-leak vector -- we WARN-and-recompute
-    # rather than trust the precomputed stats.
+    # pandas-typed get_trainset_features_stats below.
+    # Opt-in fast path: when caller supplies a pre-computed stats dict via ``precomputed``, skip the
+    # inline pass entirely. Useful for repeated suite runs on the same train frame (benchmarking).
+    # PRECOMP-NO-FP-CHECK: when the caller stamped ``train_df_fingerprint`` on the bundle, verify it matches the live train frame. A mismatch (caller passed a bundle
+    # from a different run) is a silent label-leak vector -- we WARN-and-recompute rather than trust the precomputed stats.
     _precomp_fp_ok = check_precomputed_fingerprint(st.precomputed, st.train_df)
     trainset_features_stats = compute_or_fetch_trainset_features_stats(
         _precomp_fp_ok=_precomp_fp_ok,

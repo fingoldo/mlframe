@@ -181,11 +181,11 @@ def _friend_graph_and_redundancy_passes_group1_part1(
     # (interactions_max_order>=2), evaluate candidate raw COMBOS by their MM-corrected JOINT MI vs the SUM of member marginals and SEED the members of combos showing
     # strong synergy + clearing an absolute joint-MI floor. The Miller-Madow correction keeps a noise combo's joint MI ~0 (verified: on 3-way XOR among 5 noise vars
     # ONLY {x0,x1,x2} fires), so noise is never seeded. Off when interactions_max_order<2 (the default) -> byte-identical there. Bounded combo enumeration
-    # (candidate + order caps) so wide-p fits stay tractable. NOTE (test_3way_screening tracked-red follow-up): candidate columns MUST be re-quantile-binned here, NOT
-    # sourced from ``data`` (the fit's MDLP-binned matrix). MDLP is supervised on each column's OWN marginal relevance to y, and a pure-synergy operand has ~0
-    # marginal MI BY CONSTRUCTION - MDLP collapses it to 1-2 bins (measured: x0 of a 3-way XOR gets nbins=2), which then guts the JOINT-MI resolution this exact
-    # detector needs to see the interaction. Fixed-width equi-frequency quantile bins depend only on rank order, not on marginal relevance, so a zero-marginal operand
-    # keeps its full joint-MI resolution.
+    # (candidate + order caps) so wide-p fits stay tractable.
+    # NOTE (test_3way_screening tracked-red follow-up): candidate columns MUST be re-quantile-binned here, NOT sourced from ``data`` (the fit's MDLP-binned matrix).
+    # MDLP is supervised on each column's OWN marginal relevance to y, and a pure-synergy operand has ~0 marginal MI BY CONSTRUCTION - MDLP collapses it to 1-2 bins
+    # (measured: x0 of a 3-way XOR gets nbins=2), which then guts the JOINT-MI resolution this exact detector needs to see the interaction. Fixed-width equi-frequency
+    # quantile bins depend only on rank order, not on marginal relevance, so a zero-marginal operand keeps its full joint-MI resolution.
     _iac_max_order = getattr(self, "interactions_max_order", None)
     # No selected-count guard: the screen seeds operands the greedy never selected, so an empty support is a valid input.
     selected_vars = _synergy_screen_pass(self, _iac_max_order, cols, X, classes_y, fe_to_pandas, selected_vars, verbose)

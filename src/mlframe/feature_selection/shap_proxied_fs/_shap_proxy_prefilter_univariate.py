@@ -177,23 +177,23 @@ def f_classif_chunked(
     K = int(classes.shape[0])
     N = int(n_samples)
     # Output is always float64: F-statistic is a scalar ratio whose downstream consumers (ranking, percentile cuts, caching) treat it as float64; sklearn likewise
-    # returns float64 even when the X input was float32. Per-batch accumulation stays in X.dtype to bit-match sklearn's safe_sqr/sum chain. Intentional float64:
-    # shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
+    # returns float64 even when the X input was float32. Per-batch accumulation stays in X.dtype to bit-match sklearn's safe_sqr/sum chain.
+    # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
     out = np.empty(n_features, dtype=np.float64)
     if K < 2 or N <= K:
         out.fill(-np.inf)
         return out
 
     masks = [(y_arr == c) for c in classes]  # K boolean masks, K * N bytes, dwarfed by the chunk.
-    # The stable path is free of the sklearn bit-parity constraint that pins the raw path to X.dtype, so it accumulates in float64 whatever came in. Intentional
-    # float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
+    # The stable path is free of the sklearn bit-parity constraint that pins the raw path to X.dtype, so it accumulates in float64 whatever came in.
+    # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
     acc_dtype = np.dtype(np.float64) if stable else X.dtype
     n_per_class = counts.astype(acc_dtype)
 
     # GEMM requires float64 accumulation to preserve the sklearn-parity contract: at float32 sgemm reorders sums differently from sklearn's per-class
     # safe_sqr.sum(axis=0), drifting ~4e-4 vs sklearn's f_classif(X32, y) and breaking the cached-vs-fresh F-score equality tested in
-    # test_f_classif_float32_input_matches_sklearn_float32. Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred
-    # (decision recorded).
+    # test_f_classif_float32_input_matches_sklearn_float32.
+    # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
     gemm_active = use_gemm and acc_dtype == np.float64
     # Indicator matrix (K, N) for the GEMM path; one fancy-index avoided per chunk -> K passes collapse to a single BLAS dgemm call. Built once outside the chunk loop
     # so its cost is amortised across all column batches.

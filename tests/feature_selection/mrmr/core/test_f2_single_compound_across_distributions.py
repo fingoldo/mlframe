@@ -29,9 +29,10 @@ from tests.feature_selection._synthetic_distributions import sample_operands
 
 _ID = re.compile(r"[a-zA-Z_]\w*")
 _DOMAINS = {"a": "any", "b": "divisor", "c": "positive", "d": "any", "e": "any"}
-# f is the irreducible-noise term -- NOT a feature. GOAL SPEC: ``uniform`` is a HARD regression guard (recovered today). The imbalanced / dirty profiles are
-# xfail(strict=True) -- the distribution-robustness GOAL (one clean compound regardless of input distribution). strict=True makes the test FAIL the moment a fix
-# makes any of them pass, forcing the xfail to be removed -- so this self-polices and is NOT a "deferred bug" (it is a known-unimplemented goal).
+# f is the irreducible-noise term -- NOT a feature.
+# GOAL SPEC: ``uniform`` is a HARD regression guard (recovered today). The imbalanced / dirty profiles are xfail(strict=True) -- the distribution-robustness GOAL
+# (one clean compound regardless of input distribution). strict=True makes the test FAIL the moment a fix makes any of them pass, forcing the xfail to be removed
+# -- so this self-polices and is NOT a "deferred bug" (it is a known-unimplemented goal).
 #
 # ROOT CAUSE (corrected 2026-06-22 by two empirical residual-FE investigations -- the ORIGINAL "weak half
 # falls below the prevalence gate, fix via residual retarget" premise was REFUTED by per-profile diagnostics):
@@ -321,11 +322,12 @@ def test_f2_exactly_one_compound_at_scale(n):
     assert len(names) == 1, f"[n={n}] expected EXACTLY the one compound and nothing else, got {len(names)}: {names}"
 
 
-# SINGLE-STEP FRAGMENTATION -- ROOT-CAUSED + FIXED (2026-07-01, sign-aware C2 fusion). History: at fe_max_steps=1 the C2 additive-fusion
-# (_fe_additive_fusion.propose_additive_fusions) built the fused compound and dropped the two halves it fused, but at certain data points (n=30k/seed44,
-# n=100k/seed42) the FE ALSO admitted, via the retention pass, alternate forms of those halves (div(sqr(a),identity(b)), mul(log(c),identity(d))) plus a spurious
-# add(exp(a),log(c)) -> 4 features where one recovers the whole signal. Per-run instrumentation found the true cause: the fusion was SIGN-BLIND. Each half is
-# chosen by SIGN-INVARIANT MI, so the a/b half arrived as div(sqr(a),neg(b)) = -a**2/b; the fusion built add(-a**2/b, log(c)sin(d)),
+# SINGLE-STEP FRAGMENTATION -- ROOT-CAUSED + FIXED (2026-07-01, sign-aware C2 fusion).
+# History: at fe_max_steps=1 the C2 additive-fusion (_fe_additive_fusion.propose_additive_fusions) built the fused compound and dropped the two halves it fused,
+# but at certain data points (n=30k/seed44, n=100k/seed42) the FE ALSO admitted, via the retention pass, alternate forms of those halves (div(sqr(a),identity(b)),
+# mul(log(c),identity(d))) plus a spurious add(exp(a),log(c)) -> 4 features where one recovers the whole signal. Per-run instrumentation found the true cause: the
+# fusion was SIGN-BLIND. Each half is chosen by SIGN-INVARIANT MI, so the a/b half arrived as div(sqr(a),neg(b)) = -a**2/b; the fusion built add(-a**2/b,
+# log(c)sin(d)),
 # which is DESTRUCTIVE toward y (|corr|=0.03) yet still cleared the binned-MI gate. The retention pass then
 # CORRECTLY re-attached the real halves to fix the sign -- fragmentation. The fix makes fusion SIGN-AWARE: it
 # scores both add and sub alignments and keeps the one better-correlated with y (here sub = -(a**2/b +

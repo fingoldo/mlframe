@@ -41,9 +41,10 @@ def _build_problem(n: int, seed: int = 42):
 def _run_mrmr(*, X, y, n_jobs, subsample_n) -> tuple[float, int]:
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # CRITICAL: clear class-level fit-cache so prior runs don't HIT. CRITICAL: ``random_seed=42`` so CMA-ES trajectory is deterministic across cases - without it,
-    # MRMR derives seed from pid ^ id(self) which varies per call and produces variance-of-30x between runs (verified 2026-05-18 - the original 135s "njit_par
-    # anomaly" was entirely explained by random_seed variation, NOT polyeval bug).
+    # CRITICAL: clear class-level fit-cache so prior runs don't HIT.
+    # CRITICAL: ``random_seed=42`` so CMA-ES trajectory is deterministic across cases - without it, MRMR derives seed from pid ^ id(self) which varies per call and
+    # produces variance-of-30x between runs (verified 2026-05-18 - the original 135s "njit_par anomaly" was entirely explained by random_seed variation, NOT polyeval
+    # bug).
     MRMR.clear_fit_cache()
     t0 = time.perf_counter()
     m = MRMR(

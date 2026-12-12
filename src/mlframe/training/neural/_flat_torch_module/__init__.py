@@ -291,10 +291,10 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
             # F-07: exclude normalisation-layer parameters from the L1 sum. ``self.network.parameters()`` includes BN / LN / GN gamma + beta; penalising those drives gamma
             # toward zero and effectively kills the normalisation layer (gamma=0 means the layer output is just the bias). Standard practice (same convention PyTorch's
             # decoupled weight-decay in AdamW uses):
-            # L1 on Linear weights, NOT on normalisation gamma/beta. Bench: identifying excluded param ids via id() costs O(M) per training_step where M is module count; for
-            # typical 3-10 layer MLPs the overhead is sub-microsecond per step. Cache the set on first call to avoid the rebuild. Rebuilt per step, not cached: id() values
-            # are process-specific, and a cache pickled with the model pointed at stale ids after a load, so the norm weights were L1-penalised again (audit 39-F67). The
-            # module count is small.
+            # L1 on Linear weights, NOT on normalisation gamma/beta.
+            # Bench: identifying excluded param ids via id() costs O(M) per training_step where M is module count; for typical 3-10 layer MLPs the overhead is sub-microsecond
+            # per step. Cache the set on first call to avoid the rebuild. Rebuilt per step, not cached: id() values are process-specific, and a cache pickled with the model
+            # pointed at stale ids after a load, so the norm weights were L1-penalised again (audit 39-F67). The module count is small.
             _NORM_MODS = (
                 torch.nn.BatchNorm1d,
                 torch.nn.BatchNorm2d,

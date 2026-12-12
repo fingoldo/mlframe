@@ -333,8 +333,9 @@ def _fit_stability_selection(self, X, y, signature, groups=None):
     set, FI is averaged across them inside each bootstrap.
     """
     # Docstring must be the FIRST statement to bind to __doc__; the n_samples guard below was previously placed above it, leaving __doc__ unset and the literal
-    # evaluated-and-discarded on every call. E12: floor n_samples for stability selection. With n<20 the n/2 sub_size becomes <=10 and per-bootstrap FI is noise; the
-    # threshold-based selection then picks essentially-random features.
+    # evaluated-and-discarded on every call.
+    # E12: floor n_samples for stability selection. With n<20 the n/2 sub_size becomes <=10 and per-bootstrap FI is noise; the threshold-based selection then picks
+    # essentially-random features.
     if X.shape[0] < 20:
         raise ValueError(
             f"stability_selection requires n_samples >= 20; got n={X.shape[0]}. "
@@ -627,11 +628,12 @@ def select_optimal_nfeatures_(
     # bench-attempt-rejected (2026-06-11): a flat-curve / pure-noise reject in the 'auto' branch - when the best evaluated subset cannot beat (or is SE-significantly
     # worse than) the no-features N=0 dummy, select NOTHING instead of all features - was measured as a TRADEOFF, NOT a clean win, and REVERTED. On pure noise it
     # correctly flipped selection 15 -> 0 (and STRONG / WEAK detectable-signal recall stayed bit-identical), BUT it also rejected RECOVERABLE signal on two
-    # real-signal fixtures where the FULL feature set scores below the dummy while an UNEXPLORED smaller subset would beat it: (1) 6-informative multi-estimator
-    # min-aggregation (knockoffs K3): 12 -> 0; (2) recency sample-weighted 2-feature (A predictive under the weighting): 2 -> 0. Root cause: RFECV's "all-features
-    # can't beat the dummy" early-exit (_rfecv_fit_outer_loop.py ~351) stops the search at {N=0, N=full} on BOTH pure noise AND noise-diluted-but-recoverable signal,
-    # so the two are INDISTINGUISHABLE at this rule-resolution layer - any reject here sacrifices recoverable signal. The only safe noise rejection requires the
-    # search to explore smaller subsets BEFORE concluding (an outer-loop change). Harness + measured numbers: _benchmarks/bench_auto_rule_noise_fp.py.
+    # real-signal fixtures where the FULL feature set scores below the dummy while an UNEXPLORED smaller subset would beat it: (1) 6-informative
+    # multi-estimator min-aggregation (knockoffs K3): 12 -> 0; (2) recency sample-weighted 2-feature (A predictive under the weighting): 2 -> 0. Root cause: RFECV's
+    # "all-features can't beat the dummy" early-exit (_rfecv_fit_outer_loop.py ~351) stops the search at {N=0, N=full} on BOTH pure noise AND
+    # noise-diluted-but-recoverable signal, so the two are INDISTINGUISHABLE at this rule-resolution layer - any reject here sacrifices recoverable signal. The only
+    # safe noise rejection requires the search to explore smaller subsets BEFORE concluding (an outer-loop change). Harness + measured numbers:
+    # _benchmarks/bench_auto_rule_noise_fp.py.
 
     nfeatures_arr = np.array(checked_nfeatures)
     nonzero_mask = nfeatures_arr > 0

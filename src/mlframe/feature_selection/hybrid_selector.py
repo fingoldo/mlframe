@@ -624,15 +624,15 @@ class HybridSelector:
             relevant = list(cols)
         self.relevant_ = relevant
 
-        # STAGE 2 - reuse the member selectors on the shared, narrowed augmented space. bench-attempt-rejected (2026-06-08, member-parallelism): _run_shap (~7s) and
-        # _run_boruta_premerge (~17s) are independent (no shared mutable state) so they LOOK parallelizable, but each already runs n_jobs=-1 internally (sklearn RF / njit
-        # / LGBM) and SATURATES all cores on its own. Probed on the 8-core dev box (hard_synth 1500x220): a 2-thread overlap won only 1.02x (22.34s -> 21.95s;
-        # bit-identical) - no real overlap, the inner pools time-slice the same cores. loky/process parallelism would be WORSE here: the members are unequal (17s vs 7s)
-        # and RF/LGBM scale ~linearly with cores, so capping each to 4 cores to fit two processes roughly doubles the 17s member to ~33s > the 24s sequential sum, and it
-        # multiplies the RAM-tight ~8GB footprint + risks RNG non-determinism (re-seeded children break the bit-identical combine). So the members stay SEQUENTIAL: the
-        # wall is irreducible sub-selector compute (already optimized upstream), not glue. The hybrid's OWN glue is ~0.05s (<0.15% of wall); see corr_clusters for the one
-        # glue micro-opt. With fit_on_train_only the members must see the same train partition as MRMR; passing the full frame leaked held-out rows into member selection
-        # (audit 24-F20).
+        # STAGE 2 - reuse the member selectors on the shared, narrowed augmented space.
+        # bench-attempt-rejected (2026-06-08, member-parallelism): _run_shap (~7s) and _run_boruta_premerge (~17s) are independent (no shared mutable state) so they LOOK
+        # parallelizable, but each already runs n_jobs=-1 internally (sklearn RF / njit / LGBM) and SATURATES all cores on its own. Probed on the 8-core dev box
+        # (hard_synth 1500x220): a 2-thread overlap won only 1.02x (22.34s -> 21.95s; bit-identical) - no real overlap, the inner pools time-slice the same cores.
+        # loky/process parallelism would be WORSE here: the members are unequal (17s vs 7s) and RF/LGBM scale ~linearly with cores, so capping each to 4 cores to fit two
+        # processes roughly doubles the 17s member to ~33s > the 24s sequential sum, and it multiplies the RAM-tight ~8GB footprint + risks RNG non-determinism (re-seeded
+        # children break the bit-identical combine). So the members stay SEQUENTIAL: the wall is irreducible sub-selector compute (already optimized upstream), not glue.
+        # The hybrid's OWN glue is ~0.05s (<0.15% of wall); see corr_clusters for the one glue micro-opt. With fit_on_train_only the members must see the same train
+        # partition as MRMR; passing the full frame leaked held-out rows into member selection (audit 24-F20).
         if self.fit_on_train_only:
             member_sel = self._run_members(X_aug.iloc[_split[0]], y_fit, relevant, cols, engineered)
         else:

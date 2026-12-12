@@ -192,10 +192,10 @@ def _map_selected_to_original_indices(self, cols, selected_vars, verbose, engine
 
     # BUG2: the cross-fold stability vote in ``_run_fe_step`` pops a fold-unstable engineered recipe AND de-selects its column for that step, but the materialised
     # bin-code column stays in ``cols``/``data``, so the downstream greedy screen (step>1 re-screen / final selection) re-admits it on marginal MI - it then arrives
-    # here with NO recipe and was silently DROPPED from transform output (a select-then-drop contract violation: a feature in support_/discovered MUST survive
-    # transform). The vote is authoritative, so strip every vote-rejected engineered name from the selection BEFORE finalising support_/discovered: the column never
-    # re-enters support_, get_feature_names_out, or _engineered_features_. ``selected_vars`` is filtered in lockstep (by cols-index) so the raw integer support stays
-    # consistent.
+    # here with NO recipe and was silently DROPPED from transform output (a
+    # select-then-drop contract violation: a feature in support_/discovered MUST survive transform). The vote is authoritative, so strip every vote-rejected
+    # engineered name from the selection BEFORE finalising support_/discovered: the column never re-enters support_, get_feature_names_out, or _engineered_features_.
+    # ``selected_vars`` is filtered in lockstep (by cols-index) so the raw integer support stays consistent.
     _vote_dropped_names = getattr(self, "_fe_stability_vote_dropped_", None)
     if _vote_dropped_names:
         _keep_mask = np.array([nm not in _vote_dropped_names for nm in selected_vars_names], dtype=bool)

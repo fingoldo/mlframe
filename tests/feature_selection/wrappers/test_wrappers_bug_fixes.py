@@ -156,7 +156,8 @@ class TestF21_BestScoreFloor:
             verbose=0,
         )
         rfecv.fit(X, y)
-        # best_score must NOT still be the -inf placeholder; it must have improved. Pre-fix: best_score=-1e6 stayed forever, max_noimproving stopped at iter 4.
+        # best_score must NOT still be the -inf placeholder; it must have improved.
+        # Pre-fix: best_score=-1e6 stayed forever, max_noimproving stopped at iter 4.
         assert hasattr(rfecv, "n_features_")
         assert rfecv.n_features_ >= 1
 
@@ -344,7 +345,8 @@ class TestF32F33_ClonePerFold:
         outer = LogisticRegression(max_iter=200)
         rfecv = RFECV(estimator=outer, cv=3, max_refits=2, verbose=0)
         rfecv.fit(X, y)
-        # Pre-fix: outer.coef_ would exist (last-fold mutation persisted). Post-fix: clone() per fold means outer is never fit.
+        # Pre-fix: outer.coef_ would exist (last-fold mutation persisted).
+        # Post-fix: clone() per fold means outer is never fit.
         assert not hasattr(outer, "coef_")
         # The conservative invariant: the OUTER estimator's fitted-state attribute, if any, came from clone reassignment - never from in-place mutation. We assert the
         # public estimator slot still points at the constructor argument.

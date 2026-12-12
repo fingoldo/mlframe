@@ -147,8 +147,8 @@ def compute_class_weights(y: np.ndarray) -> np.ndarray | None:
     if rare_count < env_int("MLFRAME_FE_IMBALANCE_N_RARE", _N_RARE_FLOOR, minimum=0):
         return None  # too few rare rows -> plain MI (gate fallback)
 
-    # Inverse-prior weights: each populated class -> equal total mass 1/K_pop. Empty classes get weight 0 (they contribute nothing anyway). Intentional float64: exact
-    # integer counts / MI statistic accumulator
+    # Inverse-prior weights: each populated class -> equal total mass 1/K_pop. Empty classes get weight 0 (they contribute nothing anyway).
+    # Intentional float64: exact integer counts / MI statistic accumulator
     w = np.zeros(n_classes, dtype=np.float64)
     inv_k = 1.0 / float(n_populated)
     for c in range(n_classes):

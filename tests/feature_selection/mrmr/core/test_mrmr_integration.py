@@ -69,8 +69,8 @@ class TestMRMRIntegration:
 # ================================================================================================
 # Pre-fix: screen_predictors early-exited on max_consec_unconfirmed patience with a log.info gated by verbose>=1. At default verbose=0 (and the call from
 # filters.py:2964 uses verbose=2 but the outer mlframe caller often uses 0), operators had no signal whether MRMR returned fewer features because "natural gain
-# threshold reached" (done) vs "patience exhausted on noisy data" (try higher budget). Fix: unconditional summary log at function exit with the termination
-# reason. WARN on patience-triggered exit.
+# threshold reached" (done) vs "patience exhausted on noisy data" (try higher budget).
+# Fix: unconditional summary log at function exit with the termination reason. WARN on patience-triggered exit.
 
 
 if __name__ == "__main__":

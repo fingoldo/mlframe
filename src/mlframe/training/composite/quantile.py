@@ -237,8 +237,8 @@ class CompositeQuantileEstimator(RegressorMixin, BaseEstimator):
             # predict_quantile's complementary-head lookup (head_q = 1 - q, see below) needs the COMPLEMENT of every requested level to also be fitted -- an asymmetric grid
             # (e.g. (0.1, 0.3, 0.5)) on a decreasing-inverse transform previously fit only the literal requested levels, guaranteeing a ValueError at predict_quantile() even
             # for the estimator's own default (self.quantiles_) grid. Fit the union of the requested grid and its complements; self.quantiles_ stays the caller's ORIGINAL
-            # grid (unaugmented) so predict_quantile()'s default output shape is unchanged. Round the complements: 1 - 0.9 = 0.09999999999999998 must collapse onto the
-            # requested 0.1, not get its own head.
+            # grid (unaugmented) so predict_quantile()'s default output shape is unchanged.
+            # Round the complements: 1 - 0.9 = 0.09999999999999998 must collapse onto the requested 0.1, not get its own head.
             quantiles = np.unique(np.round(np.concatenate([requested_quantiles, 1.0 - requested_quantiles]), 12))
         else:
             quantiles = requested_quantiles

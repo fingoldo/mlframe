@@ -429,10 +429,11 @@ def retain_usable_pure_forms(
         # max_per_pair=3 (not 8): the pool replay-VERIFIES a recipe for every kept form (apply_recipe ~0.35s each - the dominant retention cost), but the non-separability
         # filter below discards most of them, so building+verifying 8/pair was wasted work. The genuine joint form is the top-joint-MI form for its pair, so top-3
         # reliably keeps it (verified: F2 / I5 / MS still recover). max_pairs stays high - a pure-synergy pair (c,d) has ~0 marginal and ranks LOW, so trimming pairs
-        # would drop it. SMART-SEARCH: rank pairs by MM-corrected JOINT MI and enumerate only the top max_pairs (=10). The per-pair unary^2*binary enumeration is the
-        # ~100s core; joint-MI ranking surfaces the genuine synergy pairs (a,b)/(c,d) - highest joint MI - into the top few while the noise pairs (joint MI ~0) drop out,
-        # so a SMALL max_pairs runs fast without losing a genuine pair (top-K is robust where an absolute joint-MI floor mis-prunes a genuine pair whose MM-debited value
-        # is small). Measured:
+        # would drop it.
+        # SMART-SEARCH: rank pairs by MM-corrected JOINT MI and enumerate only the top max_pairs (=10). The per-pair unary^2*binary enumeration is the ~100s core;
+        # joint-MI ranking surfaces the genuine synergy pairs (a,b)/(c,d) - highest joint MI - into the top few while the noise pairs (joint MI ~0) drop out, so a SMALL
+        # max_pairs runs fast without losing a genuine pair (top-K is robust where an absolute joint-MI floor mis-prunes a genuine pair whose MM-debited value is small).
+        # Measured:
         # structured n=10000 fit 193s -> ~71s, recovery intact.
         pool = _build_form_pool(mrmr, X_fit, _yv, base_names, is_clf)
         # GPU-RESIDENT non-separability filter (MLFRAME_FE_GPU_STRICT + ..._RESIDENT, default OFF). The per-candidate ``_adds_nonlinear_value`` gate (each call re-uploads
@@ -552,8 +553,9 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(
             f_std = float(np.std(fv))
             if f_std <= 1e-12:
                 return False
-            # residual of the form after the ADDITIVE single-operand basis of BOTH operands: the part that is genuinely a JOINT (non-separable) interaction of the two
-            # operands. GATED GPU PATH (MLFRAME_FE_GPU_USABILITY, default OFF): compute the additive-basis residual on cupy (the SAME 6-fn basis, mean-centered OLS ==
+            # residual of the form after the ADDITIVE single-operand basis of BOTH operands: the part
+            # that is genuinely a JOINT (non-separable) interaction of the two operands.
+            # GATED GPU PATH (MLFRAME_FE_GPU_USABILITY, default OFF): compute the additive-basis residual on cupy (the SAME 6-fn basis, mean-centered OLS ==
             # StandardScaler+LinReg). Any cupy/device error -> the exact sklearn CPU path. The relevance gate below (_abscorr) is ULP-sensitive, so this is enabled only on a
             # host the gate-on pytest verified.
             resid = None

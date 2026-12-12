@@ -382,8 +382,8 @@ class MBHOptimizer:
             self.model = _ETRWithStd(ExtraTreesRegressor(**_etr_kwargs))
         else:
             # F2: matches the Wave-31 assert->ValueError conversion the other constructor checks already got a few dozen lines above -- an unrecognized model_name previously
-            # left self.model unset entirely, surfacing only later as an opaque AttributeError: 'MBHOptimizer' object has no attribute 'model' on the first
-            # suggest_candidate() call instead of a clear failure at construction time.
+            # left self.model unset entirely, surfacing only later as an opaque
+            # AttributeError: 'MBHOptimizer' object has no attribute 'model' on the first suggest_candidate() call instead of a clear failure at construction time.
             raise ValueError(f"MBHOptimizer: model_name must be one of 'CBQ'/'CB'/'ETR'; got {self.model_name!r}.")
 
     def suggest_candidate(self):

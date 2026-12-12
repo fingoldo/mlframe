@@ -440,9 +440,9 @@ def _append_fold_dummy_score(
         fudge = max(abs(score), 1e-3) * 9.0
         _dummy = score - fudge
     else:
-        # Computed OUTSIDE the lock (it can be slow); only the append is guarded. W5: thread the SAME fold train/test weights the real per-N scores already use, so the
-        # N=0 anchor (early-exit "dummy already beats this subset" check, cv_results_ diagnostic row) is directly comparable to the weighted real-N scores instead of an
-        # apples-to-oranges unweighted-vs-weighted comparison.
+        # Computed OUTSIDE the lock (it can be slow); only the append is guarded.
+        # W5: thread the SAME fold train/test weights the real per-N scores already use, so the N=0 anchor (early-exit "dummy already beats this subset" check,
+        # cv_results_ diagnostic row) is directly comparable to the weighted real-N scores instead of an apples-to-oranges unweighted-vs-weighted comparison.
         _dummy = get_best_dummy_score(
             estimator=estimator, X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test, scoring=scoring,
             train_sample_weight=fold_train_sw, test_sample_weight=fold_test_sw,

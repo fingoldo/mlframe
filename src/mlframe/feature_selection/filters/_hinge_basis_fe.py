@@ -89,11 +89,12 @@ _HINGE_MIN_ROWS: int = 200
 _HINGE_PRECHECK_QS: tuple = (0.30, 0.50, 0.70)
 # Min whole-data SSE-drop fraction (1 - SSE_hinge/SSE_linear) at the best coarse probe cut for the full scan to be worth running. A genuine slope change drops the
 # in-sample SSE by tens of percent at a coarse cut near the kink; pure noise and a purely-linear column drop ~0 (measured < 1e-3 -> skipped). 0.005 is well below
-# the held-out admission floor's in-sample footprint, so the probe is a CONSERVATIVE pre-filter: it NEVER vetoes a column the full held-out gate would have
-# admitted (it only short-circuits the obviously-flat columns). A smooth curve like x^2 DOES dent the line at a coarse cut and so PASSES the probe - that is
-# correct: the probe is a cheap "worth scanning?" test, not the admission gate. The held-out tau-validation + the self-limiting support-protection (raw source
-# must survive the screen) are what keep a smooth/quadratic column from adding a spurious hinge to support_ (verified end-to-end: x^2 -> 0 legs kept). Measured:
-# slope-change probe drop ~0.5; noise/linear < 1e-3.
+# the held-out admission floor's in-sample footprint, so the probe is a
+# CONSERVATIVE pre-filter: it NEVER vetoes a column the full held-out gate would have admitted (it only short-circuits the obviously-flat columns). A smooth curve
+# like x^2 DOES dent the line at a coarse cut and so PASSES the probe - that is correct: the probe is a cheap "worth scanning?" test, not the admission gate. The
+# held-out tau-validation + the self-limiting support-protection (raw source must survive the screen) are what keep a smooth/quadratic column from adding a
+# spurious hinge to support_ (verified end-to-end: x^2 -> 0 legs kept).
+# Measured: slope-change probe drop ~0.5; noise/linear < 1e-3.
 _HINGE_PRECHECK_MIN_SSE_DROP: float = 0.005
 
 
@@ -423,8 +424,8 @@ def _detect_hinge_breakpoints(
             r_y = y_s - Q @ (Q.T @ y_s)
             sse_B = float(r_y @ r_y)
         # Fused prange-parallel scan over every candidate cut (see _hinge_cut_scan_njit's docstring for the rationale and A/B): replaces the per-cut Python loop
-        # (count_nonzero + two matrix-vector products + two dot products, all at Python-level dispatch cost per cut) with ONE compiled call. Intentional float64: hinge
-        # FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
+        # (count_nonzero + two matrix-vector products + two dot products, all at Python-level dispatch cost per cut) with ONE compiled call.
+        # Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
         found_arr = np.asarray(found, dtype=np.float64)
         raw_tau, _best_sse = _hinge_cut_scan_njit(
             # Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
@@ -853,8 +854,9 @@ def hybrid_hinge_fe_with_recipes(
                 _prep_cache[src] = _heldout_incremental_r2_prep(x_src, y_arr)
             incr = _heldout_incremental_r2_from_prep(_prep_cache[src], leg_vals)
         else:
-            # src isn't a real numeric column in X (rare/defensive): each leg scores against ITS OWN values, exactly as the pre-grouping code did, so nothing is cacheable
-            # across legs in this branch. Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
+            # src isn't a real numeric column in X (rare/defensive): each leg scores against ITS OWN values,
+            # exactly as the pre-grouping code did, so nothing is cacheable across legs in this branch.
+            # Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
             x_src_fallback = engineered[name].to_numpy(dtype=np.float64)
             incr = _heldout_incremental_r2(x_src_fallback, leg_vals, y_arr)
         rows.append({

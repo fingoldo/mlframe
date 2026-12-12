@@ -169,9 +169,9 @@ void radix_select_f32_bsearch(const float* __restrict__ data, const long long n,
 # a serial loop over the R<=40 ranks, each doing its own up-to-256-bucket cumulative scan while the other 1023 threads idle at the barrier. CUDA-event A/B at the
 # production shape (n=100k, K=583, R=38, f32, threads=1024, GTX 1050 Ti, interleaved-min, 2x-confirmed) measured this serial scan - NOT the n-read bandwidth - is
 # the dominant cost: the kernel achieved only ~19-20 GB/s vs the card's ~96 GB/s effective read bandwidth (a single n-pass sum runs at 96.5 GB/s -> a 4-pass
-# bandwidth floor is ~10ms, but the bsearch kernel takes ~46-49ms = ~4.7x above the floor). EARLY-TERMINATION (Lever 1) was probed and is DEAD: continuous f32
-# quantile edges need ~3-4 byte passes to resolve all R ranks (instrumented: all windows collapse to width<=1 only at pass 3/4 for uniform/normal/heavy), so no
-# full n-read can be skipped.
+# bandwidth floor is ~10ms, but the bsearch kernel takes ~46-49ms = ~4.7x above the floor). EARLY-TERMINATION (Lever 1) was probed and is
+# DEAD: continuous f32 quantile edges need ~3-4 byte passes to resolve all R ranks (instrumented: all
+# windows collapse to width<=1 only at pass 3/4 for uniform/normal/heavy), so no full n-read can be skipped.
 #
 # THIS variant parallelises that scan: thread ``r`` (r<R) owns rank ``r`` and runs its window's cumulative 256-scan + prefix advance IN PARALLEL with the other
 # ranks (R parallel scans instead of one serial loop over R). Each rank reads its OWN window's histogram slice ``sh[w*256+..]`` and writes its OWN
@@ -660,9 +660,9 @@ _RADIX_SELECT_INTERP_F64_V2_KERNEL = None
 # V3 FUSED select+interp f64 with CANDIDATE COMPACTION (ncu-driven). ncu (--set full, cc 8.9, 99401x617/R=40) showed v2 DRAM-bound at 93.3% memory throughput: 8
 # byte-passes each re-read the FULL column (8x traffic). But after bytes 7-6 resolve the top 16 bits, only elements matching an active 16-bit window prefix can
 # still influence any rank - typically a few % of n. v3 fuses a compaction into the byte-5 full scan: every window-matching element's monotonic u64 key is
-# appended to a per-column candidate buffer, and bytes 4..0 scan ONLY that buffer (candidate sets only shrink as prefixes refine). Traffic: 3 full passes + ~5
-# tiny ones vs 8 full. Histogram counts are order-independent sums over the same element sets -> BIT-IDENTICAL chosen digits, order statistics, and interp edges.
-# Overflow guard:
+# appended to a per-column candidate buffer, and bytes 4..0 scan ONLY that buffer (candidate sets only shrink as prefixes refine).
+# Traffic: 3 full passes + ~5 tiny ones vs 8 full. Histogram counts are order-independent sums over the
+# same element sets -> BIT-IDENTICAL chosen digits, order statistics, and interp edges. Overflow guard:
 # if a column's candidates exceed ``cap`` (heavy ties concentrating mass in one window), the shared flag drops to 0 and the remaining passes revert to full
 # scans - still exact. v2 stays the automatic fallback on compile/launch/alloc failure and via MLFRAME_RADIX_F64_V3=0.
 _RADIX_SELECT_INTERP_F64_V3_SRC = r"""

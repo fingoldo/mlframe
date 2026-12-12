@@ -82,13 +82,13 @@ def _resample_metric_samples(
         else:
             # Per-class resample preserves the original class frequencies. use rng.integers + index instead of rng.choice(replace=True). c0091/c0141 profile showed the
             # listcomp at ~180us per call x 24000 calls = ~4.3s wall. rng.integers(0, len(grp), size=len(grp)) + grp[idx] runs 1.72x faster on n_class=10k (0.153ms ->
-            # 0.089ms) -- same statistical semantics (uniform with-replacement resample), rng.choice just has extra options-dispatch overhead. bench-attempt-rejected
-            # (2026-05-27, iter417): @njit kernel with per-element np.random.randint inner loop ran 0.31x (570us -> 1820us / call at n=100k, 2 classes). Numpy's vectorised
-            # rng.integers(0, sz, size=sz) outperforms numba's per-element randint by ~6x. Don't re-try a numba per-class rewrite -- the only viable path is batching all
-            # classes' randoms across all bootstrap iters via ONE big rng.integers call, which conflicts with the bit-identical reproducibility contract for the unstratified
-            # path's RNG draw order. pass dtype=np.int64 explicitly. Saves 16% on the rng.integers call (n=99000 x 1000 iter: 400ms -> 345ms) -- numpy skips a small piece of
-            # shape-inference dispatch when the output dtype is already specified. Same int64 dtype the index buffer holds (np.int64 from cumsum above), so no downstream cast
-            # either.
+            # 0.089ms) -- same statistical semantics (uniform with-replacement resample), rng.choice just has extra options-dispatch overhead.
+            # bench-attempt-rejected (2026-05-27, iter417): @njit kernel with per-element np.random.randint inner loop ran 0.31x (570us -> 1820us / call at n=100k, 2
+            # classes). Numpy's vectorised rng.integers(0, sz, size=sz) outperforms numba's per-element randint by ~6x. Don't re-try a numba per-class rewrite -- the only
+            # viable path is batching all classes' randoms across all bootstrap iters via ONE big rng.integers call, which conflicts with the bit-identical reproducibility
+            # contract for the unstratified path's RNG draw order. pass dtype=np.int64 explicitly. Saves 16% on the rng.integers call (n=99000 x 1000 iter: 400ms -> 345ms) --
+            # numpy skips a small piece of shape-inference dispatch when the output dtype is already specified. Same int64 dtype the index buffer holds (np.int64 from cumsum
+            # above), so no downstream cast either.
             for _c in range(_class_sizes.shape[0]):
                 _sz = int(_class_sizes[_c])
                 _rand = rng.integers(0, _sz, size=_sz, dtype=np.int64)

@@ -254,10 +254,11 @@ def bin_predictions(
         else:
             r = lo + bin_size
         # nanmean so a NaN in y_pred/y_true within a bin doesn't poison the (avg_x, avg_y) pair -> propagates into ECE/MCE numbers reported on the calibration chart.
-        # Operator may spot the NaN bin but the numeric metrics would be silently wrong. bench-attempt-rejected (2026-07): fusing these two np.nanmean passes into a
-        # single scalar nan-aware loop over indices[lo:r] was bit-identical but SLOWER at typical n: the vectorized y_pred[indices[lo:r]] gather feeds np.nanmean a
-        # contiguous SIMD-friendly buffer, whereas the fused loop does two random-access gathers per element (poor cache locality). n=1e6/nbins=20 15.3ms->27.7ms (0.55x),
-        # n=1e5/nbins=20+10%NaN 0.58ms->1.27ms (0.46x). Only wins when nbins is large vs n (per-call nanmean overhead dominates), which is not the ECE common case.
+        # Operator may spot the NaN bin but the numeric metrics would be silently wrong.
+        # bench-attempt-rejected (2026-07): fusing these two np.nanmean passes into a single scalar nan-aware loop over indices[lo:r] was bit-identical but SLOWER at
+        # typical n: the vectorized y_pred[indices[lo:r]] gather feeds np.nanmean a contiguous SIMD-friendly buffer, whereas the fused loop does two random-access gathers
+        # per element (poor cache locality). n=1e6/nbins=20 15.3ms->27.7ms (0.55x), n=1e5/nbins=20+10%NaN 0.58ms->1.27ms (0.46x). Only wins when nbins is large vs n
+        # (per-call nanmean overhead dominates), which is not the ECE common case.
         avg_x = np.nanmean(y_pred[indices[lo:r]])
         avg_y = np.nanmean(y_true[indices[lo:r]])
         pockets_predicted[i] = avg_x

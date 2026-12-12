@@ -30,8 +30,8 @@ from mlframe.training.composite.discovery._screening_tiny import (
 )
 
 
-# --------------------------------------------------------------------------- # Lead 1: KFold split cache -- bit-identity
 # --------------------------------------------------------------------------- #
+# Lead 1: KFold split cache -- bit-identity --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("n_rows,cv_folds,seed", [(200, 3, 42), (137, 5, 7), (1000, 4, 0)])
 def test_cached_splits_equal_fresh_kfold(n_rows, cv_folds, seed):
     """Cached fold indices are bit-identical to a fresh KFold.split, and independent of the feature VALUES (split is a pure function of n_rows)."""
@@ -111,8 +111,8 @@ def test_y_scale_rmse_bit_identical_across_repeated_specs():
     assert all(np.isfinite(r) for r in rmses)
 
 
-# --------------------------------------------------------------------------- # Lead 2: lightgbm-logger gate
 # --------------------------------------------------------------------------- #
+# Lead 2: lightgbm-logger gate --------------------------------------------------------------------------- #
 @pytest.mark.parametrize(
     "family,expected",
     [(None, True), ("lgb", True), ("lightgbm", True), ("LightGBM", True), ("linear", False), ("ridge", False), ("cb", False), ("xgb", False)],

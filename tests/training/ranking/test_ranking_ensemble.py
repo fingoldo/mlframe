@@ -119,7 +119,9 @@ class TestBorda:
             np.array([0.5, 0.3, 0.1]),
         ]
         out = ensemble_ranker_scores(scores_per_model, gids, method="borda")
-        # Item 0: rank 1 from each -> (3-1)*3 = 6 Item 1: rank 2 from each -> (3-2)*3 = 3 Item 2: rank 3 from each -> (3-3)*3 = 0
+        # Item 0: rank 1 from each -> (3-1)*3 = 6
+        # Item 1: rank 2 from each -> (3-2)*3 = 3
+        # Item 2: rank 3 from each -> (3-3)*3 = 0
         np.testing.assert_array_equal(out, np.array([6.0, 3.0, 0.0]))
 
     def test_matches_ranker_suite_borda_fuse_magnitude(self):

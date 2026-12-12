@@ -19,10 +19,11 @@ def hybrid_abs_mi_floor(scores: pd.DataFrame, min_abs_mi_frac: float, _h_y: floa
     legacy_floor = float(min_abs_mi_frac) * max_raw_baseline
     # Layer 27 noise-aware floor: use MEDIAN-based stats (robust to a few real signals dragging the mean up). On all-noise frames every baseline_mi sits in a tight
     # band, median + 3*MAD bounds the band tightly. On signal frames the true signal is an outlier above the noise band and median+3*MAD remains in the noise band, so
-    # the legacy ``frac * max(raw_baseline)`` dominates and legitimate signals qualify as before. Bonferroni-aware sigma scale: pure sqrt(2 ln 2p) under-counts the
-    # chi-square-like right tail of plug-in MI's noise distribution. Empirically n=1500 binary y with 10 bins produces noise MIs that exceed Gaussian tails by ~1-1.5
-    # sigma worth of probability mass. Anchor at the larger of: (a) Bonferroni for the candidate count, (b) a 5-sigma floor that bounds the chi-square right tail at
-    # ~1e-7 per slot. For 40 candidates this gives 5.0; for 1000 it gives ~5.8 (asymptotically Bonferroni-driven).
+    # the legacy ``frac * max(raw_baseline)`` dominates and legitimate signals qualify as before.
+    # Bonferroni-aware sigma scale: pure sqrt(2 ln 2p) under-counts the chi-square-like right tail of plug-in MI's noise distribution. Empirically n=1500 binary y
+    # with 10 bins produces noise MIs that exceed Gaussian tails by ~1-1.5 sigma worth of probability mass. Anchor at the larger of: (a) Bonferroni for the candidate
+    # count, (b) a 5-sigma floor that bounds the chi-square right tail at ~1e-7 per slot. For 40 candidates this gives 5.0; for 1000 it gives ~5.8 (asymptotically
+    # Bonferroni-driven).
     n_cands = int(raw_baselines.size)
     sigma_thresh = max(
         5.0,

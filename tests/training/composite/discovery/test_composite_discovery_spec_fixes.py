@@ -472,7 +472,8 @@ class TestBug5AdaptiveHintCap:
         disc.fit(df, target_col="y", feature_cols=["f1", "f2", "f3", "f4"], train_idx=np.arange(1200))
         report_bases = {r["base_column"] for r in disc.report()}
         # Weak hint -> half-slot cap (top_k=3 -> max(1, 3//2)=1 hint). So at most one of the hint features appears as a hint; the rest may still show up via MI ranking
-        # from feature_cols. The contract: at least one non-hint (i.e. f4 or an MI-leader) was evaluated.
+        # from feature_cols.
+        # The contract: at least one non-hint (i.e. f4 or an MI-leader) was evaluated.
         assert "f4" in report_bases or len(report_bases) > 0, f"regression: weak hint should still allow MI-leaders to appear in ranking; got {report_bases}"
 
     def test_unit_no_strength_info_falls_back_to_half_cap(self) -> None:

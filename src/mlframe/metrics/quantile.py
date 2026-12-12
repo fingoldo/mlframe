@@ -142,9 +142,10 @@ if _NUMBA_AVAILABLE:
                 sa[j] = a_arr[j]
             # Insertion sort by quantile value (stable, matches argsort tie order for the small K used in PIT diagrams); carry the paired alpha along. O(K^2), but K is the
             # number of predicted quantile levels in a PIT diagram (typically <=20, often <10), so K^2 is tiny and an njit argsort here would not pay -- left as the simple
-            # stable insertion sort. bench-attempt-rejected (2026-07): njit np.argsort dispatch above K~50 is 5-12x SLOWER even at K=200 (0.08x-0.18x, N=20k-50k) -- per-row
-            # argsort allocs an index array while this insertion sort is branch-predictable on the near-sorted predicted-quantile rows. See
-            # _benchmarks/bench_pit_argsort_large_k.py. Do not re-try an argsort threshold here.
+            # stable insertion sort.
+            # bench-attempt-rejected (2026-07): njit np.argsort dispatch above K~50 is 5-12x SLOWER even at K=200 (0.08x-0.18x, N=20k-50k) -- per-row argsort allocs an index
+            # array while this insertion sort is branch-predictable on the near-sorted predicted-quantile rows. See _benchmarks/bench_pit_argsort_large_k.py. Do not re-try an
+            # argsort threshold here.
             for j in range(1, k):
                 vq = sq[j]
                 va = sa[j]

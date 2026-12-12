@@ -49,10 +49,10 @@ def calculate_hits(self) -> np.ndarray:
     """
 
     # use nanpercentile so a NaN in shadow_feature_import (some boosters emit NaN for never-split features) doesn't poison the threshold. Pre-fix any single NaN made
-    # shadow_threshold == NaN, then ``X_feature_import > NaN`` returned all-False, silently rejecting every feature from the Boruta gate. Caveat (see class
-    # docstring): this threshold is the only signal separating real from random. Because shadows are independently permuted they carry NO joint structure, while real
-    # columns keep their finite-sample covariance structure; importance fit on one sample therefore ranks the top real-noise column above every shadow, so it gets a
-    # hit nearly every trial. Raising the percentile does NOT fix it; only INTERSECTION-mode cross-subsample stability (stability_subsamples>1,
+    # shadow_threshold == NaN, then ``X_feature_import > NaN`` returned all-False, silently rejecting every feature from the Boruta gate.
+    # Caveat (see class docstring): this threshold is the only signal separating real from random. Because shadows are independently permuted they carry NO joint
+    # structure, while real columns keep their finite-sample covariance structure; importance fit on one sample therefore ranks the top real-noise column above every
+    # shadow, so it gets a hit nearly every trial. Raising the percentile does NOT fix it; only INTERSECTION-mode cross-subsample stability (stability_subsamples>1,
     # stability_threshold=1.0) reliably drops it.
     shadow_threshold = np.nanpercentile(self.Shadow_feature_import_, self.percentile)
     # If EVERY shadow importance was NaN (degenerate input), nanpercentile also returns NaN; surface that loudly rather than silently rejecting all features.
@@ -440,11 +440,11 @@ def test_features(self, iteration: int) -> None:
 
     acceptance_p_values = self.binomial_H0_test(self.hits_, n=iteration, p=null_hit_p, alternative="greater")
 
-    # Only the ACCEPT side is calibrated to the shadow percentile; the REJECT side keeps the classic p=0.5 reference. Sharing ``null_hit_p`` across both tails (as a
-    # prior change did) collapses the reject test at the canonical MAX-shadow gate (percentile=100 -> null_hit_p~1e-9): H0 then expects ~0 hits, so a 0-hit noise
-    # column is consistent with it and NOTHING is ever rejected (every noise column lingers as tentative -> ``optimistic`` keeps it). A pure-noise column hits at
-    # ~null_hit_p << 0.5, so its hit count is significantly below 0.5*n and it is correctly rejected, while a borderline-redundant column (hit rate near 0.5) stays
-    # tentative - preserving Boruta's three-way verdict.
+    # Only the ACCEPT side is calibrated to the shadow percentile; the REJECT side keeps the classic p=0.5 reference.
+    # Sharing ``null_hit_p`` across both tails (as a prior change did) collapses the reject test at the canonical
+    # MAX-shadow gate (percentile=100 -> null_hit_p~1e-9): H0 then expects ~0 hits, so a 0-hit noise column is consistent with it and NOTHING is ever rejected (every
+    # noise column lingers as tentative -> ``optimistic`` keeps it). A pure-noise column hits at ~null_hit_p << 0.5, so its hit count is significantly below 0.5*n and
+    # it is correctly rejected, while a borderline-redundant column (hit rate near 0.5) stays tentative - preserving Boruta's three-way verdict.
     reject_hit_p = 0.5
     regect_p_values = self.binomial_H0_test(self.hits_, n=iteration, p=reject_hit_p, alternative="less")
 

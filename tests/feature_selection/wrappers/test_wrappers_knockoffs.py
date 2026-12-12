@@ -209,9 +209,10 @@ class TestK4_PlateauRule:
             n_features_selection_rule="one_se_max",  # explicit, no auto magic
         )
         rfecv.fit(Xdf, y)
-        # Behavioural contract: explicit 'one_se_max' must pick N within the 1-SE band of the best mean. We verify by recomputing the band. Recall floor: must beat the
-        # pre-fix 0.25 baseline (2 features picked, both informative by luck). Actual recall is data + sklearn-version dependent: with class_sep=2.0 the cv_std collapses,
-        # the 1-SE band shrinks to the best-mean N, and one_se_max picks argmax. Observed across sklearn 1.4-1.6:
+        # Behavioural contract: explicit 'one_se_max' must pick N within the 1-SE band of the best mean. We verify by recomputing the band.
+        # Recall floor: must beat the pre-fix 0.25 baseline (2 features picked, both informative by luck). Actual recall is data +
+        # sklearn-version dependent: with class_sep=2.0 the cv_std collapses, the 1-SE band shrinks to the best-mean N, and one_se_max picks argmax. Observed across
+        # sklearn 1.4-1.6:
         # recall in [0.375, 1.0] depending on which N the per-fold scores settled on. The behavioural contract that matters is "strictly better than the pre-fix 0.25";
         # pin to >0.25.
         names = set(rfecv.get_feature_names_out())

@@ -305,12 +305,13 @@ def _uniform_grid_step(grid) -> float:
 def _build_coarse_basis(z_tr: np.ndarray, grid: list[float]) -> list:
     """Coarse-grid sin/cos bases on TRAIN as ``(sin_centered, sin_ss, cos_centered, cos_ss)`` per grid frequency."""
     # Precompute the coarse-grid sin/cos bases on TRAIN once: they depend only on z, not y, so deflation iterations reuse them (cProfile: the per-freq np.sin/np.cos +
-    # np.corrcoef was the dominant cost at p=200; this drops the coarse sweep to a centered dot product per cached basis). bench-attempt-rejected (2026-06-13):
-    # batching the coarse-basis build (and the refine-peak scan) into one ``np.outer`` + matrix ``np.sin``/``np.cos`` eval LOSES at the scene train-slice sizes - the
-    # m*n temporary's allocation + memory-bandwidth cost dominates the saved per-call overhead (0.5-0.7x at n>=1100, only winning at n~533), and the ``axis=1``
-    # reduction shifts power by ~1e-12. benches:
-    # profiling/bench_coarse_basis_batched.py, profiling/bench_refine_peak_batched.py. The shipped win is the per-call no-alloc rewrite of ``_corr_sq_centered``
-    # instead. bench-attempt-rejected (2026-06-13): storing RAW sin/cos + centered SS (``raw@raw - sum(raw)^2/n``) to skip the two ``s - s.mean()`` / ``c - c.mean()``
+    # np.corrcoef was the dominant cost at p=200; this drops the coarse sweep to a centered dot product per cached basis).
+    # bench-attempt-rejected (2026-06-13): batching the coarse-basis build (and the refine-peak scan) into one ``np.outer`` + matrix ``np.sin``/``np.cos`` eval LOSES
+    # at the scene train-slice sizes - the m*n temporary's allocation + memory-bandwidth cost dominates the saved per-call overhead (0.5-0.7x at n>=1100, only winning
+    # at n~533), and the ``axis=1`` reduction shifts power by ~1e-12. benches:
+    # profiling/bench_coarse_basis_batched.py, profiling/bench_refine_peak_batched.py.
+    # The shipped win is the per-call no-alloc rewrite of ``_corr_sq_centered`` instead.
+    # bench-attempt-rejected (2026-06-13): storing RAW sin/cos + centered SS (``raw@raw - sum(raw)^2/n``) to skip the two ``s - s.mean()`` / ``c - c.mean()``
     # temporaries per freq (the same no-alloc identity shipped in ``_corr_sq_centered``) is bit-identical to ~1e-15 BUT NEUTRAL at the detector level: same-process
     # A/B of the full detector at n=1667 chirp48 was 3.645 -> 3.644ms (1.000x). The build is only ~37% of the detector and the alloc-savings are swamped by the
     # dominant sin/cos+dot cost. Isolated build-loop bench is pure noise (0.47x-2.35x scatter). bench: profiling/bench_coarse_basis_nocenter.py. Coarse-basis build

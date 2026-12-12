@@ -380,8 +380,8 @@ class TestScenarioEMixedBag:
     def test_default_recovers_at_least_two_winners(self, seed):
         """Default MRMR recovers >= 2 of (a-univariate, b-univariate, c1*c2 cross) and clears 0.80 AUC."""
         # 2026-06-02: mixed bag = two univariate He_2 signals (a, b) + one cross (c1*c2) + noise. With univariate-basis FE default-ON the DEFAULT MRMR recovers BOTH
-        # univariate winners (``a__He2`` + ``b__He2``) -- the two the substitution fix made the hybrid recover, now reached by default. Contract: the DEFAULT recovers >=
-        # 2 of the 3 winners + clears 0.80 AUC.
+        # univariate winners (``a__He2`` + ``b__He2``) -- the two the substitution fix made the hybrid recover, now reached by default.
+        # Contract: the DEFAULT recovers >= 2 of the 3 winners + clears 0.80 AUC.
         X, y = _build_mixed_bag(seed)
         Xtr, ytr, Xte, yte = _split(X, y.to_numpy(), n_tr=2000)
         mb = _fit_mrmr(Xtr, pd.Series(ytr), hybrid=False)

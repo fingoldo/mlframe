@@ -259,8 +259,9 @@ def maybe_apply_dummy_baselines_precomputed(
     try:
         dummy_baselines_config = dummy_baselines_config.model_copy(update={"enabled": False})
     except AttributeError:
-        # Defensive: when the config slot is plain dict / SimpleNamespace fall back to attribute set. Narrow except: only the failures that mean "not a pydantic / not
-        # attr-settable" object. A pydantic v2 frozen model raises ValidationError on attribute set; treat the same.
+        # Defensive: when the config slot is plain dict / SimpleNamespace fall back to attribute set.
+        # Narrow except: only the failures that mean "not a pydantic / not attr-settable" object.
+        # A pydantic v2 frozen model raises ValidationError on attribute set; treat the same.
         try:
             dummy_baselines_config.enabled = False
         except (AttributeError, TypeError) as _set_err:

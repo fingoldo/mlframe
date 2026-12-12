@@ -248,8 +248,8 @@ def intention_to_treat_mean(values: Sequence[Optional[float]], base_rate_value: 
 # effect its own seed count could have resolved, so the reporting layer has to be able to ask for it without the power report importing the reporting layer back.
 # ---------------------------------------------------------------------------------------------
 
-# Planning defaults. Two-sided, conventional 80% power, and the effect grid spans the range the pre-registration cares about: 0.002 is below any practical
-# relevance, 0.02 is a difference a practitioner would act on without statistics.
+# Planning defaults. Two-sided, conventional 80% power, and the effect grid spans the range the
+# pre-registration cares about: 0.002 is below any practical relevance, 0.02 is a difference a practitioner would act on without statistics.
 DEFAULT_ALPHA = 0.05
 DEFAULT_POWER = 0.80
 DEFAULT_EFFECT_GRID: Tuple[float, ...] = (0.002, 0.005, 0.010, 0.020, 0.050)

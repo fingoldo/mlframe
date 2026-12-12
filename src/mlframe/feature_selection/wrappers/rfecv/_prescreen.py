@@ -23,7 +23,8 @@ def _prescreen_mrmr(self, X, y, candidate_features):
     _topk = effective_knob(self, "prescreen_top_k")
     # mRMR pre-screening (TODO from pre-Wave-1 high-priority):
     # use the existing ``mlframe.feature_selection.filters.mrmr.MRMR`` to pick the top-K features by min-redundancy / max-relevance MI ranking before the RFECV outer
-    # loop. Best when p >> n (e.g. p >= 5000). Cost: O(p^2) MRMR vs O(p * iter) backward elimination - net win when p >= 5000.
+    # loop. Best when p >> n (e.g. p >= 5000).
+    # Cost: O(p^2) MRMR vs O(p * iter) backward elimination - net win when p >= 5000.
     try:
         from mlframe.feature_selection.filters.mrmr import MRMR
     except ImportError as exc:

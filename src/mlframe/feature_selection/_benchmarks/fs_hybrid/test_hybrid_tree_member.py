@@ -181,8 +181,9 @@ def test_bizvalue_tree_member_lifts_interaction_auc():
     # (measured: off-AUC 0.961 with the default cap), and the claim's premise (off-AUC near chance) no longer holds.
     a_off = auc(HybridSelector(vote=1, use_fe=True, use_tree_member=False, mrmr_synergy_cap=0, random_state=1))
     a_on = auc(HybridSelector(vote=1, use_fe=True, use_tree_member=True, mrmr_synergy_cap=0, random_state=1))
-    # The pure-interaction a*b is invisible to a LINEAR model unless the product is engineered; in the wide regime only the tree member supplies it, so off-AUC is
-    # near chance for logit and on-AUC recovers it -- a clear lift. Spec: the tree member must lift linear-downstream AUC by at least 0.03 on wide interaction data.
+    # The pure-interaction a*b is invisible to a LINEAR model unless the product is engineered; in the wide regime
+    # only the tree member supplies it, so off-AUC is near chance for logit and on-AUC recovers it -- a clear lift.
+    # Spec: the tree member must lift linear-downstream AUC by at least 0.03 on wide interaction data.
     if not (a_on >= a_off + 0.03):
         raise AssertionError(f"tree member should lift linear-downstream AUC on wide interaction data: {a_off:.3f} -> {a_on:.3f}")
 

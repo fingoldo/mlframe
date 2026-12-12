@@ -225,10 +225,10 @@ def recommend_boosting_regression_loss(
         mad, scale = _robust_residual_scale(y_target)
         xgb_huber_slope = huber_delta_for_scale(scale)
         # CB: switch overfit detector from Iter (constant-magnitude gradient stops ES at iter=1 on small-residual composite targets) to IncToDec with a small p-value so
-        # tiny absolute improvements still count as progress. NOTE: CB canonizes ``od_wait`` and ``early_stopping_rounds`` into the SAME parameter group and raises
-        # CatBoostError when both are passed. The base CB params already set ``early_stopping_rounds`` (from helpers.CB_GENERAL_PARAMS), so we use that key here --
-        # semantically equivalent to od_wait, no collision. Pre-fix this dict set ``od_wait`` directly and blew up with "only one of the parameters od_wait,
-        # early_stopping_rounds should be initialized" on every CB fit.
+        # tiny absolute improvements still count as progress.
+        # NOTE: CB canonizes ``od_wait`` and ``early_stopping_rounds`` into the SAME parameter group and raises CatBoostError when both are passed. The base CB params
+        # already set ``early_stopping_rounds`` (from helpers.CB_GENERAL_PARAMS), so we use that key here -- semantically equivalent to od_wait, no collision. Pre-fix
+        # this dict set ``od_wait`` directly and blew up with "only one of the parameters od_wait, early_stopping_rounds should be initialized" on every CB fit.
         cb_extra = {
             "od_type": "IncToDec",
             "od_pval": 1e-5,

@@ -142,9 +142,9 @@ class EngineeredRecipe:
 
     name: str
     # T1#3 #1 Hermite recipe: ``"hermite_pair"`` kind carries ``coef_a``, ``coef_b``, ``basis``, ``bin_func_name``, ``preprocess_a``, ``preprocess_b``, ``degree_a``,
-    # ``degree_b`` in ``extra``. The 88-min Optuna best_res is now reproducible at predict-time. Layer 23: ``orth_univariate`` carries (src_names=(c,), extra={basis,
-    # degree}); ``orth_pair_cross`` carries (src_names=(c_i, c_j), extra={basis_i, basis_j, deg_a, deg_b}). Replay is closed-form from the source column(s) alone - no
-    # y reference is captured at fit time, so transform() is leakage-free by construction.
+    # ``degree_b`` in ``extra``. The 88-min Optuna best_res is now reproducible at predict-time.
+    # Layer 23: ``orth_univariate`` carries (src_names=(c,), extra={basis, degree}); ``orth_pair_cross`` carries (src_names=(c_i, c_j), extra={basis_i, basis_j,
+    # deg_a, deg_b}). Replay is closed-form from the source column(s) alone - no y reference is captured at fit time, so transform() is leakage-free by construction.
     kind: Literal["unary_credit", "unary_credit_product", "unary_binary", "factorize", "hermite_pair", "target_encoding", "cluster_aggregate", "orth_univariate", "orth_pair_cross", "orth_triplet_cross", "orth_quadruplet_cross", "orth_spline", "orth_fourier", "orth_diff_basis", "orth_cluster_basis", "mi_greedy_transform", "kfold_target_encoded", "count_encoded", "frequency_encoded", "cat_num_residual", "missing_indicator", "missingness_count", "missingness_pattern", "pairwise_ratio", "grouped_delta", "lagged_diff", "grouped_agg", "composite_group_agg", "grouped_quantile", "target_aware_group_bin", "cat_pair_cross", "numeric_rounding", "digit_extract", "temporal_expanding", "temporal_rolling", "temporal_lag", "modular", "pairwise_modular", "pairwise_integer_lattice", "row_argmax", "conditional_gate", "group_distance", "rare_category", "conditional_residual", "rankgauss", "hinge_basis", "orth_wavelet", "binned_numeric_agg", "conditional_dispersion", "cat_triple_cross", "conditional_quantile_rank", "ordinal_pattern_te", "random_fourier", "sir_direction", "lof_score", "mahalanobis_density", "offset_product", "oof_warp1d", "row_stat", "oof_cell2d"]
     src_names: tuple[str, ...]
     unary_names: tuple[str, ...] = ()
@@ -243,10 +243,10 @@ class EngineeredRecipe:
         return _replace(self, extra=_merged)
 
     def __hash__(self) -> int:
-        # Name-based hash (names are unique per fit), since ``extra: dict`` is mutable and would normally disable __hash__. Hardening: __eq__ (above) walks the ``extra``
-        # dict content (incl. ndarrays via np.array_equal). Hash key (kind, name) is NARROWER than equality, so two recipes with same (kind, name) but different ``extra``
-        # collide on the same hash bucket but DON'T compare equal. That's a valid hash-eq pair (equal-implies-equal-hash holds), but it WOULD trigger an O(N) bucket scan
-        # if recipes were ever stored in a set/dict-key with name collisions on different content. Contract: callers MUST NOT use ``EngineeredRecipe`` instances as
-        # dict/set keys when the same ``name`` can carry different ``extra``; use ``recipe.name`` (the string) as the dict key instead. All current callers store recipes
-        # as dict VALUES (engineered_recipes[r.name] = r).
+        # Name-based hash (names are unique per fit), since ``extra: dict`` is mutable and would normally disable __hash__.
+        # Hardening: __eq__ (above) walks the ``extra`` dict content (incl. ndarrays via np.array_equal). Hash key (kind, name) is NARROWER than equality, so two recipes
+        # with same (kind, name) but different ``extra`` collide on the same hash bucket but DON'T compare equal. That's a valid hash-eq pair (equal-implies-equal-hash
+        # holds), but it WOULD trigger an O(N) bucket scan if recipes were ever stored in a set/dict-key with name collisions on different content.
+        # Contract: callers MUST NOT use ``EngineeredRecipe`` instances as dict/set keys when the same ``name`` can carry different ``extra``; use ``recipe.name`` (the
+        # string) as the dict key instead. All current callers store recipes as dict VALUES (engineered_recipes[r.name] = r).
         return hash((self.kind, self.name))

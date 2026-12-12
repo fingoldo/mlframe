@@ -376,8 +376,9 @@ def _train_model_with_f_trainer_boundary_regardless_which(_is_pandas, model_type
         _decategorise_for_text_or_emb = [c for c in _cat_dtype_cols if c in _text_set or c in _emb_set]
         if _decategorise_for_text_or_emb:
             # Shallow copy: every site below reassigns whole columns (train_df[_c] = ...), never mutates a column's buffer in place, so a deep copy of train/eval frames here
-            # is unnecessary (frames here can be 100+GB). Always copy: a ``_mlframe_filled`` frame can be the shared training frame another model reads next, so the flag
-            # cannot be trusted to mean "private to this call".
+            # is unnecessary (frames here can be 100+GB).
+            # Always copy: a ``_mlframe_filled`` frame can be the shared training frame another model reads next,
+            # so the flag cannot be trusted to mean "private to this call".
             train_df = train_df.copy(deep=False)
             for _c in _decategorise_for_text_or_emb:
                 # Use ``astype("string").fillna(sentinel)`` so OOV-null cells (from the train+val joint Enum cast, strict=False on test) don't surface as NaN -- CB rejects NaN in

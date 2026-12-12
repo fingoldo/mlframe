@@ -491,10 +491,10 @@ def _conditional_cpu_null(inp: _NullInputs, sup: _StratifiedSupport, nperm: int,
     # no batching shortcut available on the CPU path (unlike GPU, where the batching win comes from eliminating N kernel-launch overheads, not from vectorising the
     # sort itself). RE-MEASURED (bench_argsort_batch.py, paired/interleaved trials, n=8000/25 strata-conditioned perms, verdict was previously caveated as measured
     # under heavy concurrent load): batched median 1.43x SLOWER, 14/15 interleaved trials slower, min-of-trial ratio 1.50x slower -- the earlier verdict holds
-    # regardless of machine load; the caveat is resolved, this is final. Left as the simple per-perm loop. Intentional float64: permutation-null accumulator compared
-    # against the f64 observed CMI. The shuffles of a block are built in one parallel kernel (the sort of each is the dearest line of this loop); the keys of a block
-    # are drawn at once, which is the stream of the per-permutation draws (a generator fills an (m, n) request row by row), and the kernel sorts them as
-    # ``np.argsort(..., kind="stable")`` does, so every shuffle and every null value is unchanged.
+    # regardless of machine load; the caveat is resolved, this is final. Left as the simple per-perm loop.
+    # Intentional float64: permutation-null accumulator compared against the f64 observed CMI.
+    # The shuffles of a block are built in one parallel kernel (the sort of each is the dearest line of this loop); the keys of a block are drawn at once, which is the stream of the per-permutation
+    # draws (a generator fills an (m, n) request row by row), and the kernel sorts them as ``np.argsort(..., kind="stable")`` does, so every shuffle and every null value is unchanged.
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
     from ._numba_utils import within_stratum_shuffles

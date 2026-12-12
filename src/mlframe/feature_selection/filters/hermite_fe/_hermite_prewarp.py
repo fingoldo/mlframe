@@ -259,12 +259,13 @@ def warm_start_als_seed(B_a: np.ndarray, B_b: np.ndarray, y: np.ndarray,
     # FULL-COLUMN-RANK system equals the normal-equations solve ``solve(AᵀA, Aᵀy)``, which is ~1.24x (n=2k) to ~1.84x (n=30k, d=3) faster here and agrees to ~1e-13 on
     # the coefficients (the orthogonal-polynomial basis columns scaled by ``g_norm``/``f_norm`` stay well-conditioned, so AᵀA is far from singular). The tiny solve
     # falls back to the exact SVD lstsq on a rank-deficient ``LinAlgError`` so a degenerate operand basis is still handled bit-for-bit as before. bench: bench_als.py.
-    # GPU-RESIDENCY bench-note (iter17): warm_start_als_seed + its _als_solve stay CPU. F2 100k cProfile: warm_start_als_seed 0.497s tottime / 0.957s cum over 89
-    # calls; _als_solve 0.325s over 623 calls - ~1.5-3% of the 31.6s WALL. NOT resident-routable on this HW: each seed is a strictly SEQUENTIAL rank-1 ALS sweep (1
-    # init + iters*2 = 7 dependent solves; g depends on cb, f on ca, next cb on f), so there is no batch axis - a cupy twin would H2D a tiny (n x degree+1<=5) design
-    # and run solve(AtA, At b) on a 5x5 normal-eq system 623 separate times. The GEMM is (5x5) and the solve is 5x5: every kernel is below the GTX 1050 Ti launch+H2D
-    # crossover (the cmi/maxT residents only won by batching THOUSANDS of cols into one resident call; here the inner dim is ~4 and the sweep can't be unrolled across
-    # seeds without restructuring the whole CMA-ES warm-start driver). Already at the CPU optimum (normal-eq, 1.24-1.84x over lstsq).
+    # GPU-RESIDENCY bench-note (iter17): warm_start_als_seed + its _als_solve stay CPU.
+    # F2 100k cProfile: warm_start_als_seed 0.497s tottime / 0.957s cum over 89 calls; _als_solve 0.325s over 623 calls - ~1.5-3% of the 31.6s WALL. NOT
+    # resident-routable on this HW: each seed is a strictly SEQUENTIAL rank-1 ALS sweep (1 init + iters*2 = 7 dependent solves; g depends on cb, f on ca, next cb on
+    # f), so there is no batch axis - a cupy twin would H2D a tiny (n x degree+1<=5) design and run solve(AtA, At b) on a 5x5 normal-eq system 623 separate times. The
+    # GEMM is (5x5) and the solve is 5x5: every kernel is below the GTX 1050 Ti launch+H2D crossover (the cmi/maxT residents only won by batching THOUSANDS of cols
+    # into one resident call; here the inner dim is ~4 and the sweep can't be unrolled across seeds without restructuring the whole CMA-ES warm-start driver). Already
+    # at the CPU optimum (normal-eq, 1.24-1.84x over lstsq).
     try:
         # Initialise g(b) from a plain 1-D least-squares fit on the b-basis.
         cb = _als_solve(B_b, yc)
@@ -413,9 +414,9 @@ def fit_pair_prewarp_als(
         Ba = build_basis_matrix(basis, za, deg)
         Bb = build_basis_matrix(basis, zb, deg)
         # ``x_a``/``x_b`` are passed for call-site symmetry only; the ALS sweep does NOT robustify (bench-attempt-rejected, see warm_start_als_seed) so this stays
-        # byte-identical to legacy OLS-ALS. No ``robust_fit`` provenance is set on the returned specs: the ALS coefficients are plain least-squares. DEVICE-BORN design
-        # (H2D collapse): za/zb are already the standardised columns built ONCE above; pass them + basis so the resident GPU branch rebuilds Ba/Bb on device (the ~374MB
-        # matrix upload collapses to the two tiny (n,) columns). The CPU path uses the host Ba/Bb built above.
+        # byte-identical to legacy OLS-ALS. No ``robust_fit`` provenance is set on the returned specs: the ALS coefficients are plain least-squares.
+        # DEVICE-BORN design (H2D collapse): za/zb are already the standardised columns built ONCE above; pass them + basis so the resident GPU branch rebuilds Ba/Bb on
+        # device (the ~374MB matrix upload collapses to the two tiny (n,) columns). The CPU path uses the host Ba/Bb built above.
         coef_a, coef_b = warm_start_als_seed(Ba, Bb, yf, iters=3, x_a=xa, x_b=xb, z_a=za, z_b=zb, basis=basis)
     except (np.linalg.LinAlgError, ValueError) as _exc:
         logger.warning("fit_pair_prewarp_als fell back to its default after %s", type(_exc).__name__)

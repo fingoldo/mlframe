@@ -832,8 +832,8 @@ def _batched_marginal_counts(X, Kx):
 
 # LAUNCH-FUSION: per-column joint ENTROPY+NNZ in ONE launch - the per-column analogue of the single-joint ``joint_entropy2``. The conditional CMI path fired
 # _batched_joint_counts2 (atomicAdd launch -> global (K, Kx*Kb) f64 counts) THEN _rows_entropy_and_k (a second launch reducing that matrix) for BOTH the (x,z) and
-# (x,y*z) joints (4 launches + 2 large f64 intermediates / fit). This kernel runs ONE BLOCK PER COLUMN: build that column's (Kx*Kb) histogram in SHARED uint, then
-# fused shared tree-reduce -> (h_k, k_k). Counts are identical (same flat key (col,x,b)->x*Kb+b): the same nnz, and entropies within a few ULP of the
-# count-then-reduce path (the cells are summed in another order; relative <= 4.4e-16 measured). Over the shared-memory limit ``batched_joint_entropy2_g`` keeps
-# the same loop and reduction with each block's histogram in a global scratch slice (G x M instead of the K x M count buffer), reused column after column so it
-# stays in L2.
+# (x,y*z) joints (4 launches + 2 large f64 intermediates / fit). This kernel runs ONE BLOCK PER
+# COLUMN: build that column's (Kx*Kb) histogram in SHARED uint, then fused shared tree-reduce -> (h_k, k_k).
+# Counts are identical (same flat key (col,x,b)->x*Kb+b): the same nnz, and entropies within a few ULP of the count-then-reduce path (the cells are summed in
+# another order; relative <= 4.4e-16 measured). Over the shared-memory limit ``batched_joint_entropy2_g`` keeps the same loop and reduction with each
+# block's histogram in a global scratch slice (G x M instead of the K x M count buffer), reused column after column so it stays in L2.

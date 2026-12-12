@@ -175,11 +175,12 @@ def _paired_bootstrap_vs_runner_up(
         if deltas is None:
             return None
 
-    # For minimize metrics: strongest wins iff strongest_val < runner_up_val -> delta = (strongest - runner_up) < 0. P(strongest beats) = mean(delta < 0). For
-    # maximize metrics: strongest wins iff strongest > runner_up -> delta = (runner_up - strongest) < 0. Same condition. Laplace add-one smoothing: a naive
-    # ``mean(delta < 0)`` reports the impossible 0.0 / 1.0 certainty when the strongest wins (or loses) every resample, yet the observed split is itself only one draw
-    # under the resampling distribution. ``(#wins + 1) / (n + 2)`` keeps the fraction strictly inside (0, 1) on a clean sweep at BOTH ends (a one-sided ``+1/(n+1)``
-    # would still hit 1.0 on an all-win sweep), so a downstream "strongest beats with probability 1.0" tie-verdict is never manufactured.
+    # For minimize metrics: strongest wins iff strongest_val < runner_up_val -> delta = (strongest - runner_up) < 0. P(strongest beats) = mean(delta < 0).
+    # For maximize metrics: strongest wins iff strongest > runner_up -> delta = (runner_up - strongest) < 0. Same condition.
+    # Laplace add-one smoothing: a naive ``mean(delta < 0)`` reports the impossible 0.0 / 1.0 certainty when the strongest wins (or loses) every resample, yet the
+    # observed split is itself only one draw under the resampling distribution. ``(#wins + 1) / (n + 2)`` keeps the fraction strictly inside (0, 1) on a clean sweep
+    # at BOTH ends (a one-sided ``+1/(n+1)`` would still hit 1.0 on an all-win sweep), so a downstream "strongest beats with probability 1.0" tie-verdict is never
+    # manufactured.
     n_deltas = deltas.shape[0]
     n_wins = int(np.count_nonzero(deltas < 0))
     p_strongest_beats = (n_wins + 1.0) / (n_deltas + 2.0)

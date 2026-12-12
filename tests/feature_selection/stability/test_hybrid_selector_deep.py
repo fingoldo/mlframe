@@ -57,8 +57,9 @@ def _linear_frame(n=700, seed=0, p_inf=4, p_noise=8):
     return pd.DataFrame(np.column_stack([Xi, Xn]), columns=cols), pd.Series(y), cols[:p_inf]
 
 
-# =========================================================================== (a) PURE _admit_tree_products gate logic No model fit: inject fi_ /
-# _tree_prod_pairs_ / _tree_prod_names_ / _tree_op_ by hand and assert the three gate rules admit DIFFERENT subsets on FI fixtures designed to discriminate them.
+# =========================================================================== (a) PURE _admit_tree_products gate logic
+# No model fit: inject fi_ / _tree_prod_pairs_ / _tree_prod_names_ / _tree_op_ by hand and assert the three gate rules
+# admit DIFFERENT subsets on FI fixtures designed to discriminate them.
 
 
 def _admit(gate, fi, pairs, names, relevant, raw_cols):

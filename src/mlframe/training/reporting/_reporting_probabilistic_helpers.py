@@ -216,8 +216,9 @@ def _report_probabilist_pr_auc_alone_gpu(group_ids, classes, is_multilabel, targ
                 _y_true_NK = (targets == classes[1]).astype(np.int8)[:, None]
                 _y_score_NK = probs[:, [1]]
             else:
-                # Multiclass: K columns, one-vs-rest. bench-attempt-rejected (_benchmarks/bench_report_one_hot.py): an arange-scatter one-hot loses here -- raw report labels need
-                # a label->col map first; with it, scatter=0.35x col_stack at n=100k/K=5.
+                # Multiclass: K columns, one-vs-rest.
+                # bench-attempt-rejected (_benchmarks/bench_report_one_hot.py): an arange-scatter one-hot loses here -- raw report labels need a label->col map first; with it,
+                # scatter=0.35x col_stack at n=100k/K=5.
                 _y_true_NK = np.column_stack([(targets == c).astype(np.int8) for c in classes])
                 _y_score_NK = probs
             roc_batch, pr_batch = compute_batch_aucs(_y_true_NK, _y_score_NK)

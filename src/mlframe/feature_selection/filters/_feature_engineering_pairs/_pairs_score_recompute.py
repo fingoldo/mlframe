@@ -431,9 +431,9 @@ def _score_one_pair_step3_step2_transformations_pair_st(
         # ``bin_func`` produces NaN/+-inf on extreme Optuna-picked params (overflow in mul/exp, divide-by-zero in log); the downstream nan_to_num + MI gate already
         # sanitise, so the bare numpy RuntimeWarnings carry zero diagnostic value. Suppress them for the whole binary-transform sweep: entering np.errstate per inner
         # iteration cost ~6.8us/iter (measured ~490ms over 72k iters), dwarfing the bin_func work itself; one context per pair-comb removes that. numba kernels
-        # (discretize/mi_direct) ignore errstate and nan_to_num emits nothing, so the wider scope is value-identical. RECOMPUTE PATH (L-24): the per-column quantile
-        # binning of this pair's candidates runs as ONE batch over the pair's columns (bit-identical to the per-column discretize_array, parallel over columns), instead
-        # of one np.quantile per candidate.
+        # (discretize/mi_direct) ignore errstate and nan_to_num emits nothing, so the wider scope is value-identical.
+        # RECOMPUTE PATH (L-24): the per-column quantile binning of this pair's candidates runs as ONE batch over the pair's
+        # columns (bit-identical to the per-column discretize_array, parallel over columns), instead of one np.quantile per candidate.
         _pair_codes = _maybe_pair_batch_codes(_need_recompute_map, binary_transformations, param_a, param_b, quantization_nbins, quantization_dtype, st)
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             for bin_func_name, bin_func in binary_transformations.items():

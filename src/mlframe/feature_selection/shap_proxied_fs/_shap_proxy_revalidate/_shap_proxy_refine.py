@@ -161,15 +161,15 @@ class _RevalRun:
         # UCB batched dispatch (iter34): evaluate proxy-ranked candidates in batches; stop once the running winner provably beats every remaining candidate's UCB lower
         # bound. Determinism: within-batch joblib results are zipped back to the (cols, seed) tuples we dispatched, ties in proxy ordering are broken by the original
         # candidate index (kind="stable" argsort), and ALL seeds are sampled BEFORE the gate decides any batch - so n_candidates_evaluated is the only variable between
-        # UCB and the legacy path; ranked entries for evaluated candidates are bit-identical given identical seed + cache state. Intentional float64: shap-package import
-        # boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
+        # UCB and the legacy path; ranked entries for evaluated candidates are bit-identical given identical seed + cache state.
+        # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
         proxy_losses_arr = np.asarray([float(c[0]) for c in candidates], dtype=np.float64)
         # ``candidate_score`` (iter34): the caller's already-computed per-candidate score (corrector-predicted honest loss when the bias corrector fit cleanly, raw
         # proxy_loss otherwise). The facade computes this for ordering anyway; passing it through lets the UCB lower bound work on the honest scale instead of the
         # cheap-but-tightly-clustered proxy_loss. With ``candidate_score`` supplied, the gate compares un-evaluated score + slack against the running best stable score;
         # the slack auto-calibrates the residual gap. When ``None`` (standalone tests, legacy callers), falls back to raw proxy_loss - the gate still works but may rarely
-        # fire on regimes whose proxy_loss spread is too tight to discriminate (corrector-aware score widens the spread). Intentional float64: shap-package import
-        # boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
+        # fire on regimes whose proxy_loss spread is too tight to discriminate (corrector-aware score widens the spread).
+        # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
         self.score_arr = np.asarray(candidate_score, dtype=np.float64) if candidate_score is not None else proxy_losses_arr
         # Use the CALLER'S order (the facade already sorts top_n by bias-corrector + uncertainty score, which is a strictly stronger ordering than raw proxy_loss alone).
         # Re-sorting on proxy_loss here would unwind that work and surrender the corrector's per-candidate trust signal - the very signal the trust-guard pays its 60+
@@ -327,9 +327,9 @@ class _RevalRun:
 
     def baseline_payload(self, best_idx: Any, paired_info: dict[str, Any]) -> dict[str, Any]:
         """Same-size random-subset baseline for the winner (winner's-curse context) plus the UCB / paired-one-SE diagnostics."""
-        # Same-size (in member columns) random-subset baseline for the winner (winner's-curse context). RF1: only meaningful when the winner is strictly smaller than the
-        # full feature set; when k >= f the "random" sample would BE the whole feature set, so the baseline equals the all-features model and carries no winner's-curse
-        # signal - skip it (baseline stays None) rather than report a tautology.
+        # Same-size (in member columns) random-subset baseline for the winner (winner's-curse context).
+        # RF1: only meaningful when the winner is strictly smaller than the full feature set; when k >= f the "random" sample would BE the whole feature set, so the
+        # baseline equals the all-features model and carries no winner's-curse signal - skip it (baseline stays None) rather than report a tautology.
         baseline: dict[str, Any] | None = None
         if best_idx:
             k = len(_expand(best_idx, self.unit_to_members))

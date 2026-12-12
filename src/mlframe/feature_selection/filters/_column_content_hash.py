@@ -174,7 +174,7 @@ def _frame_hashes_device(frame: Any, names: Any, views: list, rows: Any) -> "np.
         return None
     # each column is read in place through its pointer and element stride (no copy of a strided view), float32 and double in the same launch; the rows subset is gathered
     # inside the kernel
-    if any(c.strides[0] <= 0 or c.strides[0] % c.itemsize for c in cols):
+    if any(c.strides[0] <= 0 or c.strides[0] % c.itemsize != 0 for c in cols):
         return None  # a reversed or byte-misaligned view: the host hashes it
     out_d = cp.empty((len(cols), 2), dtype=cp.uint64)
     if not n:

@@ -88,8 +88,9 @@ def _extval_host_buffer(param_a, _ev_param_bs, _ev_op_codes, _ev_bin_funcs, _ev_
             )
         # NJIT materialise: ALL (ext x op) candidate columns in one nogil kernel (bit-identical to the numpy bin_funcs; see ``_materialise_extval_njit``). Column order
         # ext-outer/op-inner == the numpy ``for ext: for bin_func`` order, so the discretise + MI + max reduction below is unchanged. ``param_a`` may be a float32 buffer
-        # slice; the kernel upcasts per-element to float64. bench-attempt-rejected (2026-06-07): "drop the _ev_pb_mat repack" (Q7). The external-factor columns are
-        # DISTINCT memoised arrays (_extval_raw_col per var) so they genuinely must be assembled into a 2-D matrix for the njit kernel; there is no view to substitute.
+        # slice; the kernel upcasts per-element to float64.
+        # bench-attempt-rejected (2026-06-07): "drop the _ev_pb_mat repack" (Q7). The external-factor columns are DISTINCT memoised arrays (_extval_raw_col per var) so
+        # they genuinely must be assembled into a 2-D matrix for the njit kernel; there is no view to substitute.
         _ev_pb_mat = _packed_factor_matrix(_ev_param_bs, n_rows)
         _materialise_extval_njit(
             np.ascontiguousarray(param_a),

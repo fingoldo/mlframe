@@ -448,14 +448,15 @@ def ksg_lnc_mi(
         if uniq_y_count / n < float(min_y_unique_frac):
             # Use mixed-KSG (Gao 2017) which is calibrated for discrete-mixed data; LNC adds no benefit and inflates the floor on such inputs.
             return mixed_ksg_mi(x, y, k=int(k), intens=intens, seed=seed)
-    # Tie-breaking noise (NPEET_LNC line 47). Centred first (MI is shift-invariant): an absolute 1e-10 vanishes next to values above ~1e6, leaving the ties in place.
+    # Tie-breaking noise (NPEET_LNC line 47).
+    # Centred first (MI is shift-invariant): an absolute 1e-10 vanishes next to values above ~1e6, leaving the ties in place.
     x = (x - float(np.mean(x))) + intens * rng.standard_normal(n)
     y = (y - float(np.mean(y))) + intens * rng.standard_normal(n)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     xy = stack_columns([x, y]).astype(np.float64)
     _d_k, idx_k = knn_chebyshev_2d(xy, k)
-    # Per-axis marginal distances d_x, d_y to k-th nearest neighbour in joint (NOT the joint L-inf radius). Reference lines 128-131. Intentional float64: KSG
-    # estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
+    # Per-axis marginal distances d_x, d_y to k-th nearest neighbour in joint (NOT the joint L-inf radius). Reference lines 128-131.
+    # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     dvec_x = np.zeros(n, dtype=np.float64)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     dvec_y = np.zeros(n, dtype=np.float64)

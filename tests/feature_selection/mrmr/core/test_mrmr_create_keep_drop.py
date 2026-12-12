@@ -395,9 +395,10 @@ def _F4(seed, n):
 
 # b is a SHARED operand (in both terms) so it carries independent signal and may legitimately survive raw; only a and d/e are pure-drop. keep encodes the two
 # composites; b is allowed to stay (NOT in drop). The (a, b) keep does not exclude d: the additive-fusion policy (test_f2_single_compound) fuses the additive
-# terms into ONE compound, add(a**2/b, sin(d), ...), which legitimately carries the ratio. SURROGATE-FORM VERDICT (2026-06-08, P4b): the surrogate forms are CLEAN
-# and reachable -- at n=5000 the FE builds div(sqr(a),neg(b)) (=a^2/b) covering {a,b} and mul(qubed(b),sin(d)) (a monotone-equivalent of log(b)*sin(d),
-# MI-interchangeable on b>0) covering {b,d}; BOTH keeps are satisfied and NO extra operand is pulled into the keep features. The residual is
+# terms into ONE compound, add(a**2/b, sin(d), ...), which legitimately carries the ratio.
+# SURROGATE-FORM VERDICT (2026-06-08, P4b): the surrogate forms are CLEAN and reachable -- at n=5000 the FE builds div(sqr(a),neg(b)) (=a^2/b) covering {a,b} and
+# mul(qubed(b),sin(d)) (a monotone-equivalent of log(b)*sin(d), MI-interchangeable on b>0) covering {b,d}; BOTH keeps are satisfied and NO extra operand is pulled
+# into the keep features. The residual is
 # (i) raw a/d operand retention + (ii) a noise-FE col add(sin(d),log(e)) dragging e in at
 # n=5000, and at large n the composites stop being built and raw a/b/d are kept (class-3 divisor/operand residual gain) (formerly an xfail at BROAD_N). The
 # surrogate form is NOT a vocabulary limit and needs no fix.
@@ -972,9 +973,8 @@ def _fit_and_eval(formula, n, fe_max_steps=1):
 #      more steps / more rows) -- NOT a default unary re-tune -- is the only lever, so
 #      these stay xfail-with-reason, not green-by-relaxation.
 #
-# Each non-pass cell below carries its class + the verified reason. Class (1) cells
-# now PASS (the fix); classes (2)/(3)/(4) are xfailed with their specific cause so
-# the suite is honest about WHY each is expected, never padded green.
+# Each non-pass cell below carries its class + the verified reason. Class (1) cells now PASS (the fix); classes (2)/(3)/(4) are xfailed with their specific cause
+# so the suite is honest about WHY each is expected, never padded green.
 # Documented non-pass cells: (formula, n) -> verified reason. Empty on purpose. The residual rescue (``fe_residual_rescue_enable``) judges columns on held-out predictive error: it admits the terms
 # the rank-MI greedy cannot see (pair tables of the residual, weak real operands) and, under ``redundancy_policy='drop'``, prunes the columns that carry nothing the rest of the selection lacks
 # (engineered columns and unattached raws by the held-out free-form residual; raw operands of an engineered column unless they improve a LINEAR model out of sample). The earlier xfails were

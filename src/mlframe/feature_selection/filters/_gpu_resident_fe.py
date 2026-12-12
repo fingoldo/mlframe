@@ -79,7 +79,8 @@ logger = logging.getLogger(__name__)
 # int codes, the (n,K) D2H disc AND the noise-gate's (n,K) d_base / (rows*n*K) flat index are NEVER materialised (Option F1 recompute-not-store + #3 atomic hist).
 # BIT-IDENTICAL (maxdiff 0, argmax match) -> selection EXACT; measured GTX 1050 Ti K=384 nperm=25: 100k 2.16x +3.0x less peak GPU mem, 300k 2.15x +2.75x, 1M 3.39x
 # +2.26x. ``grand_fused_pair_mi_fused`` (default ON via MLFRAME_FE_GPU_GRAND_FUSION); the non-fused body is the exact fallback when the shared hist overflows the
-# per-block limit. PROTOTYPE-ONLY (measured): grand-fusion CANNOT be wired into the PRODUCTION canonical fit.
+# per-block limit.
+# PROTOTYPE-ONLY (measured): grand-fusion CANNOT be wired into the PRODUCTION canonical fit.
 #   Production candidate-MI runs through _pairs_chunks._compute_one_fe_chunk -> gpu_materialise_discretize_
 #   codes_host -> _dispatch_batch_mi_with_noise_gate (NOT gpu_pairs_fe_mi, which returns None on the
 #   canonical fixture). That path REQUIRES the (n,K) float candidate matrix on host - the downstream
@@ -93,11 +94,12 @@ logger = logging.getLogger(__name__)
 #   exact edges without a full O(n log n) sort), which must still EMIT the float out_cand for downstream.
 # (4) multi-stream across k-chunks (lowers the GPU crossover n) stays FUTURE. The VRAM K-chunk fraction is
 # now KTC-tuned (G3, _gpu_resident_k_chunk_ktc); block size (threads=256) + any f32 threshold + the hardcoded _GPU_RESIDENT_MIN_N still want a contention-aware
-# sweep (mirror _run_sweep_mi_classif_dispatch); keep cp.argsort as the exact fallback when adding a radix _v2. ARCHITECTURE (wiring, before flipping any
-# default): wire this flat (name, MI) path as a candidate-MI PROVIDER feeding the EXISTING gates, emitting structured (ua,ub,bop) triples + real src names +
-# presets (reuse fe_tuple->get_new_feature_name->EngineeredRecipe; never re-parse the string); drive the op set from create_*_transformations(preset) + the
-# gpu_compatible_unary_names allowlist with CPU fallback for non-pure ops; collapse MLFRAME_FE_MATRIX_P0 + MLFRAME_FE_GPU_RESIDENT into one selector; add
-# pickle/clone + op-parity (registry vs _unary/_binary_apply vs CUDA switch - _safe_div is the single spec) meta-tests.
+# sweep (mirror _run_sweep_mi_classif_dispatch); keep cp.argsort as the exact fallback when adding a radix _v2.
+# ARCHITECTURE (wiring, before flipping any default): wire this flat (name, MI) path as a candidate-MI PROVIDER feeding the EXISTING gates, emitting structured
+# (ua,ub,bop) triples + real src names + presets (reuse fe_tuple->get_new_feature_name->EngineeredRecipe; never re-parse the string); drive the op set from
+# create_*_transformations(preset) + the gpu_compatible_unary_names allowlist with CPU fallback for non-pure ops; collapse MLFRAME_FE_MATRIX_P0 +
+# MLFRAME_FE_GPU_RESIDENT into one selector; add pickle/clone + op-parity (registry vs _unary/_binary_apply vs CUDA switch - _safe_div is the single spec)
+# meta-tests.
 
 # Minimal-preset op NAMES (kept in sync with feature_engineering.create_*_transformations "minimal").
 from ._gpu_resident_shared import (  # noqa: F401 - moved to the leaf module; re-exported here
@@ -152,22 +154,23 @@ from ._gpu_resident_shared import (  # noqa: F401 - moved to the leaf module; re
     fe_gpu_grand_fusion_enabled,
 )
 
-# RESIDENCY REPLATFORM MAP (measured - the production chunk path, NOT this prototype). Goal: kill the FE chunk's bulk float-buffer D2H.
-# ``gpu_materialise_discretize_codes_host`` D2Hs the full (n,K) float candidate buffer via ``out_cand`` - measured 6.7 GB total across the canonical n=100k fit
-# (15 calls), a large slice of the ~10.5s ``cupy.get`` wall. The codes (for MI) are produced RESIDENT and don't need that buffer; only a HANDFUL of host reads do.
+# RESIDENCY REPLATFORM MAP (measured - the production chunk path, NOT this prototype).
+# Goal: kill the FE chunk's bulk float-buffer D2H. ``gpu_materialise_discretize_codes_host`` D2Hs the full (n,K) float candidate buffer via ``out_cand`` -
+# measured 6.7 GB total across the canonical n=100k fit (15 calls), a large slice of the ~10.5s ``cupy.get`` wall. The codes (for MI) are produced RESIDENT and
+# don't need that buffer; only a HANDFUL of host reads do.
 #   * Final survivors ALREADY recompute from raw via ``_rebuild_full_survivor_col`` (subsample path,
 #     in _pairs_core.py); the buffer feeds only the INTERMEDIATE subsample scoring reads in
 #     check_prospective_fe_pairs (best-config ~1625/1749, multi-emit ~2126/2137, MI-replay ~1499).
 # Proposed win = KEEP the chunk-batch GPU-codes path, pass ``out_cand=None`` (skip the 6.7 GB D2H), route the few intermediate reads through the validated
 # recompute helper (_config_by_i / _rebuild_full_survivor_- col, bit-identical), gated on the GPU-fused path. MEASURED CONSTRAINT: pure recompute (no buffer, no
 # chunk-batch) is 3x SLOWER (217s vs 69s), so chunk-batch is essential. (Turnkey deferral scaffold - gate MLFRAME_FE_GPU_DEFER_FLOAT, out_cand=None, _config_by_i
-# recompute at the 3 buffer reads in check_prospective_fe_pairs - was implemented then bench-rejected below; see git 72d1c364.) BENCH-REJECTED (2026-06-21): the
-# float-D2H deferral was IMPLEMENTED (gated scaffold) and measured - clean paired A/B (6 cold fits, quiet box) = OFF 160.0s vs ON 162.6s = 0.98x, a WASH. The 6.7
-# GB float D2H OVERLAPS the GPU/CPU compute (async), so skipping it does not cut wall - cProfile's cupy.get time is overlapped WAIT, not serial transfer. This is
-# the THIRD GPU-data-movement wash after radix coalescing (7x kernel, 0x wall) and noise-gate launch-batching (1.00x): the canonical FE fit is COMPUTE-bound, not
-# transfer/residency-bound. So residency/round-trip reduction is a dead lever here; reverted (commit after 72d1c364). Real wall levers are COMPUTE reduction
-# (subsample scale-down - 64s@30k -> 36s@8k but plateaus at a ~30s FE-component floor; selection holds on the canonical formula) or cutting FE work, NOT
-# transfers.
+# recompute at the 3 buffer reads in check_prospective_fe_pairs - was implemented then bench-rejected below; see git 72d1c364.)
+# BENCH-REJECTED (2026-06-21): the float-D2H deferral was IMPLEMENTED (gated scaffold) and measured - clean paired A/B (6 cold fits, quiet box) = OFF 160.0s vs ON
+# 162.6s = 0.98x, a WASH. The 6.7 GB float D2H OVERLAPS the GPU/CPU compute (async), so skipping it does not cut wall - cProfile's cupy.get time is overlapped
+# WAIT, not serial transfer. This is the THIRD GPU-data-movement wash after radix coalescing (7x kernel, 0x wall) and noise-gate launch-batching (1.00x): the
+# canonical FE fit is COMPUTE-bound, not transfer/residency-bound. So residency/round-trip reduction is a dead lever here; reverted (commit after 72d1c364). Real
+# wall levers are COMPUTE reduction (subsample scale-down - 64s@30k -> 36s@8k but plateaus at a ~30s FE-component floor; selection holds on the canonical formula)
+# or cutting FE work, NOT transfers.
 
 
 def fe_gpu_resident_enabled() -> bool:
@@ -329,9 +332,10 @@ def clear_resident_codes_handoff(host_codes: np.ndarray | None = None) -> None:
 # PRESERVES the clean-compound FE SELECTION (the acceptance bar - same features, not bit-identical edges; f32-vs-f64 code agreement ~100%). So float32 is the
 # DEFAULT binning dtype; the exact f64 path stays one env flip away (``MLFRAME_FE_GPU_BINNING_DTYPE=float64``) as the bit-identical fallback if a future host/data
 # combination ever destabilises selection. The prior "f32 was SLOWER" result (docstring, 2026-06-20) measured an f64->f32 CAST overhead on an f64-source path;
-# here the source is f32 so there is no cast. Implementation: _gpu_resident_discretize_codes bins in the INPUT's native dtype, so the float32 host FE-buffer paths
-# (gpu_discretize_codes_host / gpu_materialise_discretize_codes_host) bin in float32 with NO up-cast, while the float64 grand-fused MI path
-# (gpu_resident_pair_candidate_mi / grand_fused_pair_mi, fed by _fused_generate_block -> float64) stays float64 (bit-identical). MLFRAME_FE_GPU_BINNING_DTYPE
+# here the source is f32 so there is no cast.
+# Implementation: _gpu_resident_discretize_codes bins in the INPUT's native dtype, so the float32 host FE-buffer paths (gpu_discretize_codes_host /
+# gpu_materialise_discretize_codes_host) bin in float32 with NO up-cast, while the float64 grand-fused MI path (gpu_resident_pair_candidate_mi /
+# grand_fused_pair_mi, fed by _fused_generate_block -> float64) stays float64 (bit-identical). MLFRAME_FE_GPU_BINNING_DTYPE
 # (float32|float64) force-overrides the working dtype host-wide if a future host/data combo needs it.
 
 
@@ -563,9 +567,9 @@ def _gpu_apply_prewarp(cp, x, spec):
 # paid once, only the P1 atomic adds scale with the permutation count.
 #
 # Edges layout: ``edges`` is (K, nbins-1) row-major - the INTERIOR percentile edges ``bin_edges[1:-1]`` for candidate c, exactly what ``cp.searchsorted(edges,
-# val, side='right')`` consumes. The in-kernel search reproduces ``side='right'`` (strictly-greater upper bound) so the code equals the cupy path. y-vectors
-# layout: ``y_all`` is (P1, n) int32 (row 0 = original y, rows 1.. = the Fisher-Yates shuffles built by the SAME host LCG the noise-gate uses) -> the output
-# ``counts`` is (P1, total_size) int64, byte-identical to what ``batch_mi_with_noise_gate_cupy`` produces, so it feeds the SAME bit-exact
+# val, side='right')`` consumes. The in-kernel search reproduces ``side='right'`` (strictly-greater upper bound) so the code equals the cupy path.
+# y-vectors layout: ``y_all`` is (P1, n) int32 (row 0 = original y, rows 1.. = the Fisher-Yates shuffles built by the SAME host LCG the noise-gate uses) -> the
+# output ``counts`` is (P1, total_size) int64, byte-identical to what ``batch_mi_with_noise_gate_cupy`` produces, so it feeds the SAME bit-exact
 # ``_mi_from_counts_cpu`` + ``_gate_from_mi`` reduction unchanged.
 
 

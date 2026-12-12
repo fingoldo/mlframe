@@ -196,9 +196,10 @@ def _default_mlp_network_params(_arch_cls):
         # ``use_layernorm=False`` for the suite default. ``generate_mlp`` defaults LN_in to True for transformer-style row-independent batches, but it is WRONG for
         # tabular regression: LN normalises per-row across features, destroying the inter-row absolute-scale signal that strong-linear / additive targets rely on.
         # Observed in prod (4M-row regression, y near-perfect auto-regressive in a lag feature): LN_in + 5-epoch time budget + group split collapsed MLP to a tight pred
-        # cluster (std ~0.17 * y_std), test R^2 = -4.75 vs Ridge R^2 = 1.00 on identical data. Synthetic-bench confirmed: LN_in off -> test R^2 = 0.99 (matches Ridge);
-        # LN_in on -> 0.95 baseline that under specific stress patterns collapses entirely. Pre-pipeline already applies StandardScaler per-feature; further per-row
-        # LayerNorm is double-norm noise. Users who really need LN can opt in via ``mlp_kwargs["network_params"]["use_layernorm"]=True``.
+        # cluster (std ~0.17 * y_std), test R^2 = -4.75 vs Ridge R^2 = 1.00 on identical data.
+        # Synthetic-bench confirmed: LN_in off -> test R^2 = 0.99 (matches Ridge); LN_in on -> 0.95 baseline that under specific stress patterns collapses entirely.
+        # Pre-pipeline already applies StandardScaler per-feature; further per-row LayerNorm is double-norm noise. Users who really need LN can opt in via
+        # ``mlp_kwargs["network_params"]["use_layernorm"]=True``.
         use_layernorm=False,
         # output bounded by default. The tanh_train_range output activation hard-caps the regression head to ``[(y_min+y_max)/2 - ((y_max-y_min)/2 + 3*y_std),
         #   (y_min+y_max)/2 + ((y_max-y_min)/2 + 3*y_std)]``. scale +

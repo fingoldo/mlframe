@@ -87,9 +87,10 @@ def _index_state(idx):  # pragma: no cover
 @numba.njit(fastmath=FASTMATH, cache=True)
 def _trade_count(prev_pos, new_pos):  # pragma: no cover
     """Number of trades executed when switching from ``prev_pos`` to ``new_pos`` (0, 1, or 2)."""
-    # Number of trades executed when switching prev_pos -> new_pos. Critical: continuing the same non-zero position is ZERO trades. The previous version returned 1 in
-    # that branch (closing-previous counted but the opening was skipped via `pass`), which charged a phantom transaction cost every bar while a position was held and
-    # biased the DP toward churning out of profitable long/short holds.
+    # Number of trades executed when switching prev_pos -> new_pos.
+    # Critical: continuing the same non-zero position is ZERO trades. The previous version returned 1 in that branch (closing-previous counted but the opening was
+    # skipped via `pass`), which charged a phantom transaction cost every bar while a position was held and biased the DP toward churning out of profitable long/short
+    # holds.
     if prev_pos == new_pos:
         return 0
     trades = 0

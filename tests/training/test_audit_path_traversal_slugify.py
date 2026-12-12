@@ -175,7 +175,8 @@ def test_neural_base_default_root_dir_trust_contract_documented(tmp_path) -> Non
 def test_hex_key_re_is_fully_anchored() -> None:
     """The audit's Info finding: verify _HEX_KEY_RE is full-match anchored."""
     _read("training/composite/cache_store.py")
-    # Must use \A and \Z anchors (or ^...$) -- not bare bracket class. Behavioural check: a non-hex tail must NOT match.
+    # Must use \A and \Z anchors (or ^...$) -- not bare bracket class.
+    # Behavioural check: a non-hex tail must NOT match.
     from mlframe.training.composite.cache_store import _HEX_KEY_RE
 
     assert _HEX_KEY_RE.match("deadbeef") is not None

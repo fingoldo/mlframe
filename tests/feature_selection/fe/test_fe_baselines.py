@@ -194,7 +194,8 @@ class TestAutoUnaryTransforms:
         y = (x > 0).astype(np.int64)
         out = fb.auto_unary_transforms(x, y, discrete_target=True, min_uplift=0.0)
         n_transforms = 7  # identity, log_abs, sqrt_abs_signed, inv, square, cube, tanh
-        # Pre-fix: 1 (base) + n_transforms (one per transform incl. identity) = 8. Post-fix: 1 (base) + (n_transforms - 1) (identity skipped) = 7.
+        # Pre-fix: 1 (base) + n_transforms (one per transform incl. identity) = 8.
+        # Post-fix: 1 (base) + (n_transforms - 1) (identity skipped) = 7.
         assert calls["n"] == n_transforms, f"expected {n_transforms} _mi_1d calls (base once + 6 non-identity transforms), got {calls['n']}"
 
         _, ident_mi = out["identity"]

@@ -108,8 +108,8 @@ def test_multi_base_spec_forward_stacks_extra_base_columns() -> None:
 
     valid = transform.domain_check(y_full, base_full)
     assert valid.any()
-    # Pre-fix: passing base_primary (1-D, shape=(n,)) would raise ValueError("base has 1 columns but fitted alphas has 2 entries"). Post-fix: passing the stacked 2-D
-    # matrix works.
+    # Pre-fix: passing base_primary (1-D, shape=(n,)) would raise ValueError("base has 1 columns but fitted alphas has 2 entries").
+    # Post-fix: passing the stacked 2-D matrix works.
     t_out = transform.forward(y_full[valid], base_full[valid, :], spec.fitted_params)
     assert t_out.shape == (int(valid.sum()),)
     assert np.all(np.isfinite(t_out))

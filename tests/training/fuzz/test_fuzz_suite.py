@@ -253,8 +253,8 @@ def _build_ltr_models_and_config(combo: FuzzCombo, _is_ltr: bool) -> tuple[list,
 def _build_quantile_cfg(combo: FuzzCombo, _is_ltr: bool) -> Any:
     """Build the quantile_regression_config for a combo, or None when the axis is off."""
     # 2026-05-21 iter151 -- P0 suite-level kwargs (built once per combo and forwarded into _suite_kwargs below). Each is None when the respective axis is disabled, so
-    # the production default behaviour is preserved. P0-1 quantile_regression_config: only on regression primaries. iter162 extends with nested crossing_fix /
-    # coverage_pairs / wrapper_n_jobs axes.
+    # the production default behaviour is preserved.
+    # P0-1 quantile_regression_config: only on regression primaries. iter162 extends with nested crossing_fix / coverage_pairs / wrapper_n_jobs axes.
     _quantile_cfg = None
     if combo.enable_quantile_regression_cfg and combo.target_type == "regression" and not _is_ltr:
         from mlframe.training.configs import QuantileRegressionConfig

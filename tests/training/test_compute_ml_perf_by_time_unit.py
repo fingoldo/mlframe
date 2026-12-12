@@ -27,7 +27,8 @@ def test_int64_epoch_seconds_produces_multiple_time_bins():
 
     out = compute_ml_perf_by_time(y_true, y_pred, ts, freq="D", metric="roc_auc", min_samples=100)
 
-    # Pre-fix: all 7000 rows collapsed to 1970-01-01 -> 1 bin. Post-fix: ~7 bins for the 7-day span.
+    # Pre-fix: all 7000 rows collapsed to 1970-01-01 -> 1 bin.
+    # Post-fix: ~7 bins for the 7-day span.
     assert len(out) >= 5, f"expected ~7 daily bins for 7-day span; got {len(out)} bin(s). Suggests int64 epoch-seconds collapsed to ns interpretation again."
     # All bins must fall in late-2023, not 1970.
     bin_years = sorted({pd.Timestamp(b).year for b in out.index})

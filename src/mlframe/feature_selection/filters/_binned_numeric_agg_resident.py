@@ -507,15 +507,16 @@ def build_binagg_oof_matrix_gpu(
             pair_cache[(gcol, acol)] = pc
         av_g, finite_g, v_safe, finite_f, fold_stat_cache = pc
 
-        # OOF: init the whole column to the global fallback, then overwrite each fold's TEST rows with the train-fold per-cell stat (global where the cell was empty in
-        # train). Structurally identical to host. LAUNCH-BATCHED (NVTX-driven): the fold caches are keyed so the expensive device work runs ONCE per reuse unit - raw
-        # MOMENTS *and all of the pair's stats* per (pair, fold), derived in a SINGLE _stats_from_moments_gpu pass shared by ALL of the pair's stat columns (was per
-        # (fold, stat): the same 5 bincounts re-ran for each of the pair's 4 stat columns = 4x the launches, and each per-stat call re-derived the shared safe/mean +
-        # std), test indices/codes per (gcol, fold) shared by every pair of that group column, train indices per (pair, fold). Values ULP-identical (same bincounts, same
-        # gathers/stat arithmetic - just cached). Fully sync-free OOF loop: train moments via masked scatter-add (no row index), test-row overwrite via a full-length
-        # gather + elementwise select (no test index). The whole fold loop stays resident - no cp.where, no per-fold D2H. A degenerate fold (no finite train rows) needs
-        # no special case: its 0/1 weight is all-zero, so every cell count is 0, _stats_from_moments emits NaN, and the isfinite select below leaves those test rows at
-        # the global fallback - exactly the old degenerate branch.
+        # OOF: init the whole column to the global fallback, then overwrite each fold's TEST rows with the
+        # train-fold per-cell stat (global where the cell was empty in train). Structurally identical to host.
+        # LAUNCH-BATCHED (NVTX-driven): the fold caches are keyed so the expensive device work runs ONCE per reuse unit - raw MOMENTS *and all of the pair's stats* per
+        # (pair, fold), derived in a SINGLE _stats_from_moments_gpu pass shared by ALL of the pair's stat columns (was per (fold, stat): the same 5 bincounts re-ran for
+        # each of the pair's 4 stat columns = 4x the launches, and each per-stat call re-derived the shared safe/mean + std), test indices/codes per (gcol, fold) shared
+        # by every pair of that group column, train indices per (pair, fold). Values ULP-identical (same bincounts, same gathers/stat arithmetic - just cached). Fully
+        # sync-free OOF loop: train moments via masked scatter-add (no row index), test-row overwrite via a full-length gather + elementwise select (no test index). The
+        # whole fold loop stays resident - no cp.where, no per-fold D2H. A degenerate fold (no finite train rows) needs no special case: its 0/1 weight is all-zero, so
+        # every cell count is 0, _stats_from_moments emits NaN, and the isfinite select below leaves those test rows at the global fallback - exactly the old degenerate
+        # branch.
         _pstats = pair_stats[(gcol, acol)]
         tables = fold_stat_cache.get("tables")
         if tables is None:

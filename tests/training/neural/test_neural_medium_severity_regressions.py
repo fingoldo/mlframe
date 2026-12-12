@@ -485,7 +485,8 @@ def test_m_neu_r2_single_sample_skipped() -> None:
         "aux_features": torch.randn(1, 3),
         "labels": torch.randn(1),
     }
-    # Pre-fix: would .update() R2Score with a single sample, NaN follows. Post-fix: numel()<2 branch skips val_r2 entirely.
+    # Pre-fix: would .update() R2Score with a single sample, NaN follows.
+    # Post-fix: numel()<2 branch skips val_r2 entirely.
     model.validation_step(batch, 0)
     assert hasattr(model, "val_r2"), "a regression model carries a val_r2 metric"
     assert not model.val_r2.update_called, "a single-sample batch must not update R2Score"

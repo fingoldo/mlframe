@@ -828,9 +828,10 @@ def _optimise_hermite_pai_step2_basis_matrix_factory(warm_start_als, st, ca_size
     #
     # bench-attempt-rejected (2026-06-10, profiling/bench_warmstart_probe.py):
     # NO measurable win on 5/12 bootstrap folds (85% overlap, n=4000, non-monotone-inner product target - the regime where CMA must actually search). Median iters
-    # COLD=78 / WARM=79 (the prior seed adds ONE eval and saves ZERO generations); wall -0.3%..-3.7% (slightly SLOWER). ROOT CAUSE: the per-pair ALS warm-start
-    # (``warm_start_als``, the block above) already re-derives the true basin from THIS fold's data each call and lands x0 there, so a cross-fold coefficient prior is
-    # strictly subsumed. WORSE, the extra seed perturbs the CMA population enough to land on a DIFFERENT optimum on 8/12 folds (selection NOT byte-identical
+    # COLD=78 / WARM=79 (the prior seed adds ONE eval and saves ZERO generations); wall -0.3%..-3.7% (slightly SLOWER).
+    # ROOT CAUSE: the per-pair ALS warm-start (``warm_start_als``, the block above) already re-derives the true basin from THIS fold's data each call and lands x0
+    # there, so a cross-fold coefficient prior is strictly subsumed. WORSE, the extra seed perturbs the CMA population enough to land on a DIFFERENT optimum on 8/12
+    # folds (selection NOT byte-identical
     # - 6 higher-MI, 2 lower), which fails idea #20's identical-or-stabler
     # ship gate. Kept OFF by default (``None`` => this block is a no-op and the warm-start population is byte-identical to legacy) per keep-all-versions; do NOT flip
     # default-on without a regime that ALS cannot seed.

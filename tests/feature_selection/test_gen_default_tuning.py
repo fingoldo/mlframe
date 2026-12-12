@@ -64,8 +64,8 @@ def _seed_hw_fingerprint(cache_dir: str) -> None:
         f.write(orjson.dumps({"schema_version": 1, "fingerprint": _SEED_FP, "ts_utc": "2026-06-07T00:00:00"}))
 
 
-# --------------------------------------------------------------------------- # Fixtures: a fake registry + a tmp per-host cache so no real sweep runs.
 # --------------------------------------------------------------------------- #
+# Fixtures: a fake registry + a tmp per-host cache so no real sweep runs. --------------------------------------------------------------------------- #
 
 
 def _fake_spec(kernel_name="fake_kernel", *, gpu=True, salt=3):

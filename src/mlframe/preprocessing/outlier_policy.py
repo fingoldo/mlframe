@@ -138,9 +138,9 @@ def apply_outlier_policy(
         return out
 
     # one batched DataFrame.quantile() call across all columns instead of two per-column Series.quantile() calls each -- the quantile partition itself dominates
-    # either way, but batching still measured ~18% faster at n=1M/50 cols (2.65s vs 3.22s) by avoiding repeated per-column dispatch overhead. Shallow copy:
-    # out[columns] = ... below replaces those columns' underlying arrays in `out` entirely (pandas column assignment never writes into the shared buffer in place), so
-    # X's original data is never touched.
+    # either way, but batching still measured ~18% faster at n=1M/50 cols (2.65s vs 3.22s) by avoiding repeated per-column dispatch overhead.
+    # Shallow copy: out[columns] = ... below replaces those columns' underlying arrays in `out` entirely (pandas column assignment never writes into the shared buffer
+    # in place), so X's original data is never touched.
     out = X.copy(deep=False)
     if bounds is None:
         lower, upper = fit_outlier_bounds(X, columns, cap_quantiles)

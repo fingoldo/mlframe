@@ -37,8 +37,9 @@ logger = logging.getLogger(__name__)
 
 # Shuffled-KFold splits depend ONLY on (n_rows, cv_folds, random_state) -- not on the feature values (KFold.split shuffles np.arange(n) by the seeded RNG). Across
 # all N_SPECS in one rerank sweep that triple is identical, so the fold-index lists repeat; cache them once per sweep (also skips KFold.split's per-call x
-# re-validation). LRU over keys: each entry holds ``cv_folds x n_rows`` int64 indices (40 MB at 1M rows x 5 folds), so the bound is a handful of keys, not
-# hundreds: a sweep reuses one key set, and 256 keys at 1M rows could hold 10 GB.
+# re-validation).
+# LRU over keys: each entry holds ``cv_folds x n_rows`` int64 indices (40 MB at 1M rows x 5 folds), so the bound is a
+# handful of keys, not hundreds: a sweep reuses one key set, and 256 keys at 1M rows could hold 10 GB.
 from ._screening_tiny_shared import (  # noqa: F401 - moved to the leaf module; re-exported so existing importers keep working
     _FEATURE_NAMES_RE,
     _KFOLD_SPLIT_CACHE,

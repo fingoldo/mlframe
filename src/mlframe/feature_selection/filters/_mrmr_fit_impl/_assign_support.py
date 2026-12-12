@@ -569,13 +569,14 @@ def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_m
 def _keep_strongest_raw_per_cluster(_group, _raw_names_cmfinal, _sel_names_cm, _cm_mi, _name2inidx_cm, _ca_final_excl, _ca_keep_raw, _a, _mlist):
     """Keep the strongest raw representative of each pure raw cluster."""
     if all(_nm in _raw_names_cmfinal for _nm in _group):
-        # pure raw cluster - keep the single strongest representative, strip the rest. KEEP-ONE-SELECTED-RAW: the cached-MI lookup the rep tiebreak relies on is often a
-        # miss for these members (``cached_MIs`` is keyed on the screening cols-space and a cluster member may never have been scored there), collapsing every member's
-        # relevance to 0.0 -> the rep degenerates to the LOWEST feature-index member. When that lowest-index member is NOT the one the greedy screen actually selected,
-        # the cluster's genuine selected representative (which IS in ``selected_vars``) gets stripped and the whole latent block vanishes from support_ (embedding
-        # cross-terms layer20: 12-member e1 cluster, only the high-MI anchor ``e1_17`` was selected, yet the rep collapsed to ``e1_1`` and e1 dropped entirely).
-        # PRINCIPLE: a member already chosen by the screen is the de-facto representative - prefer it. Restrict the rep candidate pool to the cluster members present in
-        # ``selected_vars`` when any are; only fall back to the MI/index tiebreak over the whole group when none was selected.
+        # pure raw cluster - keep the single strongest representative, strip the rest.
+        # KEEP-ONE-SELECTED-RAW: the cached-MI lookup the rep tiebreak relies on is often a miss for these members (``cached_MIs`` is keyed on the screening cols-space
+        # and a cluster member may never have been scored there), collapsing every member's relevance to 0.0 -> the rep degenerates to the LOWEST feature-index member.
+        # When that lowest-index member is NOT the one the greedy screen actually selected, the cluster's genuine selected representative (which IS in ``selected_vars``)
+        # gets stripped and the whole latent block vanishes from support_ (embedding cross-terms layer20: 12-member e1 cluster, only the high-MI anchor ``e1_17`` was
+        # selected, yet the rep collapsed to ``e1_1`` and e1 dropped entirely). PRINCIPLE: a member already chosen by the screen is the de-facto representative - prefer
+        # it. Restrict the rep candidate pool to the cluster members present in ``selected_vars`` when any are; only fall back to the MI/index tiebreak over the whole
+        # group when none was selected.
         if len(_group) >= 2:
             _rep_pool = [_nm for _nm in _group if _nm in _sel_names_cm]
             if not _rep_pool:

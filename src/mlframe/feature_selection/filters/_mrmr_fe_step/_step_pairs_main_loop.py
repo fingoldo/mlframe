@@ -473,10 +473,11 @@ def _score_pairs_verbose_loop(
             if raw_vars_pair[0] in numeric_vars_to_consider and raw_vars_pair[1] in numeric_vars_to_consider:
                 ind_elems_mi_sum = cached_MIs[(raw_vars_pair[0],)] + cached_MIs[(raw_vars_pair[1],)]
                 # Guard against ZeroDivisionError: when both individual features have zero MI with target (canonical 3-way XOR case: MI(x_i, y) = 0 for all i but the joint signal
-                # exists), any positive pair_mi qualifies as infinite uplift - keep the pair. MM-DEBIAS (IRON RULE): the maxT floor was computed on the Miller-Madow-debiased
-                # joint-MI scale (per-pair bias subtracted inside the null kernel), so subtract the SAME per-pair joint-MI bias from the observed ``pair_mi`` before the ``>=
-                # floor`` comparison - consistent debias on both sides keeps the outer best-of-pool guard at full strength even though the prevalence ratio bar downstream was
-                # lowered. No-op (0.0) when MM is off or the pool is below the floor's min-pairs self-gate.
+                # exists), any positive pair_mi qualifies as infinite uplift - keep the pair.
+                # MM-DEBIAS (IRON RULE): the maxT floor was computed on the Miller-Madow-debiased joint-MI scale (per-pair bias subtracted inside the null kernel), so subtract
+                # the SAME per-pair joint-MI bias from the observed ``pair_mi`` before the ``>= floor`` comparison - consistent debias on both sides keeps the outer best-of-pool
+                # guard at full strength even though the prevalence ratio bar downstream was lowered. No-op (0.0) when MM is off or the pool is below the floor's min-pairs
+                # self-gate.
                 _mm_pair_bias = _pair_mm_bias.get(tuple(sorted(raw_vars_pair)), 0.0)
                 _pair_mi_floor_cmp = pair_mi - _mm_pair_bias
                 if ind_elems_mi_sum <= 0:
@@ -576,9 +577,10 @@ def _record_rejected_pair(
         # a SYNERGY pair that cleared the order-2 maxT floor but only missed the stricter raw-MI synergy ratio is handed to the auto-escalation, where a leak-safe
         # held-out ALS pair-warp test (not the raw-MI ratio) re-decides. Gated on ``fe_synergy_prevalence_rescue_enable`` (default on); only synergy pairs
         # (selected-selected prevalence misses are genuinely additive and stay out), only when the joint MI cleared the maxT null (a pure-chance noise pair never reaches
-        # escalation). PAIRNESS-ROUTED RESCUE: synergy pairs always route here (existing behaviour). With ``fe_prevalence_rescue_all_pairs`` ON, a SELECTED-SELECTED pair
-        # that cleared the maxT floor ALSO routes here, so the escalation's held-out ALS pairness test (which separates a genuine multiplicative interaction from an
-        # additive cross-mix) re-decides it.
+        # escalation).
+        # PAIRNESS-ROUTED RESCUE: synergy pairs always route here (existing behaviour). With ``fe_prevalence_rescue_all_pairs`` ON, a SELECTED-SELECTED pair that cleared
+        # the maxT floor ALSO routes here, so the escalation's held-out ALS pairness test (which separates a genuine multiplicative interaction from an additive
+        # cross-mix) re-decides it.
         _route_to_rescue = (
             (True if _is_synergy_pair else bool(getattr(self, "fe_prevalence_rescue_all_pairs", False)))
             and _passes_maxt

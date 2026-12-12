@@ -126,7 +126,8 @@ class TestUniformWeights:
 class TestTrainMetricsWeights:
     """Groups tests covering train metrics weights."""
     def test_gain_weighted_strategy(self) -> None:
-        # Three models with RMSE 1.0, 0.5, 0.2 against baseline 1.5. Gains: 0.5, 1.0, 1.3 -> sum 2.8 -> weights ~0.179, 0.357, 0.464.
+        # Three models with RMSE 1.0, 0.5, 0.2 against baseline 1.5.
+        # Gains: 0.5, 1.0, 1.3 -> sum 2.8 -> weights ~0.179, 0.357, 0.464.
         """Gain weighted strategy."""
         ens = CompositeCrossTargetEnsemble.from_train_metrics(
             component_models=[_StubModel(1.0), _StubModel(2.0), _StubModel(3.0)],
