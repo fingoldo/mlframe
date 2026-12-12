@@ -189,6 +189,9 @@ class TestFourierDetectsPeriodic:
             fe_hybrid_orth_extra_bases=("fourier",),
             fe_hybrid_orth_fourier_freqs=(1.0, 2.0),
             fe_hybrid_orth_top_k=8,
+            # the out-of-fold warp E[rank(y) | x1] captures the whole periodic signal in one column, and the redundancy prune then rightly drops the Fourier legs
+            # (seed 7); this contract is about the Fourier basis, so the warp family stays off
+            fe_oof_warp_enable=False,
         )
         m.fit(X, y)
         appended = list(m.hybrid_orth_features_)
@@ -342,6 +345,9 @@ class TestHybridComboBestBasisWins:
             fe_hybrid_orth_fourier_freqs=(1.0, 2.0),
             fe_hybrid_orth_spline_knots=7,
             fe_hybrid_orth_top_k=8,
+            # the out-of-fold warp E[rank(y) | x1] captures the whole periodic signal in one column, and the redundancy prune then rightly drops the Fourier legs
+            # (seed 7); this contract is about the Fourier basis, so the warp family stays off
+            fe_oof_warp_enable=False,
         )
         m.fit(X, y)
         appended = list(m.hybrid_orth_features_)
