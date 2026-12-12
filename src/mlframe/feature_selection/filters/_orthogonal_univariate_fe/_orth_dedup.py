@@ -87,8 +87,17 @@ def _dedup_cache_key(X: pd.DataFrame, cols: Sequence[str], corr_threshold: float
 
     n_rows = len(X)
     sample_idx = _dedup_sample_idx(n_rows)
+    from .._column_content_hash import frame_column_hashes
+
+    floats = [c for c in cols if c in X.columns and fe_column_is_numeric(X, c) and X[c].dtype.kind == "f"] if X.columns.is_unique else []
+    hashes = frame_column_hashes(X, floats, sample_idx) if floats else None  # on the device when the frame store holds the columns
+    by_name = {} if hashes is None else {c: (int(h1), int(h2)) for c, (h1, h2) in zip(floats, hashes.tolist())}
+    n_sample = n_rows if sample_idx is None else len(sample_idx)
     parts: list[tuple] = []
     for c in cols:
+        if c in by_name:
+            parts.append((c, (n_sample,), by_name[c]))
+            continue
         if not fe_column_is_numeric(X, c):
             parts.append((c, "non_numeric"))
             continue

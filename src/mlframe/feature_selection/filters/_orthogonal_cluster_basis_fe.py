@@ -173,7 +173,7 @@ def detect_clusters_by_correlation(
     # orth_scoring_memo_scope() (byte-for-byte the same dense-build + np.corrcoef this loop used to do
     # inline); inside a scope, shares the O(p^2*n) matrix with _orthogonal_diff_basis_fe.detect_correlated_pairs
     # (same NaN-fill + corrcoef recipe over the same column universe).
-    dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt)
+    dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt, exact_above=corr_threshold)
     if len(dense_names) < min_cluster_size or abs_corr.size == 0:
         return {}
     p = len(dense_names)

@@ -315,6 +315,7 @@ def cached_dense_finite_corr_matrix(
     cols: Optional[Sequence[str]],
     *,
     dtype: DTypeLike,
+    exact_above: Optional[float] = None,
 ) -> tuple[list[str], np.ndarray]:
     """Dense NaN-mean-filled Pearson ``|corr|`` matrix over ``cols`` (``None`` = all numeric columns of
     ``X``), dropping constant / all-NaN columns - the shared build both
@@ -327,6 +328,9 @@ def cached_dense_finite_corr_matrix(
 
     Returns ``(dense_names, abs_corr)`` where ``abs_corr`` is the ``len(dense_names) x len(dense_names)``
     absolute-Pearson matrix (an empty ``(0, 0)`` array when fewer than 2 dense columns survive filtering).
+
+    ``exact_above`` (the caller's correlation threshold) lets the device twin build the matrix (:mod:`.._dense_abs_corr_device`): every value at or above it, and every
+    value among the columns that have one, equals the host build's; the rest is single precision and below it.
     """
     if cols is None:
         cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
@@ -334,16 +338,17 @@ def cached_dense_finite_corr_matrix(
 
     def _build() -> tuple[list[str], np.ndarray]:
         """Compute the dense-column names and their absolute-Pearson correlation matrix."""
+        from .._dense_abs_corr_device import dense_abs_corr_device, host_filled
+
+        if exact_above is not None:
+            got = dense_abs_corr_device(X, cols, dtype, float(exact_above))
+            if got is not None:
+                return got
         dense_arrays: list[np.ndarray] = []
         dense_names: list[str] = []
         for c in cols:
-            arr = np.asarray(X[c].to_numpy(), dtype=dtype)
-            finite = np.isfinite(arr)
-            if not finite.any():
-                continue
-            if not finite.all():
-                arr = np.where(finite, arr, float(np.nanmean(arr[finite])))
-            if float(arr.std()) <= 1e-12:
+            arr = host_filled(X, c, dtype)
+            if arr is None:
                 continue
             dense_arrays.append(arr)
             dense_names.append(c)
@@ -358,7 +363,11 @@ def cached_dense_finite_corr_matrix(
     _memo = _SCORING_MEMO["cache"]
     if _memo is None or not cols:
         return _build()
-    key = ("dense_corr", tuple(_col_hash(X, c) for c in cols), str(dtype))
+    from .._column_content_hash import frame_column_hashes
+
+    hashes = frame_column_hashes(X, cols)  # on the device when the frame store holds the columns; None for a non-float column
+    col_keys = tuple(_col_hash(X, c) for c in cols) if hashes is None else (tuple(map(str, cols)), len(X), hashes.tobytes())
+    key = ("dense_corr", col_keys, str(dtype), exact_above)
     hit = _memo.get(key)
     if hit is not None:
         return cast("tuple[list[str], np.ndarray]", hit)

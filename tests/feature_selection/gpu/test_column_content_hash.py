@@ -28,6 +28,20 @@ def test_host_and_device_hashes_agree_and_ignore_precision():
     assert len({tuple(r) for r in host.tolist()}) == X.shape[1]
 
 
+def test_nan_columns_hash_alike_on_both_sides():
+    """A float32 NaN widens to different double payloads on the host and on the card; both hash every NaN as one pattern, so a column with holes keys alike, and a
+    NaN with another payload hashes like the standard one."""
+    X = _matrix()
+    X[::5, 2] = np.nan
+    other = np.array([0x7FC00001], dtype=np.uint32).view(np.float32)[0]  # a quiet NaN with a nonzero payload
+    X[1, 6] = other
+    host = column_hashes_host(X)
+    np.testing.assert_array_equal(column_hashes_device(cp.ascontiguousarray(cp.asarray(X).T)), host)
+    Y = X.copy()
+    Y[1, 6] = np.nan
+    np.testing.assert_array_equal(column_hashes_host(Y), host)
+
+
 def test_reordered_rows_hash_differently():
     """Swapping two rows of a column changes both lanes of its hash and no other column's."""
     X = _matrix()

@@ -184,7 +184,7 @@ def detect_correlated_pairs(
     # inline); inside a scope, shares the O(p^2*n) matrix with
     # _orthogonal_cluster_basis_fe._discover_clusters (same NaN-fill + corrcoef recipe over the same
     # column universe).
-    dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt)
+    dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt, exact_above=corr_threshold)
     if len(dense_names) < 2 or abs_corr.size == 0:
         return []
     p = len(dense_names)

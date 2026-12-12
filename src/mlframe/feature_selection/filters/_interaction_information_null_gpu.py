@@ -406,13 +406,14 @@ def null_pair_ii_maxes_dev(ys: Any, codes: Any, nb_col: Any, row_a: Any, row_b: 
     occ_col = cp.empty(n_shuffles * m, dtype=cp.int32)
     ii = cp.empty((n_shuffles, n_pairs), dtype=cp.float64)  # Intentional float64: per-pair II, compared with the host at double precision
     warps = (lambda t: max(32, t // 32 * 32)) if variant == "pe" else (lambda t: t)  # the block epilogue reduces with full-warp shuffles
+    inv_n_d = cp.float64(inv_n)  # Intentional float64: 1/n scale of the plug-in MI
     t_col = warps(threads_for(col_k, n))
     col_k(
         (m, n_shuffles),
         (t_col,),
-        (codes_d, nb_d, ys_d, cp.int64(n), *extra, cp.int32(m), cp.int32(k_y), cp.float64(inv_n), *py_arg, mi_col, occ_col),
+        (codes_d, nb_d, ys_d, cp.int64(n), *extra, cp.int32(m), cp.int32(k_y), inv_n_d, *py_arg, mi_col, occ_col),
         shared_mem=col_cells * 4,
-    )  # Intentional float64: 1/n scale of the plug-in MI
+    )
     t_pair = warps(threads_for(pair_k, n))
     pair_k(
         (n_pairs, n_shuffles),
@@ -428,13 +429,13 @@ def null_pair_ii_maxes_dev(ys: Any, codes: Any, nb_col: Any, row_a: Any, row_b: 
             ra_d,
             rb_d,
             cp.int32(k_y),
-            cp.float64(inv_n),
+            inv_n_d,
             cp.int32(1 if miller_madow else 0),
             *py_arg,
             mi_col,
             occ_col,
             ii,
-        ),  # Intentional float64: 1/n scale of the plug-in MI
+        ),
         shared_mem=pair_cells * 4,
     )
     return cp.maximum(ii.max(axis=1), 0.0)

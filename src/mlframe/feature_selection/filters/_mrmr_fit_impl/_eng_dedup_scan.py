@@ -379,6 +379,9 @@ def _pair_collisions(_colliding_kept, _eng_keep, _fast_kept_set, _arr_c, _fin_c,
             continue
         # No-NaN fast path: masked subset == full column, so reuse the cached full-column ranks
         # (identical values) instead of re-sorting both columns for this pair.
+        if _ranks_c is None:
+            # the caller ranks the candidate up front only for kept columns it knows to be fully finite; a kept column without that record (an adaptive-Fourier keep) can be finite too
+            _ranks_c = _full_ranks(_arr_c)
         _ranks_a = _ranks_c
         _ranks_b = _eng_ranks.get(_kept_col)
         if _ranks_b is None:
