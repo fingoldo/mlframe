@@ -230,24 +230,22 @@ def test_device_blocks_fill_the_room_they_are_given(monkeypatch):
     from mlframe.feature_selection.filters import _device_sort_safe, _oof_warp_gpu
 
     class Peak(memory_hook.MemoryHook):
-        """Peak bytes held by pool allocations while active."""
+        """Peak device bytes the default pool hands out while active, above what it held at the start.
+
+        Read from the pool at every allocation, not summed per allocation: a sort's allocations are carved from the room ``sort_room`` reserved in the pool (the first
+        piece at the room's own address), so a per-pointer sum counted the room and its pieces both and never took the room off again."""
 
         name = "peak"
 
         def __init__(self):
-            """No bytes held yet."""
-            self.cur = self.peak = 0
-            self.sizes = {}
+            """No bytes held yet above the pool's current use."""
+            self.pool = cp.get_default_memory_pool()
+            self.base = int(self.pool.used_bytes())
+            self.peak = 0
 
         def malloc_postprocess(self, device_id, size, mem_size, mem_ptr, pmem_id):
-            """Count an allocation and raise the peak."""
-            self.sizes[mem_ptr] = mem_size
-            self.cur += mem_size
-            self.peak = max(self.peak, self.cur)
-
-        def free_postprocess(self, device_id, mem_size, mem_ptr, pmem_id):
-            """Release an allocation's bytes."""
-            self.cur -= self.sizes.pop(mem_ptr, 0)
+            """Raise the peak to the pool's bytes in use."""
+            self.peak = max(self.peak, int(self.pool.used_bytes()) - self.base)
 
     rng = np.random.default_rng(5)
     n, k = 20000, 96

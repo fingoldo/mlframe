@@ -6,13 +6,9 @@ process terminates (``Fatal Python error: Aborted``) instead of the ``OutOfMemor
 pool behind the current allocator is checked first (its limit and the device's free memory), then the sort's room is reserved through the pool
 under the pool's lock (``sort_room``): a short pool or device raises a cupy ``OutOfMemoryError`` in Python, before thrust runs.
 
-KNOWN GAP (GPU11-15, audits/2026-11-09/_TRACKER.md, found 2026-11-11): ``sort_room``'s lock (``_pool_lock``) is a lock THIS MODULE owns, not
-cupy's own pool-internal lock. It serializes `sort_room`/`device_argsort`/`device_sort` CALLS against EACH OTHER on the same pool, but any OTHER
-code that allocates directly against the SAME pool object (``cp.empty(...)`` under the same ``using_allocator``, bypassing this module entirely)
-is invisible to it and can still race the reserve-then-sort window, reproducing the exact ``Fatal Python error: Aborted`` this module exists to
-prevent (reproduced in a single-threaded-equivalent test harness; see the tracker entry for the measured mechanism). Fixing this for real means
-either threading every cupy allocation site in the project through the same lock (a large, cross-cutting change) or accepting and documenting
-that concurrent allocation on a SHARED pool outside this module is unsupported - a design decision for whoever picks this up, not attempted here.
+The lock (``_pool_lock``) is this module's own: it orders the sorts of one pool against each other, not the other code allocating from that pool.
+So the reserved block is not released before the sort: it stays allocated for the whole sort and serves every allocation the pool can no longer
+serve (``_ReserveBacked``), and a thread allocating from the same pool outside this module cannot take the room thrust's temporaries need.
 """
 
 from __future__ import annotations
@@ -47,7 +43,100 @@ def _current_pool(cp: Any) -> Optional[Any]:
     """The memory pool behind the current thread's allocator (a stage slot pool or the default pool), or ``None`` when it is not a cupy pool."""
     alloc = cp.cuda.get_allocator()
     pool = getattr(alloc, "__self__", None)
+    if isinstance(pool, _ReserveBacked):  # inside ``sort_room``: the pool the room was reserved in
+        pool = pool.pool
     return pool if isinstance(pool, cp.cuda.MemoryPool) else None
+
+
+class _ReserveBacked:
+    """The allocator of a sort inside :func:`sort_room`: the reserved block first, the pool when the block is used up.
+
+    A pool short of room makes thrust's temporary allocation fail inside its C++ callback, which aborts the process. The block ``sort_room`` reserved is the sort's
+    room: its copies, indices and thrust's temporaries are carved from it through a private pool laid over it (a block freed by one step of the sort, one vector of a
+    per-vector sort, is reused by the next), so the sort peaks inside the room it reserved, not beside it. A result carved from the block keeps the block alive until
+    the result is freed: :func:`detached` moves a result that outlives the sort into the pool."""
+
+    def __init__(self, cp: Any, pool: Any, hold: Any) -> None:
+        self.cp = cp
+        self.pool = pool
+        self._carver = _Carver(cp, hold)
+        # the private pool holds the carver, not this object: a pool holding a bound method of its owner is a reference cycle, and the block stayed allocated until the
+        # cyclic garbage collector ran (a scan of column blocks then held every block's room at once)
+        self._spare = cp.cuda.MemoryPool(self._carver.carve)
+
+    def release(self) -> None:
+        """Drop the private pool's cached pieces and keep this allocator while results carved from the block live (see :data:`_LIVE_ROOMS`)."""
+        self._spare.free_all_blocks()
+        with _LIVE_ROOMS_LOCK:
+            if self._in_use():
+                _LIVE_ROOMS.append(self)
+        _sweep_live_rooms()
+
+    def _in_use(self) -> bool:
+        """Whether a piece of the block is still handed out."""
+        return int(self._spare.used_bytes()) > 0
+
+    def malloc(self, size: int) -> Any:
+        """``size`` bytes from the reserved block, or from the pool when the block is used up (a sort larger than its estimate)."""
+        try:
+            return self._spare.malloc(size)
+        except self.cp.cuda.memory.OutOfMemoryError:  # best-effort: a sort larger than the block's estimate takes the rest from the pool, the same memory a sort without the block uses
+            return self.pool.malloc(size)
+
+    def holds(self, arr: Any) -> bool:
+        """Whether the device array ``arr`` lives in the reserved block."""
+        data = getattr(arr, "data", None)
+        ptr = int(getattr(data, "ptr", 0) or 0)
+        return self._carver.base <= ptr < self._carver.base + self._carver.cap
+
+
+#: The allocators of finished sorts whose results still live in their reserved block. A cupy pool owns the memory of the pieces it hands out (a piece's ``PooledMemory``
+#: holds the pool only weakly): a private pool collected while a result carved from it lived gave the block back to the device pool under that result, and the next
+#: allocation overwrote it. Each sort drops the entries whose pieces are all freed.
+_LIVE_ROOMS: "list[_ReserveBacked]" = []
+_LIVE_ROOMS_LOCK = threading.Lock()
+
+
+def _sweep_live_rooms() -> None:
+    """Drop the kept allocators none of whose pieces is handed out any more: their blocks go back to the device pool."""
+    with _LIVE_ROOMS_LOCK:
+        _LIVE_ROOMS[:] = [r for r in _LIVE_ROOMS if r._in_use()]
+
+
+class _Carver:
+    """The pieces of a reserved block, handed out in order to the private pool of :class:`_ReserveBacked`."""
+
+    def __init__(self, cp: Any, hold: Any) -> None:
+        self.cp = cp
+        self.owner = hold.data.mem
+        self.base = int(hold.data.ptr)
+        self.cap = int(hold.nbytes)
+        self.used = 0
+
+    def carve(self, size: int) -> Any:
+        """A fresh piece of the block, or cupy's ``OutOfMemoryError`` when the block is used up.
+
+        The piece is its own memory object at its own address (the pool keeps the ``mem`` of what its allocator returns and adds no offset, so an offset pointer into
+        the block would hand every piece the block's start); the reserved block is its owner and stays allocated while any piece lives."""
+        step = -(-int(size) // 512) * 512
+        if self.used + step > self.cap:
+            raise self.cp.cuda.memory.OutOfMemoryError(int(size), self.cap - self.used, self.cap)
+        piece = self.cp.cuda.UnownedMemory(self.base + self.used, step, self.owner)
+        self.used += step
+        return self.cp.cuda.MemoryPointer(piece, 0)
+
+
+def detached(room: "_ReserveBacked | None", arr: Any) -> Any:
+    """``arr``, moved into the pool when it lives in the block ``room`` reserved (after the ``sort_room`` block that yielded ``room``): a sort's result then no longer
+    keeps the whole reserved block, several times its size, allocated. A device-to-device copy; when the pool has no room for it the result stays where it is."""
+    if room is None or not room.holds(arr):
+        return arr
+    try:
+        moved = room.cp.empty_like(arr)  # outside ``sort_room`` the current allocator is the pool's again
+    except room.cp.cuda.memory.OutOfMemoryError:  # best-effort: the result stays valid in the block, which only stays allocated longer
+        return arr
+    room.cp.copyto(moved, arr)
+    return moved
 
 
 def _room(cp: Any, pool: Any) -> int:
@@ -174,7 +263,7 @@ def _trace_sort(cp: Any, a: Any, pool: Any) -> None:
 
 
 @contextlib.contextmanager
-def sort_room(a: Any) -> "Iterator[None]":
+def sort_room(a: Any) -> "Iterator[_ReserveBacked | None]":
     """Hold room for a sort of ``a`` in the current pool for the duration of the block, or raise cupy's ``OutOfMemoryError``.
 
     A free-memory check alone races: under FE stage concurrency another thread allocated between the check and thrust's own allocation, and
@@ -200,8 +289,15 @@ def sort_room(a: Any) -> "Iterator[None]":
                 if attempt:
                     raise
                 pool.free_all_blocks()
-        del hold
-        yield
+        # The reserved block stays allocated for the whole sort and the sort's allocations are carved from it: a thread allocating from the same pool outside this
+        # module's lock can no longer take the room between the reservation and thrust's temporaries (releasing the block at once left that window open).
+        backed = _ReserveBacked(cp, pool, hold)
+        try:
+            with cp.cuda.using_allocator(backed.malloc):
+                yield backed
+        finally:
+            backed.release()
+            del hold
 
 
 def ensure_sort_headroom(a: Any) -> None:
@@ -290,14 +386,14 @@ def device_argsort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
             packed = _f64_two_pass_route(cp, a, axis)  # likewise outside: each of its radix passes holds its own room
         if packed is not None:
             return packed
-    with sort_room(a):
-        if not kwargs:
-            routed = _torch_route(cp, a, axis, True)
-            if routed is not None:
-                return routed
-        if not kwargs and _vectors_of(a, axis) is not None:
-            return _sorted_per_vector(cp, a, axis, True)
-        return cp.argsort(a, axis=axis, **kwargs)
+    with sort_room(a) as room:
+        out = _torch_route(cp, a, axis, True) if not kwargs else None
+        if out is None:
+            out = _sorted_per_vector(cp, a, axis, True) if not kwargs and _vectors_of(a, axis) is not None else cp.argsort(a, axis=axis, **kwargs)
+    out = detached(room, out)
+    del room
+    _sweep_live_rooms()
+    return out
 
 
 def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
@@ -310,14 +406,14 @@ def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
             order = _f64_two_pass_route(cp, a, axis)
         if order is not None:
             return cp.take_along_axis(a, order, axis=1)
-    with sort_room(a):
-        if not kwargs:
-            routed = _torch_route(cp, a, axis, False)
-            if routed is not None:
-                return routed
-        if not kwargs and _vectors_of(a, axis) is not None:
-            return _sorted_per_vector(cp, a, axis, False)
-        return cp.sort(a, axis=axis, **kwargs)
+    with sort_room(a) as room:
+        out = _torch_route(cp, a, axis, False) if not kwargs else None
+        if out is None:
+            out = _sorted_per_vector(cp, a, axis, False) if not kwargs and _vectors_of(a, axis) is not None else cp.sort(a, axis=axis, **kwargs)
+    out = detached(room, out)
+    del room
+    _sweep_live_rooms()
+    return out
 
 
 def _guarded(name: str) -> Any:
@@ -329,8 +425,13 @@ def _guarded(name: str) -> Any:
 
         if not hasattr(a, "nbytes"):
             return getattr(cp, name)(a, *args, **kwargs)
-        with sort_room(a):
-            return getattr(cp, name)(a, *args, **kwargs)
+        with sort_room(a) as room:
+            out = getattr(cp, name)(a, *args, **kwargs)
+        if hasattr(out, "data"):
+            out = detached(room, out)
+        del room
+        _sweep_live_rooms()
+        return out
 
     call.__name__ = f"device_{name}"
     return call
@@ -342,7 +443,7 @@ device_median = _guarded("median")
 device_percentile = _guarded("percentile")
 device_quantile = _guarded("quantile")
 
-__all__ = ["release_cached_blocks", "releases_cached_blocks", "device_argsort", "device_median", "device_percentile", "device_quantile", "device_sort", "device_unique", "ensure_sort_headroom", "sort_room"]
+__all__ = ["release_cached_blocks", "releases_cached_blocks", "detached", "device_argsort", "device_median", "device_percentile", "device_quantile", "device_sort", "device_unique", "ensure_sort_headroom", "sort_room"]
 
 
 _PACK_KERNELS: "dict[Any, tuple]" = {}
@@ -450,12 +551,16 @@ def two_pass_f64_argsort(cp: Any, xd: Any) -> Any:
     width, rows = int(xd.shape[0]), int(xd.shape[1])
     key, seg16, seg32, row = _f64_kernels(cp)
     keys = key(xd if xd.flags.c_contiguous else cp.ascontiguousarray(xd)).reshape(-1)
-    with sort_room(keys):
+    with sort_room(keys) as room:
         p = cp.argsort(keys)
+    p = detached(room, p)  # the second pass reserves its own room: the first pass's block is given back before it
     del keys
     seg = (seg16 if width < 65536 else seg32)(p, cp.int64(rows))
-    with sort_room(seg):
+    with sort_room(seg) as room:
         q = cp.argsort(seg)
+    q = detached(room, q)
+    del room
+    _sweep_live_rooms()
     del seg
     return row(p, q, cp.int64(rows)).reshape(width, rows)
 
