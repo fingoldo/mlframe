@@ -213,3 +213,32 @@ def test_a_sub_microsecond_stage_still_holds_its_resource_in_the_list_schedule(s
     overlaps = [(a, b) for a, b in zip(spans, spans[1:]) if b[0] < a[1] - 1e-12]
     assert len(spans) == 3 and overlaps == [], f"two GIL holders overlap: {spans}"
     assert result.makespan >= short + 1e-3 + 2e-4 - 1e-12
+
+
+@needs_cpsat
+def test_cpsat_runs_three_stages_that_each_hold_a_third_of_the_lock_together():
+    """A third of a resource is exact in the model: three such stages overlap (makespan 1), as the instance allows; a demand rounded up to hundredths made the three need 102 percent and run two by two."""
+    from mlframe.feature_selection.filters._fe_plan._cpsat import solve_cpsat
+
+    instance = Instance(tuple(_task(f"s{i}", ("cpu", 1.0, {"gil": 1.0 / 3.0})) for i in range(3)), {"gil": 1.0})
+    exact = solve_cpsat(instance, time_limit_s=5.0)
+    assert exact is not None and violations(instance, exact) == []
+    assert exact.makespan == pytest.approx(1.0) and exact.status == "optimal"
+    assert plan(instance).makespan == pytest.approx(1.0)
+
+
+@needs_cpsat
+def test_a_model_with_a_rounded_demand_proves_no_bound_above_a_valid_schedule():
+    """A demand just above a third rounds up in the model and forbids the overlap the instance allows (within the validator's tolerance): the model's optimum (2) is no lower bound of the
+    instance, whose list schedule runs the three together in 1. The plan must not report a bound above its makespan or call itself optimal on that bound."""
+    from mlframe.feature_selection.filters._fe_plan._cpsat import solve_cpsat
+
+    third = 1.0 / 3.0 + 1e-12
+    instance = Instance(tuple(_task(f"s{i}", ("cpu", 1.0, {"gil": third})) for i in range(3)), {"gil": 1.0})
+    base = list_schedule(instance)
+    assert violations(instance, base) == [] and base.makespan == pytest.approx(1.0)
+    exact = solve_cpsat(instance, time_limit_s=5.0)
+    assert exact is not None and exact.makespan == pytest.approx(2.0)  # the model is conservative: it runs two together
+    assert exact.lower_bound <= base.makespan + 1e-9 and exact.status == "feasible"
+    result = plan(instance)
+    assert result.makespan == pytest.approx(1.0) and result.lower_bound <= result.makespan + 1e-9

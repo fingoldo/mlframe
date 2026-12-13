@@ -141,6 +141,28 @@ def test_the_dispatcher_admits_in_the_planned_order_within_the_capacity():
     assert not any(t.is_alive() for t in threads)
 
 
+def test_the_dispatcher_reports_the_reason_that_held_a_stage_longest():
+    """A stage first behind the order for an instant and then behind a full resource for most of its wait is reported as held by the resource (the first reason seen was reported before)."""
+    import time
+
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
+
+    d = StageDispatcher([0, 1, 2], [{"gil": 0.5}, {"gil": 0.5}, {"gil": 0.5}], {"gil": 1.0})
+    blocked = _watch_blocking(d)
+    t = threading.Thread(target=lambda: (d.enter(2), d.leave(2)))
+    t.start()
+    assert blocked.wait(30.0)  # stage 2 waits behind the order: stages 0 and 1 come first
+    d.enter(0)
+    d.enter(1)  # stage 2 is next now, but the two running stages hold the whole lock
+    time.sleep(0.4)
+    d.leave(0)
+    t.join(30.0)
+    d.leave(1)
+    assert not t.is_alive() and d.admitted == [0, 1, 2]
+    seconds, why = d.waited[2]
+    assert seconds >= 0.4 and why == "gil", d.waited
+
+
 def test_a_stage_that_leaves_with_an_error_releases_its_demand():
     """The dispatcher must not keep the demand of a stage that failed: the next stage still enters."""
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
