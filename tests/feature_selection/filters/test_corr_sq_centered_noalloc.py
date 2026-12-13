@@ -104,7 +104,8 @@ def test_power_centered_parallel_path_bitidentical_across_thread_counts(n):
     prev = numba.get_num_threads()
     try:
         results = {}
-        for nthreads in (1, 2, 4):
+        # numba.set_num_threads rejects counts above the pool size (NUMBA_NUM_THREADS, the core count: 3 on the macOS runners).
+        for nthreads in sorted({1, min(2, numba.config.NUMBA_NUM_THREADS), min(4, numba.config.NUMBA_NUM_THREADS)}):
             numba.set_num_threads(nthreads)
             vals = np.array(
                 [_power_centered_fused_par_njit(z, yc, y_ss, float(f)) for f in freqs],

@@ -82,7 +82,11 @@ def test_class_balanced_mi_failure_is_warned(monkeypatch, caplog):
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _imbalance_mi
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_mi_backends as be
 
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _imbalance_mi_ktc
+
     monkeypatch.setattr(_imbalance_mi, "_class_balanced_mi_batch_njit", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("kernel")))
+    # The all-finite columns go through the cache dispatcher, which bound the host kernel at import; on a host without a device it never reads the patched module attribute.
+    monkeypatch.setattr(_imbalance_mi_ktc, "class_balanced_mi_auto", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("kernel")))
     rng = np.random.default_rng(2)
     with caplog.at_level(logging.WARNING, logger=be.logger.name):
         out = be._mi_classif_batch_balanced(rng.standard_normal((100, 2)), rng.integers(0, 2, 100), np.array([1.0, 1.0]))

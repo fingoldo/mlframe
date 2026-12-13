@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from mlframe.feature_selection.filters.cat_interactions import (
+    _column_content_hash,
     _column_signature,
     _restore_cached_marginal_mis,
     _target_signature,
@@ -24,6 +25,7 @@ def _build_cache(X: np.ndarray, y: np.ndarray, cached_mi: float) -> dict:
         "target_sig": _target_signature(y),
         "col_signatures": {0: sig},
         "marginal_mis": {0: cached_mi},
+        "col_hashes": {0: _column_content_hash(X)},
     }
 
 

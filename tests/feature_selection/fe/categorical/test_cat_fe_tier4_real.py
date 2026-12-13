@@ -14,6 +14,7 @@ import pytest
 from mlframe.feature_selection.filters import MRMR, CatFEConfig
 from mlframe.feature_selection.filters.cat_fe_state import CatFEState
 from mlframe.feature_selection.filters.cat_interactions import (
+    _column_content_hash,
     _column_signature,
     _kl_divergence,
     _restore_cached_marginal_mis,
@@ -161,6 +162,8 @@ class TestStreamingCacheReal:
             "col_signatures": {0: sig0.copy(), 1: np.array([0.99, 0.01])},
             "marginal_mis": {0: 0.05, 1: 0.03},
             "target_sig": "tgt",
+            # Reuse also requires the column's content hash (a histogram does not pin the rows MI(X_i; Y) depends on).
+            "col_hashes": {0: _column_content_hash(data[:, 0]), 1: _column_content_hash(data[:, 1])},
         }
         mask, mi_reused, _new_sigs = _restore_cached_marginal_mis(
             factors_data=data,

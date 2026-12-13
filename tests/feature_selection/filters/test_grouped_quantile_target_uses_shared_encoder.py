@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from mlframe.feature_selection.filters import _grouped_quantile_fe as GQ
+from mlframe.feature_selection.filters import _grouped_quantile_target_aware as GQTA
 from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi
 
 
@@ -31,9 +32,8 @@ def test_the_target_is_routed_through_encode_y_for_classif_mi(monkeypatch):
         seen.append(np.asarray(target).copy())
         return real(target)
 
-    # raising=False: before the fix the module never imported the encoder, so there was no attribute to replace. Setting
-    # it anyway keeps the failure honest -- the function simply never calls the spy -- instead of an AttributeError.
-    monkeypatch.setattr(GQ, "encode_y_for_classif_mi", _spy, raising=False)
+    # The function lives in _grouped_quantile_target_aware (re-exported by _grouped_quantile_fe) and reads the encoder from that module's globals.
+    monkeypatch.setattr(GQTA, "encode_y_for_classif_mi", _spy)
     GQ.generate_target_aware_group_bins(X, y, ["g"], ["v"])
 
     assert seen, "generate_target_aware_group_bins no longer routes its target through the shared encoder"
