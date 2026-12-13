@@ -142,7 +142,7 @@ def many_level_hists_fused(cp: Any, rk: Any, local: np.ndarray, on_device: bool,
             ),
             shared_mem=shared,
         )
-    return cp.asnumpy(out).reshape(local.size, n_rep, int(n_bins), int(n_classes))
+    return np.asarray(cp.asnumpy(out)).reshape(local.size, n_rep, int(n_bins), int(n_classes))
 
 
 __all__ = ["many_level_hists_fused"]

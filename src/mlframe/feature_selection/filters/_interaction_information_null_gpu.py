@@ -335,7 +335,8 @@ def _kernels(cp: Any, variant: str = "v1") -> tuple:
             mod = _MODULES["module"]
             suffix = {"v1": "", "i8": "_i8", "pe": "_pe"}[variant]
             _MODULES[variant] = (mod.get_function(f"ii_col_mi{suffix}"), mod.get_function(f"ii_pair{suffix}"))
-        return _MODULES[variant]
+        kernels: tuple = _MODULES[variant]
+        return kernels
 
 
 def _byte_rows(cp: Any, a: Any, stride: int) -> Any:

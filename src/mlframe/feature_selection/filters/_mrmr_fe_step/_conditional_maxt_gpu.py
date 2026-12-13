@@ -242,7 +242,7 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         import cupy as cp
 
         B = int(targets.shape[0])
-        return _launch(cp, codes, widths, cp.asarray(np.ascontiguousarray(targets, dtype=np.int32)), np.ascontiguousarray(z, dtype=np.int32), n, p, B, ky, kz, max_w)
+        return np.asarray(_launch(cp, codes, widths, cp.asarray(np.ascontiguousarray(targets, dtype=np.int32)), np.ascontiguousarray(z, dtype=np.int32), n, p, B, ky, kz, max_w))
     except Exception as exc:  # no device / out of memory / compile failure: the host kernel answers
         reraise_oom(exc)
         global _FALLBACK_WARNED

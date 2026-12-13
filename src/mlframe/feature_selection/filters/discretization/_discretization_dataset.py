@@ -565,6 +565,7 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
             if c in pooled:
                 part[j] = pooled[c][1][i0:i1]
         if from_data:
+            assert data is not None  # checked before the loop; narrows the type here
             _scatter_columns_to_rows_njit(data[i0:i1], src_idx, dst_idx, part)
         out[i0:i1] = part.T
     return out

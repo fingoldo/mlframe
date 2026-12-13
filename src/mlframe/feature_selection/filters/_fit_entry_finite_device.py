@@ -39,7 +39,7 @@ def has_inf_columns_device(frame: Any, names: Sequence[Any]) -> "np.ndarray | No
             return None
         import cupy as cp
 
-        return cp.asnumpy(cp.isinf(M).any(axis=1))
+        return np.asarray(cp.asnumpy(cp.isinf(M).any(axis=1)))
     except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         from ._oom_retry import reraise_oom
 

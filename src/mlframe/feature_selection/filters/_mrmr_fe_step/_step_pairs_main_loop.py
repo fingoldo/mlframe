@@ -377,7 +377,7 @@ def _write_pair_rejections(self: Any, rejects: list, step: int, cols: list) -> N
     cap_cfg = getattr(self, "fe_rejection_ledger_cap", None)
     cap = int(FE_REJECTION_LEDGER_CAP if cap_cfg is None else cap_cfg)
     room = max(0, cap - len(records)) if records is not None else 0
-    if room:
+    if room and records is not None:
         new_record = tuple.__new__
         records.extend([new_record(PairRejection, (p, g, o, t, r, step, cols)) for p, g, o, t, r in rejects[:room]])
     for p, g, o, t, r in rejects[room:]:  # past the cap (or no list): the ledger call places the cap marker and counts the drops

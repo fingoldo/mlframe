@@ -236,10 +236,11 @@ def _row_sample_of_columns(raw_X: Any, num_cols: list, step: int, dtype: Any) ->
 
     raws = [np.asarray(fe_column_values(raw_X, c)) for c in num_cols]
     homes = [_column_in_matrix(r) for r in raws]
-    if homes and all(h is not None for h in homes) and all(h[0] is homes[0][0] for h in homes):
-        sub = homes[0][0][::step]
-        return np.ascontiguousarray(sub[:, [h[1] for h in homes]].T, dtype=dtype)
-    return np.stack([r[::step] for r in raws]).astype(dtype, copy=False)
+    found = [h for h in homes if h is not None]
+    if homes and len(found) == len(homes) and all(h[0] is found[0][0] for h in found):
+        sub = found[0][0][::step]
+        return np.ascontiguousarray(sub[:, np.asarray([h[1] for h in found], dtype=np.intp)].T, dtype=dtype)
+    return np.asarray(np.stack([r[::step] for r in raws]), dtype=dtype)
 
 
 def _blocked_floor_key(raw_X: Any, num_cols: list, y_bin: np.ndarray, nbins: int, mad_mult: float) -> "tuple | None":

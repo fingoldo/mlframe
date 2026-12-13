@@ -372,7 +372,7 @@ def _many_level_hists(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_le
         dbin = cp.take_along_axis(first_bin, lv.reshape(gw * n_rep, m_max), axis=1).reshape(gw, n_rep, m_max)
         key = cp.where(valid, ((gb * int(n_bins) + dbin) * int(n_classes) + y_draws[None]), gw * cells)
         out[j0 : j0 + gw] = cp.bincount(key.ravel(), minlength=gw * cells + 1)[: gw * cells].reshape(gw, cells)
-    return cp.asnumpy(out).reshape(local.size, n_rep, int(n_bins), int(n_classes))
+    return np.asarray(cp.asnumpy(out)).reshape(local.size, n_rep, int(n_bins), int(n_classes))
 
 
 @njit(cache=True, nogil=True)

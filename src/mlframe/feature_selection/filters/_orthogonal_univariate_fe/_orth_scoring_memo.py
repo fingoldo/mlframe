@@ -221,7 +221,7 @@ def _column_hashes(X: np.ndarray) -> list:
     with _COLUMN_HASHES_LOCK:
         for ref, key, hashes in _COLUMN_HASHES:
             if key == layout and ref() is X:
-                return hashes
+                return list(hashes)
     hashes = []
     for _j0, rows in _column_blocks(X):
         hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))

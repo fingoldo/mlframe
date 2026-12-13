@@ -214,7 +214,10 @@ def _preload_cupy_environment() -> None:
             if len(_cupy_distributions_on_path()) > 1:
                 original()
 
-        env._detect_duplicate_installation = _detect_duplicate_installation
+        from typing import Any
+
+        env_any: Any = env  # a module object: mypy rejects assigning an attribute it does not declare
+        env_any._detect_duplicate_installation = _detect_duplicate_installation
         sys.modules["cupy._environment"] = env
     except Exception as e:  # cupy then loads its own module and runs its own check
         logging.getLogger(__name__).debug("cupy environment preload skipped (%s: %s)", type(e).__name__, e)

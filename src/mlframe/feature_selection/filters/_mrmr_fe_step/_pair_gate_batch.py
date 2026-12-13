@@ -46,7 +46,7 @@ def _pair_bias(pairs: "list[tuple]", a: np.ndarray, b: np.ndarray, pair_mm_bias:
     if pair_mm_bias:
         dense = pair_mm_bias.lookup(a, b) if hasattr(pair_mm_bias, "lookup") else None
         if dense is not None:
-            return dense
+            return np.asarray(dense)
         for pos, p in enumerate(pairs):
             bias[pos] = pair_mm_bias.get(tuple(sorted(p)), 0.0)
     return bias

@@ -340,9 +340,13 @@ def _host_params(cp: Any, basis: str, stats: tuple) -> list:
     from .._fe_usability_signal import _crit_np_dtype
 
     first, second, degenerate = (None if v is None else cp.asnumpy(v) for v in stats)
-    if basis == "fourier":
-        return [dict(lo=float(first[k]), span=float(second[k]), degenerate=bool(degenerate[k])) for k in range(first.shape[0])]
-    if basis == "pade":
+    if first is None or second is None:
+        raise ValueError(f"{basis}: the device statistics lack a row the params read")
+    if basis in ("fourier", "pade"):
+        if degenerate is None:
+            raise ValueError(f"{basis}: the device statistics lack the degenerate-column flags")
+        if basis == "fourier":
+            return [dict(lo=float(first[k]), span=float(second[k]), degenerate=bool(degenerate[k])) for k in range(first.shape[0])]
         return [dict(mean=float(first[k]), std=float(second[k]), degenerate=bool(degenerate[k])) for k in range(first.shape[0])]
     centres = np.asarray(first, dtype=_crit_np_dtype())  # (9, K), stored in the criterion dtype as the host fit stores them
     if basis == "rbf":

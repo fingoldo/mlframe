@@ -241,7 +241,7 @@ def _resolve_jit(module: str, name: str, seen: Set[Tuple[str, str]]) -> Optional
     if path is None or facts is None:
         return None
     if name in facts.jit_names:
-        return path
+        return str(path)
     for imp in facts.imports:
         if imp.local == name:
             hit = _resolve_jit(imp.module, imp.name, seen)

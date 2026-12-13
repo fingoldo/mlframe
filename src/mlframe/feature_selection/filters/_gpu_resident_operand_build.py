@@ -171,8 +171,13 @@ def defer_host_columns(transformed_vars: np.ndarray, deferred: "dict | None") ->
     cols = np.fromiter(sorted(deferred), dtype=np.int64, count=len(deferred))
     transformed_vars[:, cols] = np.nan
     key = id(transformed_vars)
+
+    def _forget(_ref: Any, k: int = key) -> None:
+        """Drop the pending entry of the matrix once it is collected."""
+        _PENDING_HOST_COLUMNS.pop(k, None)
+
     with _PENDING_LOCK:
-        _PENDING_HOST_COLUMNS[key] = (weakref.ref(transformed_vars, lambda _ref, k=key: _PENDING_HOST_COLUMNS.pop(k, None)), dict(deferred))
+        _PENDING_HOST_COLUMNS[key] = (weakref.ref(transformed_vars, _forget), dict(deferred))
     deferred.clear()
 
 

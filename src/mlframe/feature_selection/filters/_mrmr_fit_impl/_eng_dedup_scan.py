@@ -387,7 +387,7 @@ def _full_ranks(arr: np.ndarray) -> np.ndarray:
     """Average 1-based ranks of the fully finite column ``arr`` (pandas' ``rank(method="average")``) from the batched ranking entry, on the side its cache picks."""
     from .._eng_dedup_batch_corr_ktc import average_ranks_auto
 
-    return average_ranks_auto([np.ascontiguousarray(arr)])[0]
+    return np.asarray(average_ranks_auto([np.ascontiguousarray(arr)])[0])
 
 
 def _table_hits(table, i_c, table_pos, eng_keep, fast_kept_set, colliding_kept):

@@ -39,7 +39,7 @@ def rank_abs_corr_table_host(cols: Sequence[np.ndarray]) -> np.ndarray:
     if len(cols) == 0:
         return np.zeros((0, 0), dtype=np.float64)  # Intentional float64: the table is compared with the 0.99 threshold as double
     z = _unit_rows_host(_host_rows(list(cols)))
-    return np.abs(z @ z.T).astype(np.float64)  # Intentional float64: the table is compared with the 0.99 threshold as double
+    return np.asarray(np.abs(z @ z.T), dtype=np.float64)  # Intentional float64: the table is compared with the 0.99 threshold as double
 
 
 def rank_abs_corr_table_dev(cols: Sequence[Any]) -> "np.ndarray | None":
@@ -78,7 +78,7 @@ def rank_abs_corr_table_dev(cols: Sequence[Any]) -> "np.ndarray | None":
         scale = cp.where(norm > 0.0, 1.0 / cp.where(norm > 0.0, norm, 1.0), 0.0)
         z[c0 : c0 + rows] = (r * scale[:, None]).astype(crit)
         del r
-    return np.abs(cp.asnumpy(z @ z.T)).astype(np.float64)  # Intentional float64: the table is compared with the 0.99 threshold as double
+    return np.asarray(np.abs(cp.asnumpy(z @ z.T)), dtype=np.float64)  # Intentional float64: the table is compared with the 0.99 threshold as double
 
 
 __all__ = ["rank_abs_corr_table_dev", "rank_abs_corr_table_host"]

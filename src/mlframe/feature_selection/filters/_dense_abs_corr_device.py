@@ -111,8 +111,9 @@ def dense_abs_corr_device(X: Any, cols: Sequence[Any], dtype: Any, exact_above: 
     if near.size > _MAX_EXACT_SHARE * p:
         return None
     if near.size:
-        arrays = [host_filled(X, names[i], dtype) for i in near]
-        if any(a is None for a in arrays):
+        filled = [host_filled(X, names[i], dtype) for i in near]
+        arrays = [a for a in filled if a is not None]
+        if len(arrays) < len(filled):
             return None  # the device keeps a column the host drops: the host decides the whole matrix
         out[np.ix_(near, near)] = np.abs(np.corrcoef(np.vstack(arrays)))
     np.fill_diagonal(out, 1.0)

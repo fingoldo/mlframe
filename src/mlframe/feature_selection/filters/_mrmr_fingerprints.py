@@ -292,7 +292,7 @@ def _single_block_matrix(frame) -> "np.ndarray | None":
     arr = frame.to_numpy(copy=False)
     if arr.dtype != dt or arr.ndim != 2 or not np.shares_memory(arr, frame.iloc[:, -1].to_numpy()):
         return None
-    return arr
+    return np.asarray(arr)
 
 
 def _column_values(frame, name, rows=None) -> np.ndarray:

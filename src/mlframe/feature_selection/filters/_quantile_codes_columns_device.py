@@ -38,7 +38,7 @@ class _RankedValues:
 
 def _quantile_ranks(n: int, qs: Sequence[float]) -> np.ndarray:
     """The distinct ranks ``_sorted_linear_quantiles`` reads for the quantiles ``qs`` of ``n`` sorted values."""
-    want = set()
+    want: set[int] = set()
     for q in qs:
         lo = int(np.floor(q * (n - 1)))
         want.update((lo, min(lo + 1, n - 1)))

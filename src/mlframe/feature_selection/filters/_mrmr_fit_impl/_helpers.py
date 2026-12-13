@@ -379,7 +379,7 @@ def _extended_subsample(c: dict, X: Any, idx: np.ndarray) -> Any:
         return None
     try:
         # the rows of the appended columns come from the small frame they were appended from, not from ``X``: the first column selection of a freshly concatenated frame rebuilds pandas' block bookkeeping
-        added = lineage[2] if depth == 1 and lineage[2] is not None else X[names]
+        added = lineage[2] if depth == 1 and lineage is not None and lineage[2] is not None else X[names]
         return pd.concat([cached, fe_subsample_to_pandas(added, idx)], axis=1)
     except Exception as exc:  # best-effort speed-up: a full gather is always right
         log_throttle(logger, "_helpers.extended_subsample", logging.INFO, "incremental subsample failed (%s: %s); gathering in full", type(exc).__name__, exc)

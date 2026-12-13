@@ -144,7 +144,7 @@ def column_hashes_device(rows: Any) -> np.ndarray:
     out = cp.empty((k, 2), dtype=cp.uint64)
     if k:
         mod.get_function(f"column_hash_{real}")((k,), (256,), (block, np.int64(n), out))  # launch-ok: the shared reduction is sized for 256 threads
-    return cp.asnumpy(out)
+    return np.asarray(cp.asnumpy(out))
 
 
 _FRAME_HASH_BLOCK = 64  # columns stacked per device hash launch: a 100000-row float32 block is 25 MB beside the fit's working set
@@ -179,7 +179,7 @@ def _frame_hashes_device(frame: Any, names: Any, views: list, rows: Any) -> "np.
     out_d = cp.empty((len(cols), 2), dtype=cp.uint64)
     if not n:
         out_d.fill(0)
-        return cp.asnumpy(out_d)
+        return np.asarray(cp.asnumpy(out_d))
     ptrs = cp.asarray(np.array([c.data.ptr for c in cols], dtype=np.uint64))
     steps = cp.asarray(np.array([c.strides[0] // c.itemsize for c in cols], dtype=np.int64))
     wide = cp.asarray(np.array([c.dtype == cp.float64 for c in cols], dtype=np.uint8))  # Intentional float64: dtype test, not a cast
@@ -187,7 +187,7 @@ def _frame_hashes_device(frame: Any, names: Any, views: list, rows: Any) -> "np.
     _module(cp, "double").get_function("column_hash_ptrs")(
         (len(cols),), (256,), (ptrs, steps, wide, idx_d if idx_d is not None else np.uint64(0), np.int64(n), out_d)
     )  # launch-ok: one block per column, the shared reduction is sized for 256 threads
-    return cp.asnumpy(out_d)
+    return np.asarray(cp.asnumpy(out_d))
 
 
 def frame_column_hashes(frame: Any, names: Any, rows: Any = None) -> "np.ndarray | None":

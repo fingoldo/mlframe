@@ -276,7 +276,7 @@ def sort_room(a: Any) -> "Iterator[_ReserveBacked | None]":
     pool = _current_pool(cp)
     _trace_sort(cp, a, pool)
     if pool is None:
-        yield
+        yield None
         return
     need = _sort_need_bytes(a)
     with _pool_lock(pool):

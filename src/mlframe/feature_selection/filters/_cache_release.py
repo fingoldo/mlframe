@@ -87,7 +87,7 @@ def _release_cached_device_blocks() -> int:
 def _release_pool_free_blocks(pool: object) -> int:
     """The cached free bytes ``pool`` returned to the driver (0 when it cannot release: one pool must not stop the others; the pinned pool reports block counts only, so it is released but not counted)."""
     try:
-        n = int(pool.free_bytes()) if hasattr(pool, "free_bytes") else 0  # type: ignore[attr-defined]
+        n = int(pool.free_bytes()) if hasattr(pool, "free_bytes") else 0
         pool.free_all_blocks()  # type: ignore[attr-defined]
         return n
     except Exception as exc:

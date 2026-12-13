@@ -174,7 +174,7 @@ class _MRMRTransformMixin:
 
         from .._mrmr_validate_transform import recipe_source_names
 
-        if not hasattr(self, "support_") or getattr(self, "feature_names_in_", None) is None:
+        if not hasattr(self, "support_") or not hasattr(self, "feature_names_in_") or self.feature_names_in_ is None:
             raise NotFittedError("This MRMR instance is not fitted yet. Call 'fit' before asking for its required input columns.")
         names = [str(c) for c in self.feature_names_in_]
         present = set(names)

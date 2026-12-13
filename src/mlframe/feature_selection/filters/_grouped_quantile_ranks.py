@@ -5,7 +5,7 @@ Carved out of ``_grouped_quantile_fe`` (which re-exports every name here) to kee
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Protocol, Sequence
 
 import numpy as np
 from numba import njit, prange
@@ -15,7 +15,16 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from ._numba_utils_shared import _member_pct_ranks_njit  # the kernel lives with the shared numba helpers; re-exported here for the callers of this module
 
 
-def _sorted_linear_quantiles(sv: np.ndarray, qs: Sequence[float]) -> np.ndarray:
+class RankIndexed(Protocol):
+    """Values readable by rank with a length ``size``: a sorted array, or a stand-in that holds only the order statistics a quantile reads."""
+
+    size: int
+
+    def __getitem__(self, rank: int) -> Any:
+        """The value of rank ``rank``."""
+
+
+def _sorted_linear_quantiles(sv: "np.ndarray | RankIndexed", qs: Sequence[float]) -> np.ndarray:
     """``np.quantile(x, qs)`` (linear method, double precision result) computed from ``sv = np.sort(x)``: the same virtual index and the same lerp as numpy's
     ``_quantile``, so the values equal numpy's bit for bit (checked on 6000 random arrays, in single and double precision, with ties)."""
     n = sv.size

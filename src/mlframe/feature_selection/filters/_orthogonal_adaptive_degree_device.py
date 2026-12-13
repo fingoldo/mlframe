@@ -249,7 +249,10 @@ def adaptive_degree_emit_on_device(X: Any, items: "Sequence[tuple]") -> "dict | 
                     other.setdefault((it[2], int(it[3])), []).append(j)
             for (basis, deg), idx in other.items():  # fourier / rbf / sigmoid / pade: the device fit of the basis, one degree per column
                 sel = cp.asarray(np.asarray(idx, dtype=np.int64))
-                cells, _spec, pp = nonpoly_block_gpu(cp, cp.ascontiguousarray(M[:, sel]), basis, [deg], with_params=True)
+                built = nonpoly_block_gpu(cp, cp.ascontiguousarray(M[:, sel]), basis, [deg], with_params=True)
+                if built is None:  # the basis has no cell of this degree: the host path builds these columns
+                    raise ValueError(f"{basis} has no device cell of degree {deg}")
+                cells, _spec, pp = built
                 out[sel] = cells.T
                 for j, p_j in zip(idx, pp):
                     params[j] = p_j

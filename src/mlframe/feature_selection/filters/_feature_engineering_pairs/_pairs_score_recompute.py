@@ -259,7 +259,8 @@ def _score_recompute_blocked(
         """The host block, allocated once."""
         if not _blk_box:
             _blk_box.append(np.empty((_blk_cols, _n_rows), dtype=_blk_dtype))
-        return _blk_box[0]
+        block: np.ndarray = _blk_box[0]
+        return block
 
     _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in the block
     _specs: list = []  # (a column, b column, op code) of the columns held in the block, for the device block

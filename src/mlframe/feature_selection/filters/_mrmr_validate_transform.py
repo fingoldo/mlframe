@@ -22,7 +22,7 @@ from mlframe.utils.log_throttle import log_throttle
 from ._fe_usability_signal import _crit_np_dtype
 
 if TYPE_CHECKING:
-    from collections.abc import Container, Iterable
+    from collections.abc import Collection, Iterable
 
     import polars as pl
 
@@ -344,7 +344,7 @@ def _check_input_columns(X):
         logger.warning("MRMR.fit: the +/-inf input scan failed (%s: %s); inf values, if any, were NOT rejected and will produce undefined bins", type(exc).__name__, exc)
 
 
-def recipe_source_names(recipes: "Iterable[Any]", present: "Container[str]") -> set:
+def recipe_source_names(recipes: "Iterable[Any]", present: "Collection[str]") -> set:
     """Names the replay of ``recipes`` can read: the transitive closure of every recipe's ``src_names`` (following ``nested_parent_a/b``, which carry their own
     sources) plus any string, or string inside a list / tuple / set, in a recipe's ``extra`` that is one of ``present`` (a group key, ``entity_cols``, the temporal
     families' ``time_col``). ``src_names`` are kept whether or not they are in ``present`` (an engineered intermediate is one); the caller intersects.
