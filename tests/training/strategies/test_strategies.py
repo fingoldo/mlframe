@@ -401,9 +401,12 @@ class TestPipelineCache:
         assert cache.has("neural")
         assert not cache.has("tree")
 
-    def test_multiple_keys(self):
+    def test_multiple_keys(self, monkeypatch):
         """Test cache with multiple keys."""
-        # explicit budget: the default is a share of the RAM free above a 16 GB floor, which is 0 on a small CI runner and then keeps only the newest key
+        import mlframe.training.strategies.pipeline_cache as pipeline_cache
+
+        # the cache re-reads free RAM on every set and caps even an explicit limit at it; a host with under 16 GiB free (a macOS CI runner) would keep only the newest key
+        monkeypatch.setattr(pipeline_cache, "_resolve_pipeline_cache_budget", lambda fraction=None: 1 << 30)
         cache = PipelineCache(bytes_limit=1 << 30)
 
         train1, val1, test1 = MagicMock(), MagicMock(), MagicMock()
