@@ -750,7 +750,7 @@ def _drop_auto_high_card_columns(auto_high_card_drop, _per_split_views, dropped_
             try:
                 _col_frames[_label] = np.asarray(_view[_col])
             except Exception as e:
-                logger.warning("High-cardinality column %r could not be read from the %s split (%s); its per-group baseline uses the other splits", _col, _label, e)  # audit 38-F13
+                log_throttle(logger, f"high_card_split_read_failed:{_label}", logging.WARNING, "High-cardinality column %r could not be read from the %s split (%s); its per-group baseline uses the other splits", _col, _label, e)
                 continue
         if _col_frames:
             dropped_high_card_data[_col] = _col_frames
