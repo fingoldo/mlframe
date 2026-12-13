@@ -202,7 +202,10 @@ def _friend_graph_and_redundancy_passes_group3_part1(
     # weaker candidates. ``self._engineered_recipes_`` (built just below) carries only the survivors - it is intersected with support_ so the user-facing rosters stay a subset of get_feature_names_out()
     # (pinned by layer28). The audit / pickle-replay paths, however, need to recover WHICH mechanism produced each engineered column even when the screen dropped it, so snapshot the full produced set here
     # as a separate read-only ledger. fe_provenance_ reads this to emit one row per produced engineered column (survivors get their real greedy gain/rank, screened-out ones get NaN gain / rank -1).
-    self._produced_recipes_ = list(engineered_recipes.values())
+    # The accuracy gate runs before this point and takes the columns it drops out of the registry; they were produced all the same, so they join the ledger here.
+    gate_dropped = {name: r for name, r in (getattr(self, "_gate_dropped_recipes_", None) or {}).items() if name not in engineered_recipes}
+    self._produced_recipes_ = list(engineered_recipes.values()) + list(gate_dropped.values())
+    self._gate_dropped_recipes_ = {}  # held by the ledger now; the fitted estimator keeps one copy
     return selected_vars, data, cols, nbins
 
 

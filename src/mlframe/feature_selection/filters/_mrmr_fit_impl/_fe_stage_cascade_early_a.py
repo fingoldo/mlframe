@@ -175,6 +175,8 @@ def _fe_stage_cascade_early_a(
     # cluster-basis all record via their reject_sink BEFORE the pair-search loop). A later reset would clobber those families' unified-gate abs-MAD floor kills;
     # fe_rejection_ledger_ is built from it at fit-end.
     self._fe_rejection_records_ = []
+    # Recipes the accuracy gate removed from the registry, by name: the produced-recipes ledger reads them so ``fe_provenance_`` still lists a column the gate dropped.
+    self._gate_dropped_recipes_ = {}
     # Deferred hinge-leg buffer: the hinge stage detects + held-out-validates the legs early (it needs the raw source columns before pair-FE rewrites them) but DEFERS
     # materialising them into the candidate matrix until support finalisation, so the legs never perturb pair-composite recovery. {name: values at the criterion
     # dtype} and {name: EngineeredRecipe}. Empty when the operator is off / detects nothing.

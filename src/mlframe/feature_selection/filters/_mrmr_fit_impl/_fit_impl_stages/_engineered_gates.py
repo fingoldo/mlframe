@@ -348,9 +348,12 @@ def _apply_gate_drops(self, X, recipes, gate_drop, verbose):
     # Mirror the cleanup for hinge legs: a hinge the accuracy gate drops (no held-out uplift over its raw source) must NOT be re-added by the HINGE-PROTECTION block,
     # so prune it here too.
     self._hinge_features_ = [c for c in (getattr(self, "_hinge_features_", None) or []) if c not in gate_drop_set]
+    gate_dropped = getattr(self, "_gate_dropped_recipes_", None)
+    if gate_dropped is None:
+        gate_dropped = self._gate_dropped_recipes_ = {}
     for _c in list(recipes.hybrid_orth.keys()):
         if _c in gate_drop_set:
-            recipes.hybrid_orth.pop(_c, None)
+            gate_dropped[_c] = recipes.hybrid_orth.pop(_c)
     if verbose:
         logger.info(
             "MRMR.fit accuracy gate: dropped %d engineered column(s) adding no held-out uplift over their raw source (or MNAR source): %s",
