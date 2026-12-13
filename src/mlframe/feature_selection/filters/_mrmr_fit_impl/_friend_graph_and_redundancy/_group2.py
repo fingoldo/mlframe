@@ -181,6 +181,7 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         if _hinge_feats:
             _HINGE_PROTECT_MIN_INCR_R2 = 0.003
             _readd_hinge = []
+            _gated_legs: list = []  # (index, leg values, source values) of the legs the held-out gate decides
             for _hn in _hinge_feats:
                 _idx = _cols_index.get(_hn)
                 if _idx is None or _idx in _sv_set:
@@ -203,10 +204,15 @@ def _friend_graph_and_redundancy_passes_group2_part1(
                 if isinstance(X, pd.DataFrame) and _src_h and _src_h[0] in X.columns:
                     _src_vals_gate = X[_src_h[0]].to_numpy()
                 if _leg_vals is not None:
-                    if _heldout_incr_over_selected(_leg_vals, _src_vals_gate) < _HINGE_PROTECT_MIN_INCR_R2:
-                        continue
+                    _gated_legs.append((_idx, _leg_vals, _src_vals_gate))
+                    continue
                 _readd_hinge.append(_idx)
                 _sv_set.add(_idx)
+            # Greedy over the gated legs: the strongest leg first, then each further leg judged over the selected set PLUS the legs already re-added. Judged one by
+            # one against the same base, two legs of one source (``x__relu_lt2.6`` and ``x__relu_lt1.5``) each lift it and both came back, though either carries
+            # what the other adds; the re-added legs are part of the surviving set the next leg must beat.
+            _readd_hinge.extend(_greedy_hinge_readds(_gated_legs, _heldout_incr_over_selected, _sel_value_cols, _y_for_hinge_gate, self, _HINGE_PROTECT_MIN_INCR_R2))
+            _sv_set.update(_readd_hinge)
             if _readd_hinge:
                 selected_vars = list(selected_vars) + _readd_hinge
                 if verbose:
@@ -259,6 +265,25 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         self, X, selected_vars, _y_np, data, cols, _eng_continuous_snapshot, _effective_min_relevance_gain, cached_MIs, verbose
     )
     return selected_vars
+
+
+def _greedy_hinge_readds(legs: list, probe: Any, sel_value_cols: list, y_gate: Any, est: Any, floor: float) -> list:
+    """Indices of the hinge legs ``legs`` (``(index, leg values, source values)``) to re-add, strongest first, each lifting the held-out fit over the selected
+    design plus the legs re-added before it by at least ``floor``; ``probe`` is the held-out probe over the selected design alone."""
+    picked: list = []
+    base = list(sel_value_cols)
+    rest = list(legs)
+    while rest:
+        gains = [probe(leg, src) for _idx, leg, src in rest]
+        best = int(np.argmax(gains))
+        if gains[best] < floor:
+            break
+        idx, leg, _src = rest.pop(best)
+        picked.append(idx)
+        if rest:  # the next leg must lift the fit over this one too
+            base.append(np.asarray(leg, dtype=_crit_np_dtype()).ravel())
+            probe = build_heldout_incr_probe(y_gate=y_gate, sel_value_cols=base, random_seed=getattr(est, "random_seed", 0), cv_policy=get_cv_policy(est))
+    return picked
 
 
 def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
