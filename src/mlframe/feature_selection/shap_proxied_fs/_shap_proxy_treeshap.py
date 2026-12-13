@@ -104,7 +104,11 @@ def _xgboost_dart_tree_weights(booster, cfg: dict, n_trees: int):
     """The per-tree ``weight_drop`` of a DART booster (its prediction is ``sum_i weight_drop[i] * leaf_i``), or ``None`` for a plain gbtree. The dump holds the unscaled leaves, so without these weights the SHAP
     values of a DART model would not add up to its margin."""
     raw = orjson.loads(bytes(booster.save_raw(raw_format="json")))  # the saved config reports name "gbtree" with dart_train_param for DART too; only the model JSON carries weight_drop
-    weights = raw.get("learner", {}).get("gradient_booster", {}).get("weight_drop")
+    gb = raw.get("learner", {}).get("gradient_booster", {})
+    # xgboost < 3.4 keeps weight_drop beside the gbtree model (name "dart"); 3.4+ saves name "gbtree" and moves weight_drop into the model object.
+    weights = gb.get("weight_drop")
+    if weights is None:
+        weights = gb.get("model", {}).get("weight_drop")
     if weights is None:
         return None
     if len(weights) != n_trees:
@@ -173,17 +177,18 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
                 cd.append(_NO_CHILD)
                 feat.append(-1)
                 thr.append(0.0)
-                val.append(float(node["leaf"]) * tree_scale)
-                cover.append(float(node.get("cover", 1.0)))
+                # xgboost stores leaves, thresholds and covers as float32 and the dump prints them in 9 digits: re-round to the stored float32 so the double kernel sums the values the booster sums.
+                val.append(float(np.float32(node["leaf"])) * tree_scale)
+                cover.append(float(np.float32(node.get("cover", 1.0))))
             else:
                 cl.append(local_to_global[node["yes"]])
                 cr.append(local_to_global[node["no"]])
                 cd.append(local_to_global[node["missing"]])
                 sp = node["split"]
                 feat.append(_resolve_split_feature(sp, fmap))
-                thr.append(float(node["split_condition"]))
+                thr.append(float(np.float32(node["split_condition"])))
                 val.append(0.0)
-                cover.append(float(node.get("cover", 1.0)))
+                cover.append(float(np.float32(node.get("cover", 1.0))))
 
     children_left = np.asarray(cl, dtype=np.int32)
     children_right = np.asarray(cr, dtype=np.int32)
