@@ -201,3 +201,15 @@ def test_a_solver_plan_that_fails_the_check_is_replaced_by_the_list_schedule(mon
     monkeypatch.setattr(_solve, "solve_cpsat", lambda *a, **k: broken)
     result = plan(instance)
     assert violations(instance, result) == [] and result.solver == "list-scheduling" and any("rejected" in n for n in result.notes)
+
+
+@pytest.mark.parametrize("short", [5e-7, 1.5e-6, 1e-8])
+def test_a_sub_microsecond_stage_still_holds_its_resource_in_the_list_schedule(short):
+    """A stage shorter than a microsecond occupies the GIL like any other: the list schedule must not place a second GIL holder beside it, and must pass the validator."""
+    instance = Instance((_task("short", ("cpu", short, {"gil": 1.0})), _task("long", ("cpu", 1e-3, {"gil": 1.0})), _task("third", ("cpu", 2e-4, {"gil": 1.0 / 3.0}))), {"gil": 1.0})
+    result = list_schedule(instance)
+    assert violations(instance, result) == []
+    spans = sorted((p.start, p.end) for p in result.placements.values())
+    overlaps = [(a, b) for a, b in zip(spans, spans[1:]) if b[0] < a[1] - 1e-12]
+    assert len(spans) == 3 and overlaps == [], f"two GIL holders overlap: {spans}"
+    assert result.makespan >= short + 1e-3 + 2e-4 - 1e-12

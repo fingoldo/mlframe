@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ._model import EPS, Instance, Plan
+from ._model import EPS, OVERLAP_TOL, Instance, Plan
 
 
 def violations(instance: Instance, plan: Plan) -> list[str]:
@@ -47,7 +47,7 @@ def _resource_problems(instance: Instance, plan: Plan) -> list[str]:
     items = [(p, tasks[p.task].modes[p.mode]) for p in plan.placements.values() if p.mode < len(tasks[p.task].modes)]
     for t in sorted({p.start for p, _ in items}):
         for resource, cap in instance.capacity.items():
-            used = sum(float(m.demand.get(resource, 0.0)) for p, m in items if p.start <= t + 1e-9 < p.end - 1e-9)
+            used = sum(float(m.demand.get(resource, 0.0)) for p, m in items if p.start <= t + OVERLAP_TOL < p.end - OVERLAP_TOL)
             if used > float(cap) + 1e-6:
                 out.append(f"{resource}: {used:.4g} > {float(cap):.4g} at t={t:.4g}")
     return out
