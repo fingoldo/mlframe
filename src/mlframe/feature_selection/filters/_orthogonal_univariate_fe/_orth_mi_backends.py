@@ -139,8 +139,8 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
 
     BINNING CHOICE: the CPU default stays RANK binning. The GPU STRICT-residency twin ``_plugin_mi_classif_batch_cuda_resident`` uses PERCENTILE-EDGE binning, and
     its bit-faithful CPU twin ``_fe_edge_mi.plugin_mi_classif_batch_edge_njit`` is proven equal to it to ~1e-9 on continuous AND tied columns
-    (``test_fe_edge_mi_parity``). Edge and rank agree bit-for-bit ONLY on tie-free data; on tied columns they diverge (rank splits equal values across a bin
-    boundary, edge keeps them together). It is TEMPTING to switch this default to edge so the CPU and GPU FE paths bin identically - but doing so regresses the
+    (``test_fe_edge_mi_parity``). Edge and rank agree bit-for-bit on tie-free data; they diverge where a run of equal values crosses a bin boundary (rank puts
+    it in the bin where it starts, edge in the bin above the edge it equals). It is TEMPTING to switch this default to edge so the CPU and GPU FE paths bin identically - but doing so regresses the
     canonical OVER-DROP pin (``test_private_raw_a_kept_alongside_engineered_multi_seed``, seeds 1-4): on that fixture the ~1e-12 rank-vs-edge MI perturbation, even
     on continuous data, is enough to push a SPURIOUS cross-signal form ``mul(qubed(a),cbrt(c))`` over the redundancy admission gate, which then drops the genuine
     private-signal raw ``a`` (verified by causality A/B). The GPU-edge path has the same latent fragility. True CPU==GPU identity therefore needs the

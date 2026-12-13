@@ -8,9 +8,9 @@ Two empirically-grounded facts motivate the contract (probed 2026-06-26 on F2):
   1. Equi-frequency RANK binning (``hermite_fe._quantile_bin_njit``: argsort -> n/nbins rows per bin) and equi-frequency PERCENTILE-EDGE binning
      (``_usability_njit_pool._qbin_into`` / GPU ``_gpu_resident_select._radix_select_interior_edges``: np.quantile lerp edges + searchsorted) produce BIT-IDENTICAL
      bin codes - and therefore bit-identical plug-in MI - on continuous data with NO ties
-     (measured max|drift| 0.0 across 400 columns). They diverge ONLY at TIED / duplicate values on a bin
-     boundary: rank splits equal values arbitrarily across two bins, edge keeps them together. So the only
-     columns at which the two backends' MI can disagree are low-cardinality / discrete / indicator columns.
+     (measured max|drift| 0.0 across 400 columns). They diverge ONLY at a run of equal values on a bin boundary: both keep the run in one bin, but rank
+     uses the bin where the run starts and edge the bin above the edge the run equals. So the only columns at which the two backends' MI can disagree are
+     discrete columns whose runs cross bin boundaries (more distinct values than bins, or rare values next to frequent ones).
   2. End to end, F2 already selects byte-identical features under CPU-rank and GPU-edge - because its engineered forms are smooth. The contract exists to keep
      that true for the tied-column case too, and under the new GPU-resident relevance path (full residency, where relevance MI moves onto the GPU).
 

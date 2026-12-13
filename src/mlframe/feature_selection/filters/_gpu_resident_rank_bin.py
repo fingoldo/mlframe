@@ -4,7 +4,8 @@ WHY THIS EXISTS
 ---------------
 The STRICT-residency MI core ``_hermite_fe_mi._plugin_mi_classif_batch_cuda_resident`` bins by PERCENTILE EDGES (the radix-edge fast path - 71e31818 /
 6b7370b4). Edge and the CPU catalog's RANK binning (``hermite_fe._quantile_bin_njit`` argsort equi-frequency) agree bit-for-bit ONLY on tie-free columns; on
-heavily-tied columns they diverge (edge lumps all tied values into one bin; rank splits the ties across bin boundaries). The conditional-gate operator
+heavily-tied columns they diverge (both keep a run of equal values in one bin, but a run on a bin boundary goes to the bin where it starts under rank
+and to the bin above the edge it equals under edge). The conditional-gate operator
 ``gate_mask`` emits ``1[c>0]*a`` - ~50% EXACT zeros - so under STRICT the gate MI was edge-binned and did NOT byte-match the CPU rank MI the gate scoring uses
 (commit 89dd47c7 pinned the biz-value test to the rank estimator as a stopgap).
 
