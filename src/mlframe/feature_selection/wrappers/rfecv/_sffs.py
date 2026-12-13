@@ -45,14 +45,19 @@ def _weighted_cv_scores(estimator, X, y, cv, scoring, sample_weight, groups) -> 
 
     ``cross_val_score`` only forwards the weights to ``fit``; the main CV path also weights the scorer, so the swap trials do the same here.
     """
+    from sklearn.metrics import check_scoring
+
     from ._fit_fold import _score_with_optional_weight
 
     sw = np.asarray(sample_weight)
+    # cross_val_score resolves a scoring name (or None) itself; this loop calls the scorer directly, so it resolves it the same way first:
+    # a bare "accuracy" here raised inside every weighted trial and the swap pass silently evaluated nothing.
+    scorer = check_scoring(estimator, scoring=scoring)
     scores = []
     for train_idx, test_idx in cv.split(X, y, groups):
         fitted = clone(estimator)
         fitted.fit(_take_rows(X, train_idx), _take_rows(y, train_idx), sample_weight=sw[train_idx])
-        scores.append(float(_score_with_optional_weight(scoring, fitted, _take_rows(X, test_idx), _take_rows(y, test_idx), sw[test_idx])))
+        scores.append(float(_score_with_optional_weight(scorer, fitted, _take_rows(X, test_idx), _take_rows(y, test_idx), sw[test_idx])))
     return np.asarray(scores, dtype=float)
 
 

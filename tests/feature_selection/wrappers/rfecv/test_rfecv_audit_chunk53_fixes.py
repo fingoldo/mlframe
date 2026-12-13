@@ -64,10 +64,13 @@ def test_sffs_swap_failure_is_logged_without_verbose(caplog):
         raise RuntimeError("swap exploded")
 
     fake = SimpleNamespace(swap_top_k=2, early_stopping_val_nsplits=None, swap_top_k_allow_no_es=False, _sffs_swap_pass=_boom)
+    sel, mean, std = {3: ["a", "b", "c"]}, {3: 0.5}, {3: 0.01}
     with caplog.at_level(logging.WARNING, logger="mlframe.feature_selection.wrappers.rfecv"):
         out = _run_sffs_swap_stage(
             fake, X=None, y=None, X_estimator=None, col_pos=None, estimator=LogisticRegression(), cv=3, scoring=None, best_nfeatures=3, best_score=0.5,
-            selected_features_per_nfeatures={}, feature_importances={}, original_features=[], evaluated_scores_mean={}, evaluated_scores_std={}, verbose=0, ndigits=4,
+            selected_features_per_nfeatures=sel, feature_importances={}, original_features=[], evaluated_scores_mean=mean, evaluated_scores_std=std, verbose=0, ndigits=4,
         )
-    assert out == (3, 0.5)
+    # the stage updates the score dicts in place (the final subset is chosen from them later) and returns nothing; a failed pass leaves them as they were
+    assert out is None
+    assert (sel, mean, std) == ({3: ["a", "b", "c"]}, {3: 0.5}, {3: 0.01})
     assert any("swap exploded" in r.getMessage() for r in caplog.records)

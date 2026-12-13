@@ -231,6 +231,11 @@ def _resolve_scoring_and_importance_getter(
     """Resolve the default scoring, the estimator type name and the (wide-data guarded) importance getter."""
     if scoring is None:
         scoring = resolve_default_scoring(scoring, estimator)
+    elif isinstance(scoring, str):
+        # the folds call the scorer directly (with the test-fold weights), so a scoring name is resolved to sklearn's scorer here, as cross_val_score does
+        from sklearn.metrics import get_scorer
+
+        scoring = get_scorer(scoring)
     self.scoring_ = scoring
 
     if verbose:
