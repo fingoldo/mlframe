@@ -115,6 +115,9 @@ _RECIPE_KIND_TO_ORIGIN: dict[str, str] = {
     "cat_pair_cross": "cat_cross",
     "cat_triple_cross": "cat_cross",
     "unary_binary": "unary_binary_pair",
+    # Unary forms (and products of two of them) credited by the linear-usability pass: the same unary/binary composition family.
+    "unary_credit": "unary_binary_pair",
+    "unary_credit_product": "unary_binary_pair",
     # Piecewise-linear / change-point hinge legs (a__relu_gt.../relu_lt...).
     "hinge_basis": "hinge_basis",
     # Numeric decomposition family (rounding buckets, digit extraction).
@@ -188,6 +191,7 @@ _ROSTER_ATTR_TO_ORIGIN: tuple[tuple[str, str], ...] = (
     ("wavelet_features_", "wavelet_basis"),
     ("modular_features_", "periodic"),
     ("pairwise_modular_features_", "periodic"),
+    ("parity_features_", "periodic"),  # floor-parity square waves ride the modular flag
     ("numeric_decompose_features_", "numeric_decompose"),
     ("integer_lattice_features_", "integer_lattice"),
     ("conditional_gate_features_", "conditional_gate"),

@@ -13,6 +13,8 @@ from mlframe.feature_selection.filters._fe_rejection_ledger import FE_GATE_LABEL
 
 _FILTERS_ROOT = Path(_filters_pkg.__file__).parent
 _SYNTHETIC_LABELS = {"ledger_capped"}
+# Writers that take the gate label positionally: ``record_pair_rejection(self, pair, gate, ...)`` (imported as ``_record_pair_rejection``).
+_POSITIONAL_GATE_WRITERS = {"record_pair_rejection": 2, "_record_pair_rejection": 2}
 
 
 def _string_constants(expr):
@@ -35,20 +37,24 @@ def _collect_gate_labels():
         for node in ast.walk(tree):
             if isinstance(node, ast.keyword) and node.arg == "gate":
                 labels.update(_string_constants(node.value))
+            elif isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
+                fname = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+                pos = _POSITIONAL_GATE_WRITERS.get(fname)
+                if pos is not None and len(node.args) > pos:
+                    labels.update(_string_constants(node.args[pos]))
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "get"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == "gate"
+                    and len(node.args) > 1
+                ):
+                    silent_defaults.append(f"{path.relative_to(_FILTERS_ROOT)}:{node.lineno}")
             elif isinstance(node, ast.Dict):
                 for key, value in zip(node.keys, node.values):
                     if isinstance(key, ast.Constant) and key.value == "gate":
                         labels.update(_string_constants(value))
-            elif (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "get"
-                and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and node.args[0].value == "gate"
-                and len(node.args) > 1
-            ):
-                silent_defaults.append(f"{path.relative_to(_FILTERS_ROOT)}:{node.lineno}")
     return labels, silent_defaults
 
 
