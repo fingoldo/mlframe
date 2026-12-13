@@ -159,22 +159,28 @@ def _probe_logit_credit(x: np.ndarray, others: "list[np.ndarray]", y: np.ndarray
     return _Probe(_fit_offset_logit(others, y), z, forms, gate_mask(forms), p_id, level, seed)
 
 
-def _observed_lrt(probes: "list[_Probe]", y: np.ndarray) -> "list[np.ndarray]":
-    """Per probe, the deviance ``2 (ll_f - ll_zero)`` of the identity and of every form on the observed classes (one stacked Newton fit with a per-candidate offset)."""
-    n = y.shape[0]
-    offsets, designs, sizes = [], [], []
+def _observed_loglik(offset: np.ndarray, z_rows: np.ndarray, classes: np.ndarray, cp: Optional[Any]) -> np.ndarray:
+    """``(len(z_rows), 1)`` log-likelihoods of the logit ``offset + a + b z`` on the observed classes (one row of 0 / 1 bytes), by ``NEWTON_STEPS`` Newton steps in double precision: the fused kernel
+    when ``cp`` is given and the kernel-tuning entry picks it, else its njit twin. Double on both sides: the observed deviance is the statistic the null is compared with and the gain the verdict reports."""
+    n = int(z_rows.shape[1])
+    if cp is not None and backend_choice(n, int(z_rows.shape[0]) - 1, operands=(z_rows,)) == "cuda":
+        # Intentional float64: the observed log-likelihood keeps the precision of the host fit it replaced
+        ll = try_loglik_device(cp, cp.asarray(offset, dtype=cp.float64), cp.asarray(np.ascontiguousarray(z_rows, dtype=np.float64)), cp.asarray(classes), NEWTON_STEPS)
+        if ll is not None:
+            return np.asarray(cp.asnumpy(ll), dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold
+    return loglik_host(offset, z_rows, classes, NEWTON_STEPS)
+
+
+def _observed_lrt(probes: "list[_Probe]", y: np.ndarray, cp: Optional[Any] = None) -> "list[np.ndarray]":
+    """Per probe, the deviance ``2 (ll_f - ll_zero)`` of the identity and of every form on the observed classes: one call of the fused logit kernel (or its njit twin) per probe, the observed classes as
+    its single draw. The numpy stacked fit it replaced built ``(rows, candidates)`` temporaries for every Newton step (0.22 s of the 0.32 s credit pass at 100000 x 500)."""
+    classes = np.ascontiguousarray((np.asarray(y) > 0.5).astype(np.uint8)[None, :])
+    out = []
     for p in probes:
-        k = p.z.shape[1]
-        offsets.append(np.repeat(p.offset[:, None], k + 1, axis=1))
-        designs.append(np.hstack([p.z, np.zeros((n, 1))]))  # the offset-plus-intercept model: a column of zeros
-        sizes.append(k + 1)
-    # Intentional float64: log-likelihood and Newton statistics of the logit credit
-    ll = np.asarray(_newton_loglik(np.hstack(offsets), np.hstack(designs), y[:, None].astype(np.float64), NEWTON_STEPS, np.float64, np), dtype=np.float64)[:, 0]
-    out, start = [], 0
-    for size in sizes:
-        seg = ll[start : start + size]
-        start += size
-        out.append(2.0 * (seg[:-1] - seg[-1]))
+        z_rows = np.zeros((p.z.shape[1] + 1, p.z.shape[0]), dtype=np.float64)  # the identity and the forms, then the zero (offset-plus-intercept) model
+        z_rows[:-1] = p.z.T
+        ll = _observed_loglik(p.offset, z_rows, classes, cp)[:, 0]
+        out.append(2.0 * (ll[:-1] - ll[-1]))
     return out
 
 
@@ -218,7 +224,8 @@ def _credit_tests(probes: "list[_Probe]", y: np.ndarray) -> "list[tuple[int, flo
     level = probes[0].level
     if any(p.level != level for p in probes):
         raise ValueError("credit tests of one batch share the level")
-    observed = _observed_lrt(probes, y)
+    cp = _device_module()
+    observed = _observed_lrt(probes, y, cp)
     gains = [o[1:] - o[0] for o in observed]
     targets = [float(g[p.gate].max()) if p.gate.any() else float("-inf") for g, p in zip(gains, probes)]
     rngs = [np.random.default_rng(p.seed) for p in probes]
@@ -227,7 +234,6 @@ def _credit_tests(probes: "list[_Probe]", y: np.ndarray) -> "list[tuple[int, flo
     exceed = [0] * len(probes)
     first: "dict[int, np.ndarray]" = {}
     active = [i for i, p in enumerate(probes) if p.gate.any()]
-    cp = _device_module() if active else None
     done = 0
     while active and done < total:
         batch = min(BATCH, total - done)
