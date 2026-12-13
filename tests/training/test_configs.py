@@ -106,7 +106,7 @@ class TestAutoMLConfig:
         config = AutoMLConfig()
         assert config.use_autogluon is False
         assert config.use_lama is False
-        assert config.automl_target_label == "target"
+        assert config.automl_target_label is None  # None -> the run's own target_name (audit 28-F10), not a hardcoded "target"
 
     def test_autogluon_config(self):
         """Test AutoGluon configuration."""

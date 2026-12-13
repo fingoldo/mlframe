@@ -152,8 +152,8 @@ class TestXGBShimUsesSharedHelper:
 
         df_a = pd.DataFrame({"a": np.arange(1000.0)}).iloc[:500].reset_index(drop=True)
         df_b = pd.DataFrame({"a": np.arange(1000.0)}).iloc[:500].reset_index(drop=True)
-        # Both shim signature and helper signature should match identically.
-        assert xgb_shim._signature_of(df_a) == compute_signature(df_a)
+        # The shim keys the DMatrix by the exact-numeric fingerprint (a sampled hash could hand one frame another's DMatrix), so it matches the helper in that mode.
+        assert xgb_shim._signature_of(df_a) == compute_signature(df_a, exact_numeric=True)
         assert xgb_shim._signature_of(df_a) == xgb_shim._signature_of(df_b)
 
     def test_xgb_signature_delegates_not_inlines(self, monkeypatch) -> None:

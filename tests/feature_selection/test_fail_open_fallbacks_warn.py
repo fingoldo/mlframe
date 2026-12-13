@@ -157,6 +157,9 @@ def test_row_chunked_pair_mi_warns_when_cupy_memory_probe_fails(monkeypatch, cap
     from mlframe.feature_selection.filters import _batch_pair_mi_cuda_kernels as mod
 
     monkeypatch.setitem(sys.modules, "cupy", None)  # makes `import cupy` raise ImportError
+    # the probe under test runs on the host; stand in for the CUDA kernel so a host without numba.cuda (macOS) reaches it too
+    monkeypatch.setattr(mod, "_CUDA_AVAIL", True)
+    monkeypatch.setattr(mod, "_CUDA_HIST_KERNEL", object())
 
     def _stop(*_a, **_k):
         """stop stub or test: see module docstring."""

@@ -123,6 +123,6 @@ def test_cprofile_bounded_at_cap():
         # unconditionally near the top of the function body -- its presence with real cumtime is equally strong evidence the function executed and was profiled, without
         # depending on the flaky top-frame recording behavior.
         matches = [key for key in stats.stats if key[2] == "_as_frame_and_names"]
-    assert matches, f"neither shap_interaction_summary nor its _as_frame_and_names callee are in the profile: {sorted(stats.stats.keys())[:20]}"
+    assert matches, f"neither shap_interaction_summary nor its _as_frame_and_names callee are in the profile; mlframe frames seen: {sorted(k for k in stats.stats if 'mlframe' in k[0])[:20]}, {len(stats.stats)} frames in all"
     _cc, _nc, _tt, cumtime, _callers = stats.stats[matches[0]]
     assert cumtime > 0, f"{matches[0][2]} attributed zero cumulative time: {stats.stats[matches[0]]}"

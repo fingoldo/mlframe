@@ -2,7 +2,7 @@
 
 import pytest
 import numpy as np
-from hypothesis import given, strategies as st, settings
+from hypothesis import example, given, strategies as st, settings
 
 from mlframe.feature_engineering.hurst import (
     compute_hurst_exponent,
@@ -18,12 +18,22 @@ def _seed_global_numpy_rng():
     np.random.seed(0)
 
 
+def _rungs_with_a_varying_window(arr, min_window=5, log_step=0.25):
+    """Number of window sizes of the default ladder (min_window .. len-1, log10 step 0.25) with at least one full, non-constant window."""
+    a = np.asarray(arr, dtype=np.float64)
+    sizes = np.unique((10.0 ** np.arange(np.log10(min_window), np.log10(len(a) - 1), log_step)).astype(np.int64))
+    return sum(1 for w in sizes if w >= 2 and any(np.ptp(a[k * w : (k + 1) * w]) > 0 for k in range(len(a) // w)))
+
+
 @given(st.lists(st.floats(min_value=1, max_value=1000, allow_nan=False, allow_infinity=False), min_size=20, max_size=500))
+@example([1.0] * 19 + [2.0])  # constant except in the tail no full window reaches: the macOS CI falsifying case
 @settings(max_examples=50, deadline=None)
 def test_hurst_returns_valid_range(arr):
     """Hurst exponent should generally be between 0 and 1.5 for most series."""
     h, _c = compute_hurst_exponent(np.array(arr, dtype=np.float64))
-    assert np.isnan(h) == (float(np.ptp(arr)) == 0.0)
+    # NaN exactly when fewer than two rungs of the window ladder hold a window that varies: a series that is constant except in its tail, which no full window reaches
+    # (nineteen 1.0 then a 2.0), is degenerate too, so "NaN iff the whole series is constant" is not the contract.
+    assert np.isnan(h) == (_rungs_with_a_varying_window(arr) < 2)
     assert np.isnan(h) or -0.5 <= h <= 2.0, f"Hurst exponent {h} out of expected range"
 
 

@@ -21,8 +21,9 @@ def test_single_target_delegates_to_bruteforce(monkeypatch):
     """One ``target_*`` column -> body calls run_pysr_feature_engineering with the right kwargs (target_col, drop_columns, sample_size)."""
     calls: dict = {}
 
-    def fake_run_pysr_feature_engineering(df, *, target_col, drop_columns, sample_size, pysr_params_override, leakage_free, verbose):
+    def fake_run_pysr_feature_engineering(df, *, target_col, drop_columns, sample_size, pysr_params_override, leakage_free, verbose, fill_nans):
         """Fake run pysr feature engineering."""
+        calls["fill_nans"] = fill_nans
         calls["target_col"] = target_col
         calls["drop_columns"] = list(drop_columns)
         calls["sample_size"] = sample_size
@@ -56,6 +57,7 @@ def test_single_target_delegates_to_bruteforce(monkeypatch):
     assert calls["sample_size"] == 8
     assert calls["leakage_free"] is False
     assert calls["verbose"] == 0
+    assert calls["fill_nans"] is True  # the caller's fill_nans reaches the delegate
     assert "timeout_in_seconds" in calls["override_keys"]
     assert "binary_operators" in calls["override_keys"]
     assert hasattr(result, "equations_")

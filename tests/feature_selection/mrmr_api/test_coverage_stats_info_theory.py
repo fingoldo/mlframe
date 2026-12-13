@@ -270,7 +270,8 @@ def test_analytic_batch_gate_keeps_sparse_rejects_dense_noise():
 
     gated = analytic_batch_noise_gate(disc, obs, y, n, min_nonzero_confidence=0.99)
     assert gated[0] == 0.0, "dense noise candidate must be rejected by the valid G-test"
-    assert gated[1] == obs[1], "sparse high-card candidate's observed MI must be kept (invalid test)"
+    # the gate returns its vector in the critical float dtype (float32 by default): kept means the observed value rounded once to that dtype
+    assert gated[1] == np.asarray(obs[1], dtype=gated.dtype), "sparse high-card candidate's observed MI must be kept (invalid test)"
 
 
 # ----------------------------------------------------------------------------------------------------

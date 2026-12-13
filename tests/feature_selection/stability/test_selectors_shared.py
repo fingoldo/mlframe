@@ -149,7 +149,9 @@ class TestSharedAPIContract:
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         assert hasattr(selector, "n_features_")
-        assert 0 <= selector.n_features_ <= selector.n_features_in_
+        # n_features_ counts MRMR's engineered output columns too (see test_support_alignment), so only the raw part is bounded by n_features_in_
+        n_engineered = len(getattr(selector, "_engineered_recipes_", []))
+        assert 0 <= selector.n_features_ - n_engineered <= selector.n_features_in_
 
     def test_support_alignment(self, selector_factory, small_clf_problem):
         """support_ should encode the selection consistently with n_features_.

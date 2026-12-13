@@ -34,8 +34,8 @@ def holiday_name_target_encode_cross_locale(
 
     Same causal-expanding-mean contract as ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode``, specialized to a two-level (country,
     holiday-name) hierarchy. Default behavior (``cross_locale_shrinkage=None``) is SAME-COUNTRY-ONLY encoding: it is bit-identical to calling
-    ``ordered_target_encode`` on the composite ``country + "\\x00" + name`` key directly -- i.e. exactly what the pre-existing single-locale recipe already does,
-    just packaged as a two-array-input helper.
+    ``ordered_target_encode`` (with the same ``causal_prior``) on the composite ``country + "\\x00" + name`` key directly -- i.e. exactly what the pre-existing
+    single-locale recipe already does, just packaged as a two-array-input helper.
 
     Parameters
     ----------

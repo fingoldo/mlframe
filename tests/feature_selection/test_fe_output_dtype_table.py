@@ -17,6 +17,7 @@ GOLDEN = {
     "unary_credit": {"float32"},
     "orth_univariate": {"float32"},
     "unary_binary": {"float32"},
+    "random_fourier": {"float32"},  # survives the host fit (a runner without a GPU); replays in the relaxed critical dtype
 }
 
 
