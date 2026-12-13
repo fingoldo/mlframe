@@ -193,7 +193,9 @@ if _NUMBA_AVAILABLE:
                 # to the anchor spacing the whole triple shrinks geometrically -- at half_life=2 with anchors 100 rows apart the first anchor's weight is 0.5**50, about 9e-16. A
                 # fixed pad on that scale dominates `den` and the reported slope collapses toward 0: "the process is flat", the opposite of a strong recent move, finite and
                 # unflagged. Below the scale of Suu there is no slope to report, and the output array is NaN-initialised, so leaving the slot alone says exactly that.
-                if den > 1e-12 * (Suu if Suu > 0.0 else 1.0):
+                # ``Suu - Su**2/S0`` cancels: its rounding error is a few ulps of Suu, so at den = 1e-12 * Suu the slope was only good to ~1e-3
+                # and how far off depended on the FMA contraction of the build (0.9984 for a true slope of 1 on arm64). 1e-9 keeps it within ~1e-6.
+                if den > 1e-9 * (Suu if Suu > 0.0 else 1.0):
                     ewm_slope_out[i] = num / den
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
