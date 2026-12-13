@@ -22,6 +22,12 @@ from ._oom_retry import oom_resilient, reraise_oom
 logger = logging.getLogger(__name__)
 
 
+def _import_failure_level(exc: BaseException) -> int:
+    """DEBUG when the device stack is not installed (no cupy: the host path is the expected route), WARNING otherwise: a name this package no longer exports turned
+    the device path off for every fit while only a debug line said so."""
+    return logging.DEBUG if isinstance(exc, ModuleNotFoundError) and (exc.name or "").split(".")[0] == "cupy" else logging.WARNING
+
+
 class LazyAdaptiveValues:
     """``cand_values``-like sequence: element ``j`` is rebuilt on the host when asked for (only the winning cell of each source is)."""
 
@@ -88,7 +94,7 @@ def adaptive_degree_cells_on_device(
         from ._orthogonal_univariate_fe import evaluable_bases
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
     except Exception as exc:
-        log_throttle(logger, "adaptive_degree_device_imports", logging.DEBUG, "adaptive-degree device path unavailable (%s: %s)", type(exc).__name__, exc)
+        log_throttle(logger, "adaptive_degree_device_imports", _import_failure_level(exc), "adaptive-degree device path unavailable (%s: %s)", type(exc).__name__, exc)
         return None
     n = len(X)
     if not fe_gpu_resident_basis_mi_enabled() or not use_device_cells(n, operands=(X,)):
@@ -193,7 +199,7 @@ def adaptive_degree_emit_on_device(X: Any, items: "Sequence[tuple]") -> "dict | 
         from ._gpu_resident_fe import fe_gpu_resident_basis_mi_enabled
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
     except Exception as exc:
-        log_throttle(logger, "adaptive_degree_emit_imports", logging.DEBUG, "adaptive-degree device emission unavailable (%s: %s)", type(exc).__name__, exc)
+        log_throttle(logger, "adaptive_degree_emit_imports", _import_failure_level(exc), "adaptive-degree device emission unavailable (%s: %s)", type(exc).__name__, exc)
         return None
     # every degree of the polynomial bases has a cell; rbf / sigmoid stop at their last centre and the others start at degree one, as on the host
     items = [
