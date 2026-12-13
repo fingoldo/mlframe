@@ -70,27 +70,34 @@ def test_unusable_targets_credit_nothing():
 
 @pytest.mark.parametrize("case,expected", [("log", "log"), ("sin", "sin")])
 def test_the_host_and_the_device_null_name_the_same_form(case, expected, monkeypatch):
-    """The bootstrap null runs as one stacked Newton batch on the device or on the host as the kernel-tuning entry says: both name the generating form and credit nothing on the noise column, and each branch really ran."""
+    """The bootstrap null runs in the fused device kernel or in its njit twin as the kernel-tuning entry says: both name the generating form and credit nothing on the noise column, and each branch really
+    ran (the device one without falling back to the host)."""
     cp = pytest.importorskip("cupy")
     if cp.cuda.runtime.getDeviceCount() < 1:
         pytest.skip("no CUDA device")
     X, y = _binary(case)
-    on_device = []
-    original = _unary_credit_logit._newton_loglik
+    ran = []
+    host_kernel, device_kernel = _unary_credit_logit.loglik_host, _unary_credit_logit.try_loglik_device
 
-    def spy(offset, z, y_draws, steps, dtype, xp):
-        """The wrapped Newton batch, recording whether it runs on the device module."""
-        on_device.append(xp is not np)
-        return original(offset, z, y_draws, steps, dtype, xp)
+    def host_spy(*args, **kwargs):
+        """The njit twin, recording that a null batch ran on the host."""
+        ran.append("host")
+        return host_kernel(*args, **kwargs)
 
-    monkeypatch.setattr(_unary_credit_logit, "_newton_loglik", spy)
+    def device_spy(*args, **kwargs):
+        """The fused device kernel, recording that a null batch ran on the device."""
+        ran.append("device")
+        return device_kernel(*args, **kwargs)
+
+    monkeypatch.setattr(_unary_credit_logit, "loglik_host", host_spy)
+    monkeypatch.setattr(_unary_credit_logit, "try_loglik_device", device_spy)
     monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cpu")
     host = credit_columns_binary(X, y, seed=0)
-    assert on_device and not any(on_device)
-    on_device.clear()
+    assert ran and set(ran) == {"host"}
+    ran.clear()
     monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cuda")
     device = credit_columns_binary(X, y, seed=0)
-    assert any(on_device)
+    assert ran and set(ran) == {"device"}
     for verdicts in (host, device):
         assert verdicts[0].form is not None and verdicts[0].form.name == expected, verdicts[0]
         assert verdicts[1].form is None

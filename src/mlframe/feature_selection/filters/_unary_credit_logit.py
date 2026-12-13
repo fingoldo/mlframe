@@ -8,10 +8,11 @@ criteria 75 and 49, equal-width MI 70, rank-binned MI 31). The criterion that do
 The null is a parametric bootstrap: classes are redrawn from the identity logit on ``[offset, x_j]`` (so the null keeps the signal the identity already explains) and the same maximum over candidates of
 ``LRT_f - LRT_id`` is taken. Only the one-feature logits are refitted per draw (the offset is the one fitted on the observed classes), which is what makes the null cheap.
 
-Batching. Within a pass every column is tested against the design of the columns at the START of the pass (the verdicts of the pass are applied in column order after the tests), so all the columns of a pass
-are one stacked batch: their candidates, offsets and bootstrap draws run through one Newton fit (``_newton_loglik`` with a per-candidate offset and per-candidate class vectors). The seeds of every column
-and pass are drawn once up front, so a column's null does not depend on the other columns or on how the batch is split into groups. Decisions are replicated on a held-out half, batched the same way.
-Multiclass targets are not handled here (the multinomial version is a follow-up).
+Batching. Within a pass every column is tested against the design of the columns at the START of the pass (the verdicts of the pass are applied in column order after the tests), so the observed
+deviances of all the columns of a pass are one stacked Newton fit (``_newton_loglik`` with a per-candidate offset). The null of a column is one call of the fused logit-null kernel
+(``_unary_credit_logit_cuda``: the device kernel or its njit twin, as the kernel-tuning entry picks): one thread block or thread per (candidate, draw) pair over the column's own offset and class bytes, so
+no ``(rows, candidates, draws)`` array exists on either side. The seeds of every column and pass are drawn once up front, so a column's null does not depend on the other columns. Decisions are
+replicated on a held-out half, tested the same way. Multiclass targets are not handled here (the multinomial version is a follow-up).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_usability_signal import _crit_np_dtype
-from ._unary_credit_logit_cuda import backend_choice
+from ._unary_credit_logit_cuda import backend_choice, loglik_host, try_loglik_device
 from ._unary_credit_stats import ALPHA, BATCH, CANDIDATES, MAX_DRAWS, MAX_ROWS, ColumnVerdict, UnaryForm, _split, apply_form, candidate_forms, gate_mask, simplest_tied
 from ._oom_retry import oom_resilient, reraise_oom
 
@@ -36,8 +37,6 @@ from ._oom_retry import oom_resilient, reraise_oom
 NEWTON_STEPS = 8
 #: The bootstrap draws need less: a draw's maximum is compared with the observed one at the level of a permutation p-value, and five steps leave the deviance within 1e-3 of the converged one.
 NULL_NEWTON_STEPS = 5
-#: Elements (rows x candidates x draws) of one stacked null batch: bounds the working set of the Newton arrays (about 64 MB per float64 array at the cap).
-BATCH_ELEMENTS = 8_000_000
 logger = logging.getLogger(__name__)
 
 
@@ -179,69 +178,37 @@ def _observed_lrt(probes: "list[_Probe]", y: np.ndarray) -> "list[np.ndarray]":
     return out
 
 
-def _cost_groups(costs: "list[int]", budget: int) -> "list[list[int]]":
-    """Consecutive groups of item indices whose summed cost stays within ``budget`` (a single item larger than the budget forms its own group)."""
-    groups: "list[list[int]]" = []
-    current: "list[int]" = []
-    total = 0
-    for i, cost in enumerate(costs):
-        if current and total + cost > budget:
-            groups.append(current)
-            current, total = [], 0
-        current.append(i)
-        total += cost
-    if current:
-        groups.append(current)
-    return groups
-
-
-def _newton_batch(offset: np.ndarray, z: np.ndarray, y: np.ndarray, steps: int, dtype: type, cp: Optional[Any]) -> np.ndarray:
-    """Log-likelihood ``(candidates, draws)`` of a stacked null batch on the device when ``cp`` is given and the tuning entry picks it, else on the host (the same arithmetic)."""
-    if cp is not None and backend_choice(int(z.shape[0]), int(z.shape[1]), operands=(z,)) == "cuda":
-        try:
-            ll = _newton_loglik(cp.asarray(offset, dtype=dtype), cp.asarray(z, dtype=dtype), cp.asarray(y, dtype=dtype), steps, dtype, cp)
+def _null_loglik(offset: np.ndarray, z_rows: np.ndarray, classes: np.ndarray, steps: int, cp: Optional[Any]) -> np.ndarray:
+    """``(len(z_rows), len(classes))`` log-likelihoods of the logit ``offset + a + b z`` for every candidate row of ``z_rows`` on every class row of ``classes`` (0 / 1 bytes): the fused device kernel
+    when ``cp`` is given and the kernel-tuning entry picks it, else its njit twin (the same Newton steps, one thread per pair)."""
+    n = int(z_rows.shape[1])
+    if cp is not None and backend_choice(n, int(z_rows.shape[0]) - 1, operands=(z_rows,)) == "cuda":
+        dtype = _crit_np_dtype()
+        ll = try_loglik_device(cp, cp.asarray(offset, dtype=dtype), cp.asarray(np.ascontiguousarray(z_rows, dtype=dtype)), cp.asarray(classes), steps)
+        if ll is not None:
             return np.asarray(cp.asnumpy(ll), dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold
-        except Exception as exc:  # no device memory or a launch failure: the host runs this batch
-            log_throttle(logger, "unary_credit_logit.device_batch", logging.WARNING, "logit credit: the device null batch failed (%r); the host runs it", exc)
-    return np.asarray(_newton_loglik(offset.astype(dtype), z.astype(dtype), y.astype(dtype), steps, dtype, np), dtype=np.float64)  # Intentional float64: the statistic
+    return loglik_host(offset, z_rows, classes, steps)
 
 
 def _null_gains(probes: "list[_Probe]", active: "list[int]", rngs: "list[np.random.Generator]", batch: int, cp: Optional[Any]) -> "dict[int, np.ndarray]":
-    """``(gated forms, batch)`` null gains ``LRT_f - LRT_id`` of every active probe, one class vector per probe and draw; the probes run as stacked groups of the batch budget."""
-    n = probes[active[0]].offset.shape[0]
-    dtype = _crit_np_dtype()
-    designs: "dict[int, tuple[np.ndarray, np.ndarray]]" = {}
+    """``(gated forms, batch)`` null gains ``LRT_f - LRT_id`` of every active probe, one class vector per probe and draw: one fused kernel call per probe."""
+    out: "dict[int, np.ndarray]" = {}
     for i in active:
         p = probes[i]
+        n = p.offset.shape[0]
         cols = np.concatenate([[0], 1 + np.flatnonzero(p.gate)]).astype(np.intp)
-        designs[i] = (p.z[:, cols], p.gate)
-    costs = [n * (designs[i][0].shape[1] + 1) * batch for i in active]
-    out: "dict[int, np.ndarray]" = {}
-    for group in _cost_groups(costs, BATCH_ELEMENTS):
-        members = [active[g] for g in group]
-        offs, zs, ys, sizes = [], [], [], []
-        for i in members:
-            p = probes[i]
-            zn = designs[i][0]
-            k = zn.shape[1] + 1  # the gated candidates and the identity, then the zero model
-            # the classes of the null are drawn from the identity model of this probe, one stream per probe: the draws do not depend on the grouping
-            draws = (rngs[i].random((n, batch)) < p.p_id[:, None]).astype(np.float64)  # Intentional float64: class vectors, exact 0 / 1
-            offs.append(np.repeat(p.offset[:, None], k, axis=1))
-            zs.append(np.hstack([zn, np.zeros((n, 1))]))
-            ys.append(np.repeat(draws[:, None, :], k, axis=1))
-            sizes.append(k)
-        ll = _newton_batch(np.hstack(offs), np.hstack(zs), np.concatenate(ys, axis=1), NULL_NEWTON_STEPS, dtype, cp)
-        start = 0
-        for i, size in zip(members, sizes):
-            seg = ll[start : start + size]
-            start += size
-            lrt = 2.0 * (seg[:-1] - seg[-1][None, :])
-            out[i] = np.asarray(lrt[1:] - lrt[0][None, :])
+        z_rows = np.zeros((cols.shape[0] + 1, n), dtype=p.z.dtype)  # the identity, the gated forms, then the zero (offset-plus-intercept) model
+        z_rows[:-1] = p.z[:, cols].T
+        # the classes of the null are drawn from the identity model of this probe, one stream per probe: the draws do not depend on the other probes
+        draws = rngs[i].random((n, batch)) < p.p_id[:, None]
+        ll = _null_loglik(p.offset, z_rows, np.ascontiguousarray(draws.T).view(np.uint8), NULL_NEWTON_STEPS, cp)
+        lrt = 2.0 * (ll[:-1] - ll[-1][None, :])
+        out[i] = np.asarray(lrt[1:] - lrt[0][None, :])
     return out
 
 
 def _credit_tests(probes: "list[_Probe]", y: np.ndarray) -> "list[tuple[int, float, float, float, float]]":
-    """``(best candidate index, T, p, LRT_id, LRT_best)`` of every probe on the same rows and classes ``y``, tested as one stacked batch.
+    """``(best candidate index, T, p, LRT_id, LRT_best)`` of every probe on the same rows and classes ``y``: the observed deviances as one stacked fit, the null per probe.
 
     ``T`` and the null draws are ``max_f (LRT_f - LRT_id)`` over the gated forms; the p-value is the permutation p-value of that maximum, decided at the probes' level with as few draws as needed
     (the rule of ``adaptive_max_pvalue``, applied to every probe at once, all probes sharing one level). Among the candidates the null spread cannot tell from the best, the simplest is reported.

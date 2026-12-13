@@ -1,4 +1,4 @@
-"""The stacked null of the logit credit against its sequential reference: one column per batch with the same seeds gives the same verdicts, and the stacked Newton fit matches a converged optimiser."""
+"""The logit credit of one pass: a column's verdict and null do not depend on the other columns tested with it, and the stacked Newton fit of the observed deviances matches a converged optimiser."""
 
 from __future__ import annotations
 
@@ -24,42 +24,39 @@ def _table(seed: int = 0) -> "tuple[np.ndarray, np.ndarray]":
     return np.column_stack([x1, x2, x3, x4]), y
 
 
-def test_one_column_per_batch_gives_the_stacked_verdicts(monkeypatch):
-    """The sequential reference runs each column as its own batch (the batch budget of one element) with the same pre-drawn seeds: every verdict agrees with the stacked run."""
+def test_a_column_tested_alone_gets_the_verdict_it_gets_beside_the_others():
+    """``_credit_tests`` stacks the observed deviances of the probes of a pass into one fit and runs each probe's null on its own seed: a probe tested alone gets the same best form, statistic and
+    p-value as in the full batch."""
     X, y = _table()
-    stacked = ucl.credit_columns_binary(X, y, seed=5)
-    monkeypatch.setattr(ucl, "BATCH_ELEMENTS", 1)
-    sequential = ucl.credit_columns_binary(X, y, seed=5)
-    assert [v.form for v in stacked] == [v.form for v in sequential]
-    for a, b in zip(stacked, sequential):
-        assert a.replicated == b.replicated
-        assert a.p_value == pytest.approx(b.p_value, abs=1e-12)
-        assert a.effect == pytest.approx(b.effect, rel=1e-9, abs=1e-12)
-    assert stacked[0].form is not None and stacked[0].form.name == "log"
-    assert stacked[1].form is not None and stacked[1].form.name == "sin"
-    assert stacked[3].form is None
+    disc = np.arange(N // 2)
+    probes = [
+        ucl._probe_logit_credit(X[disc, j], [X[disc, k] for k in range(X.shape[1]) if k != j], y[disc], list(candidate_forms(X[disc, j])), 0.05, 20 + j) for j in range(X.shape[1])
+    ]
+    together = ucl._credit_tests(probes, y[disc])
+    alone = [ucl._credit_tests([p], y[disc])[0] for p in probes]
+    for a, b in zip(together, alone):
+        assert a[0] == b[0]
+        assert a[1] == pytest.approx(b[1], rel=1e-9, abs=1e-12)
+        assert a[2] == pytest.approx(b[2], abs=1e-12)
+    verdicts = ucl.credit_columns_binary(X, y, seed=5)
+    assert verdicts[0].form is not None and verdicts[0].form.name == "log"
+    assert verdicts[1].form is not None and verdicts[1].form.name == "sin"
+    assert verdicts[3].form is None
 
 
-def test_the_null_gains_of_a_stacked_group_equal_the_single_probe_gains(monkeypatch):
-    """Two probes with different offsets and classes, run as one group and as two groups: the null gains agree to float rounding."""
+def test_the_null_gains_of_a_probe_do_not_depend_on_the_other_probes():
+    """Two probes with different offsets and classes: the null gains of each, run beside the other or alone with the same seed, are the same numbers."""
     X, y = _table(seed=2)
     disc = np.arange(N // 2)
     probes = [
         ucl._probe_logit_credit(X[disc, 0], [X[disc, 2]], y[disc], list(candidate_forms(X[disc, 0])), 0.05, 11),
         ucl._probe_logit_credit(X[disc, 1], [X[disc, 2], X[disc, 3]], y[disc], list(candidate_forms(X[disc, 1])), 0.05, 12),
     ]
-
-    def gains(budget: int) -> "list[np.ndarray]":
-        """The first batch of null gains of both probes under one batch budget."""
-        monkeypatch.setattr(ucl, "BATCH_ELEMENTS", budget)
-        rngs = [np.random.default_rng(p.seed) for p in probes]
-        out = ucl._null_gains(probes, [0, 1], rngs, 20, None)
-        return [out[0], out[1]]
-
-    grouped = gains(10**9)
-    single = gains(1)
-    for g, s in zip(grouped, single):
-        np.testing.assert_allclose(g, s, rtol=1e-9, atol=1e-9)
+    both = ucl._null_gains(probes, [0, 1], [np.random.default_rng(p.seed) for p in probes], 20, None)
+    for i, p in enumerate(probes):
+        alone = ucl._null_gains([p], [0], [np.random.default_rng(p.seed)], 20, None)[0]
+        assert both[i].shape == (int(p.gate.sum()), 20)
+        np.testing.assert_array_equal(both[i], alone)
 
 
 def test_the_stacked_newton_fit_matches_a_converged_optimiser():
