@@ -108,6 +108,8 @@ def test_gpu_min_features_routes_small_f_to_cpu(monkeypatch):
         return None
 
     monkeypatch.setattr(mod, "_edges_dense_gpu", _mock_gpu)
+    # The fake cupy has no cuBLAS for the real matmul probe to call; the probe is not what this test is about.
+    monkeypatch.setattr(mod, "cublas_matmul_ok", lambda: True)
 
     # Pretend cupy is importable + a GPU is visible so the `gpu = True` branch is taken before
     # the small-f gate. The gate must then flip gpu back to False at f=20 < gpu_min_features=2000.
@@ -153,6 +155,8 @@ def test_gpu_min_features_explicit_true_overrides_gate(monkeypatch):
         return np.empty(0, np.int64), np.empty(0, np.int64)
 
     monkeypatch.setattr(mod, "_edges_dense_gpu", _mock_gpu)
+    # The fake cupy below has no cuBLAS; the real probe would report the matmul unusable on a host without cupy and route to CPU before the size gate is reached.
+    monkeypatch.setattr(mod, "cublas_matmul_ok", lambda: True)
 
     class _FakeRuntime:
         """Groups tests covering FakeRuntime."""
