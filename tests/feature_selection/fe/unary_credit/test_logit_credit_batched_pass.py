@@ -34,6 +34,7 @@ def test_a_column_tested_alone_gets_the_verdict_it_gets_beside_the_others():
     ]
     together = ucl._credit_tests(probes, y[disc])
     alone = [ucl._credit_tests([p], y[disc])[0] for p in probes]
+    assert len(together) == len(alone) == X.shape[1]
     for a, b in zip(together, alone):
         assert a[0] == b[0]
         assert a[1] == pytest.approx(b[1], rel=1e-9, abs=1e-12)

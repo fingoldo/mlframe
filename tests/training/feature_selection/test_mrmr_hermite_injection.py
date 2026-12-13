@@ -184,9 +184,10 @@ class TestHermiteIntegrationEndToEnd:
 
         # Smoke: support_ set, no exception. The fact that we reach this assertion means the new injection branch (line ~1788-1860 of mrmr.py) executed without raising.
         assert hasattr(m, "support_")
-        # If the Hermite block fired AND a pair cleared the engineered-MI gate, ``_hermite_features_`` is non-empty AND each name is in ``_engineered_features_``. We
-        # don't gate on non-empty here (MRMR pair-MI gates may not pass), but if it IS non-empty the invariant must hold.
-        injected = getattr(m, "_hermite_features_", []) or []
-        assert len(injected) > 0
-        for entry in injected:
-            assert entry["name"] in m._engineered_features_, f"Hermite-injected name {entry['name']!r} missing from _engineered_features_"
+        # ``_hermite_features_`` records every column the block INJECTED, survivors or not (see test_hermite_features_metadata_shape); ``_engineered_features_`` holds
+        # the survivors, so a polynom column in the output must be one the block injected. A later stage may replace an injected column (here the log-additive form of
+        # the same two operands can win), so injected names are not all survivors.
+        injected = {entry["name"] for entry in getattr(m, "_hermite_features_", []) or []}
+        assert injected, "the Hermite block must inject at least one column on this pair-amenable target"
+        polynom_survivors = {n for n in (m._engineered_features_ or []) if str(n).startswith("_polynom_")}
+        assert polynom_survivors <= injected, f"polynom column(s) {sorted(polynom_survivors - injected)} in the output were never recorded as injected"

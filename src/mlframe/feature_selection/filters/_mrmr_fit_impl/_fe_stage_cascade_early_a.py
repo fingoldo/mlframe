@@ -163,6 +163,9 @@ def _fe_stage_cascade_early_a(
     # as it drops the adaptive Fourier legs - its value is downstream linear usability, not MI). Always present (empty when hinge off / no kink) so transform / pickle
     # / clone never trip on a missing attribute.
     self._hinge_features_ = []
+    # Every polynom-pair column the FE step injects this fit (one dict each, survivors or not; ``_engineered_features_`` holds the survivors): a refit starts it empty
+    # instead of carrying the previous fit's entries.
+    self._hermite_features_ = []
     # SUFFICIENT-SUMMARY EARLY-STOP verdict. The fitted-attribute mirror of the last sufficient-summary check in the greedy FE loop (a SufficientSummaryVerdict, or
     # None when the early-stop never ran / was disabled). Surfaced so callers can inspect WHY the FE search stopped (residual fraction, max raw MI, maxT floor).
     # Always present so transform / pickle / clone never trip on a missing attribute.
