@@ -21,7 +21,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import logging
 import os
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -204,13 +204,22 @@ def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
 
     The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it.
     """
+    from .engineered_recipes import scope_memo
+
+    recipes = [r for r in (getattr(mrmr, "_engineered_recipes_", None) or [])[: 4 * MAX_CONTROLS] if not str(getattr(r, "kind", "")).startswith("unary_credit")]
+    # the two dry credit runs of the target-link choice ask for the same controls on the same rows at once: within a shared replay scope they are replayed (and read back from
+    # the device) once, the second run waiting for the first
+    key = ("credit_controls", id(X), len(X), tuple((str(getattr(r, "name", "")), str(getattr(r, "kind", ""))) for r in recipes))
+    return cast("np.ndarray | None", scope_memo(key, lambda: _replayed_controls(recipes, X), anchor=X))
+
+
+def _replayed_controls(recipes: list, X: Any) -> "np.ndarray | None":
+    """The ``(rows, k)`` matrix of the continuous replays of ``recipes`` on ``X`` that are finite and not constant (at most ``MAX_CONTROLS``), or ``None``."""
     from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
 
     columns: "list[np.ndarray]" = []
-    for recipe in (getattr(mrmr, "_engineered_recipes_", None) or [])[: 4 * MAX_CONTROLS]:
-        if str(getattr(recipe, "kind", "")).startswith("unary_credit"):
-            continue
+    for recipe in recipes:
         try:
             # Intentional float64: regression design of the credit test
             values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()

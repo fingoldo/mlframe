@@ -40,7 +40,7 @@ from ._recipe_extract import (
 )
 
 # The ``apply_recipe`` dispatcher.
-from ._recipe_dispatch import apply_recipe, record_replayed_host_values, replayed_host_values, scoped_row_frame
+from ._recipe_dispatch import apply_recipe, current_replay_scope, joined_replay_scope, record_replayed_host_values, replayed_host_values, scope_memo, scoped_row_frame
 from ._recipe_unary_binary_gpu import apply_unary_binary_gpu_resident  # public facade re-export for device-resident consumers
 
 # Numeric pair-FE (unary_binary) builder + replay + the orjson preprocess helper.

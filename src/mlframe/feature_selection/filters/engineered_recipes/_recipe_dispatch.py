@@ -280,6 +280,46 @@ _KIND_HANDLERS: dict[str, _Handler] = {
 
 
 _REPLAY_VALUES = threading.local()
+#: Orders the get-or-make steps of the scope entries (``scoped_row_frame``, ``scope_memo``) between the threads sharing one scope (``joined_replay_scope``).
+_SCOPE_LOCK = threading.Lock()
+
+
+def current_replay_scope() -> "dict | None":
+    """The entries of the replay scope active on this thread, or ``None``: hand them to :func:`joined_replay_scope` on a worker thread."""
+    return cast("dict | None", getattr(_REPLAY_VALUES, "entries", None))
+
+
+@contextlib.contextmanager
+def joined_replay_scope(entries: "dict | None") -> "Iterator[None]":
+    """Within the block this thread uses the replay scope ``entries`` of another thread (from :func:`current_replay_scope`); with ``None`` nothing changes.
+
+    The scope is thread-local, so the workers of a stage did not see the scope of the thread that started them: two dry credit runs on two threads cut the frame to the
+    same rows each on their own and replayed, and copied back from the device, the same engineered columns twice. Joined, they share the row frame and the replays."""
+    if entries is None:
+        yield
+        return
+    outer = getattr(_REPLAY_VALUES, "entries", None)
+    _REPLAY_VALUES.entries = entries
+    try:
+        yield
+    finally:
+        _REPLAY_VALUES.entries = outer
+
+
+def scope_memo(key: tuple, make: "Callable[[], Any]", anchor: Any = None) -> Any:
+    """``make()`` once per ``key`` in the active replay scope: a thread asking for a key another thread of the scope is making waits for it and gets the same value. Outside a scope
+    ``make()``. ``key`` must name everything the value depends on (the frame object by ``id`` and its rows, the recipes); ``anchor``, the object whose ``id`` the key holds, is kept
+    alive with the entry, so its ``id`` cannot name another object while the scope lasts."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None:
+        return make()
+    with _SCOPE_LOCK:
+        slot = entries.setdefault(("scope_memo", *key), [threading.Lock(), False, None, anchor])
+    with slot[0]:
+        if not slot[1]:
+            slot[2] = make()
+            slot[1] = True
+        return slot[2]
 
 
 @contextlib.contextmanager
@@ -339,11 +379,12 @@ def scoped_row_frame(X: Any, rows: np.ndarray) -> Any:
         return X.iloc[rows]
     rows = np.ascontiguousarray(rows, dtype=np.int64)
     key = ("row_frame", id(X), rows.shape[0], hash(rows.tobytes()))
-    hit = entries.get(key)
-    if hit is not None and hit[0] is X and np.array_equal(hit[1], rows):
-        return hit[2]
-    sub = X.iloc[rows]
-    entries[key] = (X, rows, sub)
+    with _SCOPE_LOCK:  # threads sharing the scope get one frame object, so their replays share one memo key
+        hit = entries.get(key)
+        if hit is not None and hit[0] is X and np.array_equal(hit[1], rows):
+            return hit[2]
+        sub = X.iloc[rows]
+        entries[key] = (X, rows, sub)
     return sub
 
 

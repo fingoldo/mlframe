@@ -190,13 +190,16 @@ def _both_forms_mae(plain: Any, linked: Any) -> "tuple[float, float]":
     """The two dry runs of the choice (original and linked target) share no state: on two threads when ``MLFRAME_CREDIT_THREADS`` allows more than one (the default is half the cores), else one after the other."""
     from ._fe_family_timing import fe_family_timer
     from ._unary_credit_interaction import design_threads
+    from .engineered_recipes import current_replay_scope, joined_replay_scope
+
+    scope = current_replay_scope()  # both runs replay the same engineered columns on the same rows: in the caller's replay scope they are replayed and read back once
 
     def timed(name, run):
         """The dry run under its own timer on the thread it runs on, so its kernels are attributed to ``name`` in the execution log and in an Nsight trace."""
 
         def _inner():
-            """Run the dry credit under the ``name`` timer on the calling thread."""
-            with fe_family_timer(name):
+            """Run the dry credit under the ``name`` timer on the calling thread, in the caller's replay scope."""
+            with joined_replay_scope(scope), fe_family_timer(name):
                 return run()
 
         return _inner
