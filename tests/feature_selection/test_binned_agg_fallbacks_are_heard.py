@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.machinery
 import logging
+import types
 
 import numpy as np
 import pytest
@@ -45,20 +47,45 @@ def _grouped_case() -> tuple:
     return _Cands(cols), raw, X, (lambda c: bins[c]), y
 
 
-def test_a_failed_level_count_read_returns_empty_and_warns(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    """A read of the code bounds that raises gives no grouped values and a warning that names the error, so the candidates are scored one by one."""
-    cp = pytest.importorskip("cupy")
-    import mlframe.feature_selection.filters._mi_greedy_cmi_fe as greedy
+def _exploding_cupy() -> types.ModuleType:
+    """A cupy stand-in whose uploads fail, so the device read of the candidate codes raises inside the grouped CMI."""
+    mod = types.ModuleType("cupy")
+    mod.__spec__ = importlib.machinery.ModuleSpec("cupy", None)
 
-    def boom(*_args: object, **_kwargs: object) -> None:
-        """The device read fails."""
+    def asarray(*_args: object, **_kwargs: object) -> None:
+        """The upload of the candidate codes fails."""
         raise RuntimeError("device read failed")
 
+    mod.asarray = asarray  # type: ignore[attr-defined]
+    return mod
+
+
+class _OneCand:
+    """A one-candidate container the grouped CMI reads: its name and its bin codes."""
+
+    names = ["agg_a_by_g"]
+
+    def codes(self, _name: str, nbins: int) -> np.ndarray:
+        """Codes of the one candidate."""
+        return np.arange(8) % nbins
+
+
+def test_a_failed_level_count_read_returns_empty_and_warns(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    """A device read of the candidate codes that raises gives no grouped CMIs and a warning that names the error, so every candidate is scored one by one."""
+    import sys
+
+    import pandas as pd
+
+    import mlframe.feature_selection.filters._mi_greedy_cmi_fe as greedy
+
     monkeypatch.setattr(greedy, "_cmi_gpu_enabled", lambda **_kwargs: True)
-    monkeypatch.setattr(cp, "asnumpy", boom)
-    cands, raw, X, src_bins, y = _grouped_case()
+    monkeypatch.setitem(sys.modules, "cupy", _exploding_cupy())
+    X = pd.DataFrame({"g": np.arange(8) % 2, "a": np.arange(8.0)})
+    raw = {"agg_a_by_g": {"group_col": "g", "agg_col": "a"}}
+    y = np.array([0, 1, 0, 1, 0, 1, 1, 0], dtype=np.int64)
     with caplog.at_level(logging.WARNING, logger=redundancy.logger.name):
-        assert redundancy._group_cmis(cands, raw, X, src_bins, 6, y) == {}
+        out = redundancy._group_cmis(_OneCand(), raw, X, lambda c: (np.arange(8) % 2).astype(np.int64), 3, y)
+    assert out == {}
     assert any("grouped binned-aggregate CMI failed" in r.getMessage() and "device read failed" in r.getMessage() for r in caplog.records)
 
 
@@ -88,6 +115,7 @@ def test_a_failed_batched_marginal_mi_returns_none_and_warns(monkeypatch: pytest
         """The batched CMI kernel raises."""
         raise RuntimeError("kernel failed")
 
+    # the gate the marginal batch consults, so the device path is taken on a host without a GPU too
     monkeypatch.setattr(steps, "_cmi_candidates_on_device", lambda **_kwargs: True)
     monkeypatch.setattr(batched, "batched_cmi_gpu", boom)
     binned = [np.arange(8) % 3, np.arange(8) % 2]

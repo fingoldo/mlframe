@@ -129,7 +129,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_DCOR_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_dcor_gpu.py](../src/mlframe/feature_selection/filters/_dcor_gpu.py#L124) |
 | `MLFRAME_DEGENERATE_SCAN_ROWS` | `''` | [src/mlframe/feature_selection/filters/_mrmr_degenerate_scan_gpu.py](../src/mlframe/feature_selection/filters/_mrmr_degenerate_scan_gpu.py#L133) |
 | `MLFRAME_DETECT_HEAVY_TAIL_NJIT_MAX_N` | `3000` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L117) |
-| `MLFRAME_DEVICE_SORT_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_sort_backend_ktc.py](../src/mlframe/feature_selection/filters/_sort_backend_ktc.py#L91) |
+| `MLFRAME_DEVICE_SORT_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_sort_backend_ktc.py](../src/mlframe/feature_selection/filters/_sort_backend_ktc.py#L103) |
 | `MLFRAME_DISABLE_BATCHED_PREPROCESS_SCAN` | — | [src/mlframe/training/preprocessing.py](../src/mlframe/training/preprocessing.py#L391) |
 | `MLFRAME_DISABLE_COMPOSITE` | — | [src/mlframe/training/core/_phase_config_setup.py](../src/mlframe/training/core/_phase_config_setup.py#L116) |
 | `MLFRAME_DISABLE_GPU` | `''` | [src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py](../src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py#L34) |
@@ -156,7 +156,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_EXTENSIONS_SOFT_FAIL` | — | [src/mlframe/training/core/_predict_pre_pipeline.py](../src/mlframe/training/core/_predict_pre_pipeline.py#L166) |
 | `MLFRAME_EXTRA_BASIS_ORDER_CACHE` | `'0'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py#L351) |
 | `MLFRAME_EXTVAL_FUSED` | `True` | [src/mlframe/feature_selection/filters/_gpu_resident_extval.py](../src/mlframe/feature_selection/filters/_gpu_resident_extval.py#L112) |
-| `MLFRAME_F64_TWO_PASS_SORT` | `'1'` | [src/mlframe/feature_selection/filters/_device_sort_safe.py](../src/mlframe/feature_selection/filters/_device_sort_safe.py#L470) |
+| `MLFRAME_F64_TWO_PASS_SORT` | `'1'` | [src/mlframe/feature_selection/filters/_device_sort_safe.py](../src/mlframe/feature_selection/filters/_device_sort_safe.py#L575) |
 | `MLFRAME_FAMILY_BITS_V3` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py](../src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py#L228) |
 | `MLFRAME_FAMILY_BITS_V4` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py](../src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py#L313) |
 | `MLFRAME_FAMILY_GATE_UPLOAD` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_gate_device.py](../src/mlframe/feature_selection/filters/_family_maxt_gate_device.py#L69) |
@@ -172,7 +172,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_CHEAP_MI_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_binned_agg_cheap_mi.py](../src/mlframe/feature_selection/filters/_binned_agg_cheap_mi.py#L126) |
 | `MLFRAME_FE_CMI_PERM_NULL_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py](../src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py#L92) |
 | `MLFRAME_FE_CMI_PERM_NULL_SPARSE` | `'0'` | [src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py](../src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py#L561) |
-| `MLFRAME_FE_CREDIT_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_unary_credit_logit.py](../src/mlframe/feature_selection/filters/_unary_credit_logit.py#L48) |
+| `MLFRAME_FE_CREDIT_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_unary_credit_logit.py](../src/mlframe/feature_selection/filters/_unary_credit_logit.py#L47) |
 | `MLFRAME_FE_CREDIT_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_fe_unary_credit.py](../src/mlframe/feature_selection/filters/_fe_unary_credit.py#L57) |
 | `MLFRAME_FE_CROSS_GROUP_SUMS_DROP` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py#L356) |
 | `MLFRAME_FE_DEDUP_CORR_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L416) |
@@ -343,8 +343,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_INFONET_CACHE` | `str(Path.home() / '.cache' / 'mlframe' / 'infonet')` | [src/mlframe/feature_selection/filters/_neural_mi.py](../src/mlframe/feature_selection/filters/_neural_mi.py#L247) |
 | `MLFRAME_JMIM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_jmim_ktc.py](../src/mlframe/feature_selection/filters/_jmim_ktc.py#L103) |
 | `MLFRAME_JMIM_EXPONENT_DISCOUNT_ONLY` | — | [src/mlframe/feature_selection/filters/evaluation.py](../src/mlframe/feature_selection/filters/evaluation.py#L47) |
-| `MLFRAME_KEEP_BROKEN_CUPY` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L251) |
-| `MLFRAME_KEEP_COLORAMA_REINIT` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L330) |
+| `MLFRAME_KEEP_BROKEN_CUPY` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L254) |
+| `MLFRAME_KEEP_COLORAMA_REINIT` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L333) |
 | `MLFRAME_KEEP_PREDICTION_DATAMODULE` | — | [src/mlframe/training/neural/base/_base_fit_helpers.py](../src/mlframe/training/neural/base/_base_fit_helpers.py#L470) |
 | `MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS` | — | [src/mlframe/training/reporting/_reporting_regression/__init__.py](../src/mlframe/training/reporting/_reporting_regression/__init__.py#L323) |
 | `MLFRAME_KERNEL_TUNER_MODULES` | — | [src/mlframe/system/kernel_tuning_cache/_discovery.py](../src/mlframe/system/kernel_tuning_cache/_discovery.py#L92) |
@@ -463,12 +463,12 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_RATIO_SCREEN_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_ratio_delta_screen_gpu.py](../src/mlframe/feature_selection/filters/_ratio_delta_screen_gpu.py#L198) |
 | `MLFRAME_REALDATA_CACHE` | — | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/_realdata_cache.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/_realdata_cache.py#L56) |
 | `MLFRAME_RECENCY_KDE_PARALLEL_MIN_GROUPS` | `512` | [src/mlframe/feature_engineering/recency_density.py](../src/mlframe/feature_engineering/recency_density.py#L35) |
-| `MLFRAME_RECIPE_OUT_F64` | `'0'` | [src/mlframe/feature_selection/filters/engineered_recipes/_recipe_dispatch.py](../src/mlframe/feature_selection/filters/engineered_recipes/_recipe_dispatch.py#L312) |
+| `MLFRAME_RECIPE_OUT_F64` | `'0'` | [src/mlframe/feature_selection/filters/engineered_recipes/_recipe_dispatch.py](../src/mlframe/feature_selection/filters/engineered_recipes/_recipe_dispatch.py#L352) |
 | `MLFRAME_RECURRENT_PREDICTION_CACHE_MAX` | `16` | [src/mlframe/training/neural/_recurrent_wrapper_base.py](../src/mlframe/training/neural/_recurrent_wrapper_base.py#L40) |
 | `MLFRAME_REGRESSION_RECALIBRATION` | `''` | [src/mlframe/training/core/_phase_finalize_calibration.py](../src/mlframe/training/core/_phase_finalize_calibration.py#L371) |
 | `MLFRAME_RELEVANCE_PREFILL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_relevance_prefill_ktc.py](../src/mlframe/feature_selection/filters/_relevance_prefill_ktc.py#L90) |
-| `MLFRAME_RELEVANCE_RANK_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_relevance_rank_gpu.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_relevance_rank_gpu.py#L231) |
-| `MLFRAME_RETENTION_NULL_MAX_ROWS` | `'250000'` | [src/mlframe/feature_selection/filters/_fe_retention_subsumption.py](../src/mlframe/feature_selection/filters/_fe_retention_subsumption.py#L182) |
+| `MLFRAME_RELEVANCE_RANK_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_relevance_rank_gpu.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_relevance_rank_gpu.py#L230) |
+| `MLFRAME_RETENTION_NULL_MAX_ROWS` | `'250000'` | [src/mlframe/feature_selection/filters/_fe_retention_subsumption.py](../src/mlframe/feature_selection/filters/_fe_retention_subsumption.py#L192) |
 | `MLFRAME_RFECV_CB_CACHED_BORDERS` | `'1'` | [src/mlframe/feature_selection/wrappers/rfecv/_cb_border_cache.py](../src/mlframe/feature_selection/wrappers/rfecv/_cb_border_cache.py#L97) |
 | `MLFRAME_RFF_GRAM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py](../src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py#L33) |
 | `MLFRAME_ROBUST_AXIS` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L50) |
@@ -490,7 +490,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_SHUFFLE_GEN` | `''` | [src/mlframe/feature_selection/filters/_permutation_null_resident.py](../src/mlframe/feature_selection/filters/_permutation_null_resident.py#L205) |
 | `MLFRAME_SKIP_NUMBA_PREWARM` | `''` | [src/mlframe/metrics/_core_numba_warmup.py](../src/mlframe/metrics/_core_numba_warmup.py#L121) |
 | `MLFRAME_SKIP_NUMBA_WARMUP` | — | [src/mlframe/feature_selection/filters/_numba_warmup.py](../src/mlframe/feature_selection/filters/_numba_warmup.py#L31) |
-| `MLFRAME_SORT_ROOM_TRACE` | `''` | [src/mlframe/feature_selection/filters/_device_sort_safe.py](../src/mlframe/feature_selection/filters/_device_sort_safe.py#L163) |
+| `MLFRAME_SORT_ROOM_TRACE` | `''` | [src/mlframe/feature_selection/filters/_device_sort_safe.py](../src/mlframe/feature_selection/filters/_device_sort_safe.py#L252) |
 | `MLFRAME_SORT_XY_PAIRS` | `'1'` | [src/mlframe/feature_selection/filters/discretization/_quantile_radix.py](../src/mlframe/feature_selection/filters/discretization/_quantile_radix.py#L614) |
 | `MLFRAME_STABILITY_CLUSTER_MAX_FEATURES` | `'4000'` | [src/mlframe/feature_selection/filters/_stability_cluster.py](../src/mlframe/feature_selection/filters/_stability_cluster.py#L45) |
 | `MLFRAME_STAGE_LEDGER` | `''` | [src/mlframe/feature_selection/filters/_stage_ledger.py](../src/mlframe/feature_selection/filters/_stage_ledger.py#L28) |

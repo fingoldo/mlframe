@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import threading
+import types
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -27,7 +28,7 @@ def _locked_guard(monkeypatch):
 
 
 @pytest.fixture
-def entry(monkeypatch, request):
+def entry(monkeypatch):
     """``auto`` of a ``column_entry`` whose host kernel records who is inside it; the tuner registry is stubbed so nothing is registered."""
     import pyutilz.performance.kernel_tuning.registry as registry
 
@@ -48,17 +49,9 @@ def entry(monkeypatch, request):
             state["inside"] -= 1
         return np.asarray(x)
 
-    owner = "mlframe.tests.guard_probe.guard_probe_kernel"  # ``column_entry`` installs a holder module under this name
-    saved = sys.modules.get(owner)
-
-    def _restore_owner():
-        """Put back the module entry that was there before ``column_entry`` replaced it, or remove the holder when there was none."""
-        if saved is None:
-            sys.modules.pop(owner, None)
-        else:
-            sys.modules[owner] = saved
-
-    request.addfinalizer(_restore_owner)
+    owner = "mlframe.tests.guard_probe.guard_probe_kernel"
+    # column_entry registers a holder module under this name; a placeholder set through monkeypatch makes the undo remove it again
+    monkeypatch.setitem(sys.modules, owner, types.ModuleType(owner))
     _spec, auto = _ktc_entry.column_entry("mlframe.tests.guard_probe", "guard_probe_kernel", host, lambda x: None, lambda p: (), [10])
     return auto, state
 
