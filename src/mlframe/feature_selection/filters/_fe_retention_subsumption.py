@@ -149,17 +149,27 @@ def _device_max_conditional_excess(z_dev, zcard: int, y: np.ndarray, null_mean: 
 _MIN_ROWS_PER_SUPPORT_CELL = 30  # rows per cell of the incumbents' joint support above which the power guard is moot (the stratum floor of the conditional estimators)
 
 
-def _verdict_is_subsumed(cmi: float, floor: float, excess: float, marg_excess: float, retain_frac: float, power_ceiling: float) -> bool:
+def _verdict_is_subsumed(
+    cmi: float, floor: float, excess: float, marg_excess: float, retain_frac: float, power_ceiling: float, null_mean: float = 0.0, keep_underpowered: bool = False
+) -> bool:
     """The subsumption verdict from the observed conditional MI, its permutation floor and the debiased excesses.
 
     Power guard: I(cand; y | Z) cannot exceed H(y | Z), and the plug-in estimate carries the null bias ``null_mean``, so the largest excess any
     candidate could show is H(y | Z) - null_mean. When that is below the relative bar the test cannot return "retained" for ANY candidate,
     however informative: with many incumbents the joint support has about one row per cell, H(y | Z) collapses to ~0, and every column is
     declared subsumed, the true signal included. Such a verdict proves nothing, so the candidate is kept.
+
+    ``keep_underpowered`` adds the same guard at the candidate's own effect size: a candidate the incumbents leave untouched keeps about its marginal
+    excess, so when that excess does not reach the floor's height above the null mean, the observed information falls under the floor whether the
+    candidate is subsumed or not. A weak independent column beside several incumbents (a joint support of a few rows per cell lifts the floor by
+    0.006-0.011 nats at 2100 rows, above a 0.0056-nat linear term) was declared subsumed that way.
     """
     bar = float(retain_frac) * max(0.0, marg_excess)
     if power_ceiling < bar:
         logger.debug("retention_form_is_subsumed: the support leaves no power (H(y|Z) - null bias < relative bar); candidate kept")
+        return False
+    if keep_underpowered and marg_excess <= floor - null_mean:
+        logger.debug("retention_form_is_subsumed: the candidate's marginal excess does not reach the floor above the null mean; candidate kept")
         return False
     return not (cmi > floor and excess >= bar)
 
@@ -199,9 +209,13 @@ def retention_form_is_subsumed(
     retain_frac: float = RETAIN_FRAC,
     nbins: int = _BINS,
     seed: int = 0,
+    keep_underpowered: bool = False,
 ) -> bool:
     """True iff the retention candidate carries NO significant information about ``y`` beyond the already-admitted incumbent engineered survivors - i.e. it is a
     redundant sub-fragment that must NOT be re-attached.
+
+    ``keep_underpowered`` keeps a candidate whose own marginal excess could not clear the conditional floor (see ``_verdict_is_subsumed``). A caller
+    whose verdict DROPS a selected column sets it; a caller that decides whether to ADD a form leaves it off, so an untestable form stays out.
 
     ``cand_continuous`` / ``incumbent_continuous`` are full-n continuous engineered columns (binned here with the production quantile binner). With NO incumbent
     survivor the candidate cannot be proven redundant -> returns False (retain). Any estimator failure -> False (the conservative retain direction: never silently
@@ -312,7 +326,7 @@ def retention_form_is_subsumed(
     # symmetry with the raw-redundancy linear leg but the verdict is intentionally INFORMATION-theoretic: a pure half whose information is wholly carried by an
     # admitted fused compound is dropped even when a degenerate partial-linear test would (spuriously, via the compound's nuisance second term) read a residual - the
     # strengthened ONE-fused-compound contract.
-    return _verdict_is_subsumed(cmi, floor, excess, marg_excess, retain_frac, power_ceiling)
+    return _verdict_is_subsumed(cmi, floor, excess, marg_excess, retain_frac, power_ceiling, null_mean=null_mean, keep_underpowered=keep_underpowered)
 
 
 __all__ = ["retention_form_is_subsumed", "replay_candidate_continuous", "RETAIN_FRAC"]
