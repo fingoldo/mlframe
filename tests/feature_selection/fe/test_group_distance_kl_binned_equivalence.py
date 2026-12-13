@@ -1,6 +1,7 @@
 """The group-distance KL feature from per-row global bins equals the one from an ``np.histogram`` call per group."""
 import numpy as np
 import pandas as pd
+import pytest
 
 import mlframe.feature_selection.filters._group_distance_fe as gd
 
@@ -18,7 +19,7 @@ def _frame(seed, integers):
 
 
 def test_kl_lookup_equals_the_histogram_per_group_reference(monkeypatch):
-    """Both tie-heavy and continuous columns: every group's KL value is identical to the reference that calls ``np.histogram`` on the group's finite values."""
+    """Both tie-heavy and continuous columns: every group's KL value equals, to the last bits of a double, the reference that calls ``np.histogram`` on the group's finite values."""
     for seed, integers in [(0, True), (1, False), (2, True)]:
         X = _frame(seed, integers)
         _enc, raw = gd.generate_group_distance_features(X, ["g"], ["x"])
@@ -31,4 +32,6 @@ def test_kl_lookup_equals_the_histogram_per_group_reference(monkeypatch):
             vals = x[(X["g"] == key).to_numpy()]
             fin = vals[np.isfinite(vals)]
             want = gd._kl_divergence(fin, edges, hist) if fin.size >= gd._MIN_GROUP_SIZE else 0.0
-            assert value == want, (seed, key, value, want)
+            # The batched KL kernel sums p*log(p/q) in its own order and np.sum in its SIMD-blocked pairwise order: equal on x86-64, one ulp apart on arm64 (macOS runners, 0.03684738060853232
+            # vs 0.036847380608532106). A different histogram would move the value by orders of magnitude more than this bound.
+            assert value == pytest.approx(want, rel=1e-13, abs=1e-15), (seed, key, value, want)
