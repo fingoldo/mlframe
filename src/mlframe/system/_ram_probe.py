@@ -97,4 +97,6 @@ def host_memory() -> "tuple[int, int]":
     if psutil is None:
         raise RuntimeError("no host memory probe: psutil is not installed")
     vm = psutil.virtual_memory()
-    return int(vm.available), int(vm.total)
+    # same tolerance as the test-double branch above: off Windows this line serves every call, a double without ``total`` included, and an
+    # AttributeError here would switch the caller's RAM guard off (the fit-footprint check treats a failed probe as "no cap")
+    return int(vm.available), int(getattr(vm, "total", 0) or 0)
