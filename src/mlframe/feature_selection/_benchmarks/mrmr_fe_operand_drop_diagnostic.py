@@ -20,7 +20,8 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
 
-warnings.filterwarnings("ignore")
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 # Each arm is (label, MRMR kwargs). The empty dict is the shipped default.
 ARMS: tuple[tuple[str, dict], ...] = (

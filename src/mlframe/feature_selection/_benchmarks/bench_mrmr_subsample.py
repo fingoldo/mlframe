@@ -59,7 +59,8 @@ def bench_one(label: str, cat_fe_cfg: CatFEConfig, df, y, n_repeat: int = 1) -> 
             n_jobs=1,
         )
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+            warnings.simplefilter("ignore", category=FutureWarning)
+            warnings.simplefilter("ignore", category=DeprecationWarning)
             t0 = time.perf_counter()
             m.fit(df, y)
             times.append(time.perf_counter() - t0)

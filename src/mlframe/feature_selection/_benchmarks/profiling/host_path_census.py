@@ -110,7 +110,8 @@ def main() -> None:
     parser.add_argument("--p", type=int, default=100)
     parser.add_argument("--target", choices=("binary", "continuous"), default="binary")
     args = parser.parse_args()
-    warnings.simplefilter("ignore")
+    warnings.simplefilter("ignore", category=FutureWarning)
+    warnings.simplefilter("ignore", category=DeprecationWarning)
     for key, value in _STRICT_ENV.items():
         os.environ.setdefault(key, value)
     ktc = _install_ktc_counter()

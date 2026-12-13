@@ -229,7 +229,7 @@ def main():
         ampere_plus = cc >= (8, 0)
         print(f"Ampere+:  {'YES (TensorCores available)' if ampere_plus else 'NO (no TensorCores; Triton SYRK likely loses)'}")
     else:
-        print("No CUDA device — abort.")
+        print("No CUDA device - abort.")
         return
 
     triton_ns = _build_triton_ns()
