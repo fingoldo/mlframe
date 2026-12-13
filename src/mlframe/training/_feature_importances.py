@@ -302,15 +302,15 @@ def _permutation_feature_importances(
         y_sub = y_arr
         sw_sub = sw_arr
     # Threading backend (NOT loky / multiprocessing):
-    # ``profiling/bench_permutation_fi_nn.py`` measured a ~1.4x median speedup across 6 NN-FI scenarios when ``permutation_importance`` runs inside
-    # ``joblib.parallel_backend ('threading')`` vs n_jobs=1. The same sweep showed loky/process backend was 3-4x SLOWER for PyTorch estimators on Windows (worker
-    # spawn ~2s each × cpu_count + per-task model pickle dominates wall time; n_jobs=-1 with loky on a 200-feature 5k-row task: 18.2s vs 5.7s baseline). Threading
-    # wins because PyTorch matmul releases the GIL in its C++ kernels and there is no model / X pickling cost. RSS overhead measured at <50 MB on the same shape. This
-    # loop calls ``estimator.predict()`` concurrently from many joblib threading-backend workers on this ONE shared ``model``. For a torch/Lightning-backed estimator
-    # this is safe: ``run_with_cuda_cpu_fallback`` (``_cuda_fallback.py``) serializes every Trainer-construction/predict call process-wide via a lock, so no two
-    # threads can ever be mid-forward-pass while another mutates device placement during CUDA-error recovery, and Lightning's own class-level DataLoader
-    # monkeypatching (entered on every predict call) can never race either. GPU acceleration is NOT sacrificed here -- see the lock's docstring for why forcing every
-    # concurrent predict to CPU (an earlier, narrower attempt at this fix) was unnecessary.
+    # ``src/mlframe/training/neural/_benchmarks/bench_permutation_fi_nn.py`` measured a ~1.4x median speedup across 6 NN-FI scenarios when ``permutation_importance``
+    # runs inside ``joblib.parallel_backend ('threading')`` vs n_jobs=1. The same sweep showed loky/process backend was 3-4x SLOWER for PyTorch estimators on Windows
+    # (worker spawn ~2s each × cpu_count + per-task model pickle dominates wall time; n_jobs=-1 with loky on a 200-feature 5k-row task: 18.2s vs 5.7s baseline).
+    # Threading wins because PyTorch matmul releases the GIL in its C++ kernels and there is no model / X pickling cost. RSS overhead measured at <50 MB on the same
+    # shape. This loop calls ``estimator.predict()`` concurrently from many joblib threading-backend workers on this ONE shared ``model``. For a
+    # torch/Lightning-backed estimator this is safe: ``run_with_cuda_cpu_fallback`` (``_cuda_fallback.py``) serializes every Trainer-construction/predict call
+    # process-wide via a lock, so no two threads can ever be mid-forward-pass while another mutates device placement during CUDA-error recovery, and Lightning's own
+    # class-level DataLoader monkeypatching (entered on every predict call) can never race either. GPU acceleration is NOT sacrificed here -- see the lock's docstring
+    # for why forcing every concurrent predict to CPU (an earlier, narrower attempt at this fix) was unnecessary.
     try:
         import joblib
         with joblib.parallel_backend("threading", n_jobs=-1):
@@ -330,14 +330,14 @@ def _permutation_feature_importances(
     return mean
 
 
-# Captum IntegratedGradients sample cap. Bench (profiling/bench_mlp_fi_methods.py) at n_samples=500 + n_steps=20 matched permutation recall@10=1.00 across the
-# 5k/200, 2k/500, 1k/50 scenarios with ~5x speedup on the 500-feature case (0.835s vs 5.020s) and ~0.4-0.8x on small ones (overhead-dominated). The 500-row cap
-# keeps the per-attribute backward-pass cost bounded on 4M-row test splits without losing accuracy (IG converges by row sub-sampling + averaging absolute
-# attributions).
+# Captum IntegratedGradients sample cap. Bench (src/mlframe/training/neural/_benchmarks/bench_mlp_fi_methods.py) at n_samples=500 + n_steps=20 matched permutation
+# recall@10=1.00 across the 5k/200, 2k/500, 1k/50 scenarios with ~5x speedup on the 500-feature case (0.835s vs 5.020s) and ~0.4-0.8x on small ones
+# (overhead-dominated). The 500-row cap keeps the per-attribute backward-pass cost bounded on 4M-row test splits without losing accuracy (IG converges by row
+# sub-sampling + averaging absolute attributions).
 _CAPTUM_IG_N_SAMPLES: int = 500
 _CAPTUM_IG_N_STEPS: int = 20
 
-# CUDA-batched permutation thresholds. Bench (profiling/bench_permutation_fi_nn.py,
+# CUDA-batched permutation thresholds. Bench (src/mlframe/training/neural/_benchmarks/bench_permutation_fi_nn.py,
 # GTX 1050 Ti):
 #   5k x 200 features, n_repeats=10: A=11.43s, D=7.81s (1.46x),
 #                                    F=2.91s (3.93x faster than A)
@@ -385,7 +385,7 @@ def _first_layer_weight_importance(net) -> Optional[np.ndarray]:
     """Ultra-fast ``|W1|.sum(axis=hidden)`` proxy. NO X/y, NO predict
     calls. Reliable only when no feature-mixing layer precedes the first ``nn.Linear``; BatchNorm / LayerNorm / Dropout in front are fine (they don't mix features).
 
-    Bench (2026-05-26 profiling/bench_mlp_fi_methods.py): ~10000x faster
+    Bench (2026-05-26 src/mlframe/training/neural/_benchmarks/bench_mlp_fi_methods.py): ~10000x faster
     than permutation, but recall@10 of true informative features dropped to 0.40 on the 5k/200 scenario -- BN gamma/beta parameters effectively re-weight features
     and absorb signal from
     the raw |W| view. Useful as a CHEAP HINT (e.g. for a quick

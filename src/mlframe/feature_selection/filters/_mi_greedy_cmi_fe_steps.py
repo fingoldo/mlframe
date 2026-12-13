@@ -386,7 +386,7 @@ def _cmi_candidates_on_device(*, n: int, p: int, min_p: Optional[int] = None) ->
     """
     if _cmi_gpu_enabled(n=n, p=p, min_p=min_p):
         return True
-    return bool(_cmi_candidate_batch_on_device(n=n, p=p))
+    return _cmi_candidate_batch_on_device(n=n, p=p)
 
 
 _CARD_MAX_CACHE: dict = {}

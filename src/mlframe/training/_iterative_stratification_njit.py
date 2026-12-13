@@ -12,8 +12,8 @@ TIE-BREAKING IS NOT BIT-IDENTICAL: the reference breaks ties (label selection or
 independent stream from numpy's global/legacy RandomState). Per CLAUDE.md's FE/MRMR selection-equivalence exception, the bar here is STRATIFICATION QUALITY
 (per-fold per-label proportions matching the requested ``r``), not which specific sample lands in which tied fold -- ties only arise between folds/labels that
 are, by the algorithm's own invariant, equally desirable at that point, so a different tie-break cannot make the split systematically worse. Validated via a
-many-trial sweep comparing per-fold label-count deviation from ``r`` against the reference (see profiling/bench_iterative_stratification_njit.py and the
-regression test)."""
+many-trial sweep comparing per-fold label-count deviation from ``r`` against the reference (see
+src/mlframe/feature_selection/_benchmarks/bench_iterative_stratification_njit.py and the regression test)."""
 from __future__ import annotations
 
 import numpy as np

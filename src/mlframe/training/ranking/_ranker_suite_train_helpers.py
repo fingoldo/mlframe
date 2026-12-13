@@ -220,8 +220,8 @@ def _build_cat_vocabs(to_encode, splits_for_vocab):
             if _c in _split.columns:
                 try:
                     # set.update on a C-level list comprehension is ~1.45x faster than a Python ``for _v in ...: _vals.add(_v)`` loop at 200k rows x 15 cat cols (bench
-                    # ``profiling/bench_ranker_suite_vocab_build.py``, 720ms -> 490ms). Unhashable cells (numpy arrays / lists inside an object column mis-labelled as cat_feature)
-                    # still raise TypeError, which we catch the same way as the prior per-cell try.
+                    # ``src/mlframe/feature_selection/_benchmarks/bench_ranker_suite_vocab_build.py``, 720ms -> 490ms). Unhashable cells (numpy arrays / lists inside an object column
+                    # mis-labelled as cat_feature) still raise TypeError, which we catch the same way as the prior per-cell try.
                     _vals.update(_split[_c].dropna().tolist())
                 except TypeError:
                     _abort = True

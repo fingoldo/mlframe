@@ -6,6 +6,7 @@ exercises: pure-noise non-over-splitting, real-signal recovery, NaN handling, fa
 with the pre-2026-07-19 classic path, and the OOS-validated variant -- without paying the full sweep's multi-minute cost (that lives in
 ``bench_mdlp_validated_split_suite.py --full``, run on demand, not in CI).
 """
+
 from __future__ import annotations
 
 import math
@@ -252,3 +253,39 @@ def test_bfs_recursion_matches_dfs_recursion_selection():
             mismatches.append(("signal", seed))
 
     assert not mismatches, f"DFS/BFS split mismatch on scenarios: {mismatches}"
+
+
+def test_per_node_and_batched_permutation_verdicts_are_the_quantile_rule():
+    """The per-node permutation test (``_split_significant``, the depth-first recursion) and the batched level-order kernel accept a node on the same rule as the
+    production weighted-cell route: the gain exceeds the ``(1 - alpha)`` quantile of the null. The per-node test had also required the add-one p-value below
+    alpha, so it rejected nodes the level-order recursion accepts (k = 5 of 100 nulls at or above the gain passes the quantile rule at alpha 0.05, p = 6/101) and
+    the two recursions returned different splits; the scenarios below include nodes in that band."""
+    from mlframe.feature_selection.filters._mdlp_validated_split import (
+        _mdlp_best_split_njit,
+        _mdlp_permutation_batch_njit,
+        _permutation_null_gain_njit,
+        _split_significant,
+    )
+
+    n_perm, alpha, min_split = 100, 0.05, 10
+    q_idx = max(0, min(math.ceil((1.0 - alpha) * n_perm) - 1, n_perm - 1))
+    in_band = 0
+    for seed in range(300):
+        rng = np.random.default_rng(seed)
+        x = np.sort(rng.uniform(0.0, 1.0, 80))
+        y = ((x > 0.5) ^ (rng.random(80) < 0.42)).astype(np.int64)  # a weak step: gains near the permutation threshold
+        _idx, gain, _h, _nl, _nr = _mdlp_best_split_njit(x, y, 2, min_split)
+        if gain <= 0.0:
+            continue
+        nulls = np.sort(_permutation_null_gain_njit(x, y, 2, min_split, n_perm, seed))
+        expected = bool(gain > nulls[q_idx])
+        in_band += int(expected and (np.sum(nulls >= gain) + 1.0) / (n_perm + 1.0) >= alpha)
+        batched = _mdlp_permutation_batch_njit(
+            x[None, :], y[None, :], np.array([80]), np.array([gain]), np.array([2]), min_split, n_perm, np.array([seed], dtype=np.int64), alpha
+        )
+        per_node, _p, path = _split_significant(gain, 80, 2, x, y, min_split, alpha, n_perm, seed, 1, force_permutation=True)
+        if path == "permutation_prefiltered":
+            assert not expected, (seed, gain)  # the prefilter only ever turns a reject into an early reject
+            continue
+        assert bool(batched[0]) == expected and per_node == expected, (seed, gain)
+    assert in_band > 0, "no node passed the quantile rule with a p-value at or above alpha: the scenarios no longer exercise the fix"

@@ -79,7 +79,7 @@ def tiled_permutation_counts(cp: Any, d_base: Any, d_y_all: Any, n: int, K: int,
         # Net LOSS: the on-device ``astype(int32)`` kernel launch + sync costs MORE than the saved bytes on the scene tile shapes (0.42-0.99x; only the largest 1200col x
         # 4perm tile wins 1.43x). Crucially the ~16% "asnumpy" the scene sampler attributes here is NOT the transfer - it is the main thread BLOCKED in asnumpy's implicit
         # sync waiting on the preceding async index-build + bincount GPU kernels (the real, irreducible cost on the PCIe-bound 1050 Ti). Narrowing the transfer cannot
-        # shrink GPU compute, and the cast adds more of it. (proto profiling/bench_cupy_d2h_narrow.py)
+        # shrink GPU compute, and the cast adds more of it. (proto src/mlframe/feature_selection/_benchmarks/bench_cupy_d2h_narrow.py)
         counts_all[start:stop, :] = cp.asnumpy(tile_counts).reshape(rows, total_size)
         del d_y_tile, d_idx, d_row_off, d_flat, tile_counts
         start = stop

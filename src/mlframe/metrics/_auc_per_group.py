@@ -146,7 +146,7 @@ def compute_grouped_group_aucs(sorted_group_ids: np.ndarray, sorted_y_true: np.n
     NOT parallelised. Benched against a ``parallel=True`` variant that pre-computes group boundaries + writes to per-thread arrays (avoiding Dict-write contention).
     Result: ``par/seq`` ratio 1.77-4.80x SLOWER than seq across (n_groups, avg_size) shapes from (100, 10) up to (100_000, 10).
     Reason: per-group work (argsort + AUC scan on 5-50 elements) is
-    microseconds; numba prange thread-spawn overhead per iteration dominates. Bench preserved at ``profiling/bench_grouped_aucs_parallel.py``.
+    microseconds; numba prange thread-spawn overhead per iteration dominates. Bench preserved at ``src/mlframe/metrics/_benchmarks/bench_grouped_aucs_parallel.py``.
     """
     group_aucs: Dict[int, Tuple[float, float]] = {}
     n = len(sorted_group_ids)

@@ -180,7 +180,7 @@ def test_a_verified_file_is_not_reopened_to_load_it():
 
 def test_tests_do_not_wait_on_the_wall_clock():
     """A real sleep makes the suite slower on every run and flaky under load; inject a clock or wait on the event the test is after."""
-    assert_no_new_wallclock_test_waits(REPO_ROOT, python_mode="ast")
+    assert_no_new_wallclock_test_waits(REPO_ROOT, baseline_dir="tools/meta/baselines", python_mode="ast")
 
 
 def test_no_output_token_ceiling_is_hardcoded():

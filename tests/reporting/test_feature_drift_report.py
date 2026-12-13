@@ -263,9 +263,9 @@ class TestFeatureDriftSensor:
 class TestSklearnToMlframeMlpKwargsTranslator:
     """Coverage for the sklearn-MLP-shape -> mlframe-mlp_kwargs-shape translator.
 
-    The bench (``profiling/bench_mlp_robustness_sweep.py``) produces overrides in sklearn naming (alpha / hidden_layer_sizes / activation); the mlframe MLP wrapper
-    consumes a nested ``mlp_kwargs`` shape with different field names. The translator must produce that nested shape faithfully so the wire-in in
-    ``_phase_train_one_target`` can deep-merge it."""
+    The bench (``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep.py``) produces overrides in sklearn naming (alpha / hidden_layer_sizes /
+    activation); the mlframe MLP wrapper consumes a nested ``mlp_kwargs`` shape with different field names. The translator must produce that nested shape faithfully
+    so the wire-in in ``_phase_train_one_target`` can deep-merge it."""
 
     def test_empty_input_returns_empty(self):
         """Empty input returns empty."""

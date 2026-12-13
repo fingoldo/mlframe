@@ -309,17 +309,18 @@ def _build_coarse_basis(z_tr: np.ndarray, grid: list[float]) -> list:
     # bench-attempt-rejected (2026-06-13): batching the coarse-basis build (and the refine-peak scan) into one ``np.outer`` + matrix ``np.sin``/``np.cos`` eval LOSES
     # at the scene train-slice sizes - the m*n temporary's allocation + memory-bandwidth cost dominates the saved per-call overhead (0.5-0.7x at n>=1100, only winning
     # at n~533), and the ``axis=1`` reduction shifts power by ~1e-12. benches:
-    # profiling/bench_coarse_basis_batched.py, profiling/bench_refine_peak_batched.py.
+    # src/mlframe/feature_selection/_benchmarks/bench_coarse_basis_batched.py, src/mlframe/feature_selection/_benchmarks/bench_refine_peak_batched.py.
     # The shipped win is the per-call no-alloc rewrite of ``_corr_sq_centered`` instead.
     # bench-attempt-rejected (2026-06-13): storing RAW sin/cos + centered SS (``raw@raw - sum(raw)^2/n``) to skip the two ``s - s.mean()`` / ``c - c.mean()``
     # temporaries per freq (the same no-alloc identity shipped in ``_corr_sq_centered``) is bit-identical to ~1e-15 BUT NEUTRAL at the detector level: same-process
     # A/B of the full detector at n=1667 chirp48 was 3.645 -> 3.644ms (1.000x). The build is only ~37% of the detector and the alloc-savings are swamped by the
-    # dominant sin/cos+dot cost. Isolated build-loop bench is pure noise (0.47x-2.35x scatter). bench: profiling/bench_coarse_basis_nocenter.py. Coarse-basis build
-    # (the detector's dominant own-frame cost: scene n=12000 cProfile 1.050s/68 calls). The per-freq numpy sin/cos + center + SS loop fuses into ONE
-    # njit(parallel=True) prange-over-freqs kernel (iter52): the transcendentals + reductions run in machine code, parallelised across the 16/48 grid frequencies.
-    # Measured 2.45-9.2x warm over the numpy loop across n=533..8000 (bench_coarse_basis_njit_parallel). The fused reduction shifts the sin/cos SS by ~1e-13
-    # (single-ULP, sequential-vs-pairwise sum) which only perturbs the coarse-sweep ``best_f`` argmax that ``_refine_peak_freq`` re-localises - end-to-end MRMR scene
-    # selection is byte-identical. Set ``MLFRAME_FOURIER_COARSE_BASIS_EXACT=1`` to force the exact numpy build.
+    # dominant sin/cos+dot cost. Isolated build-loop bench is pure noise (0.47x-2.35x scatter). bench:
+    # src/mlframe/feature_selection/_benchmarks/bench_coarse_basis_nocenter.py. Coarse-basis build (the detector's dominant own-frame cost: scene n=12000 cProfile
+    # 1.050s/68 calls). The per-freq numpy sin/cos + center + SS loop fuses into ONE njit(parallel=True) prange-over-freqs kernel (iter52): the transcendentals +
+    # reductions run in machine code, parallelised across the 16/48 grid frequencies. Measured 2.45-9.2x warm over the numpy loop across n=533..8000
+    # (bench_coarse_basis_njit_parallel). The fused reduction shifts the sin/cos SS by ~1e-13 (single-ULP, sequential-vs-pairwise sum) which only perturbs the
+    # coarse-sweep ``best_f`` argmax that ``_refine_peak_freq`` re-localises - end-to-end MRMR scene selection is byte-identical. Set
+    # ``MLFRAME_FOURIER_COARSE_BASIS_EXACT=1`` to force the exact numpy build.
     _coarse_basis = _CoarseBasis()  # (sin_centered, sin_ss, cos_centered, cos_ss) per grid freq
     _use_exact_basis = os.environ.get("MLFRAME_FOURIER_COARSE_BASIS_EXACT", "") == "1"
     if not _use_exact_basis and len(grid) > 0 and z_tr.size > 0:

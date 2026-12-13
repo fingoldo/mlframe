@@ -219,7 +219,7 @@ def ensure_no_infinity_pd(df: pd.DataFrame, num_cols_only: bool = True, nans_fil
 
     bench-attempt-rejected (2026-05-21, c0095 / iter141): numba @njit short-circuit walk to skip the bool-array allocation is 24% SLOWER on the CLEAN production
     case (n=1M, no inf) because numpy's np.isinf().any() is SIMD-vectorised inside the C kernel. Bench:
-    profiling/bench_any_isinf_short_circuit.py.
+    src/mlframe/feature_selection/_benchmarks/bench_any_isinf_short_circuit.py.
 
     bench-attempt-rejected (2026-05-28, c0060): block-vectorising the plain-float columns via one ``df[float_cols].to_numpy()`` + a single
     ``np.isinf(block).any(axis=0)`` (to cut per-column Python/dtype-check dispatch) is 6.2x SLOWER on a clean 1M x 30 float64 frame (23.8ms -> 148ms). pandas is

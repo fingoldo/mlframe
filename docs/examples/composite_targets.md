@@ -283,11 +283,11 @@ infrastructure.
 
 ```bash
 # Run the synthetic benchmark suite (S1-S16 scenarios, JSON + Markdown leaderboard)
-python benchmarks/composite_target_benchmark.py --fast
+python src/mlframe/training/composite/_benchmarks/composite_target_benchmark.py --fast
 
 # Profile every composite-target feature with cProfile + wall-time calibration
-python benchmarks/composite_profile.py --feature all --reps 5
-python benchmarks/composite_profile.py --feature wrapper_predict
+python src/mlframe/training/composite/_benchmarks/composite_profile.py --feature all --reps 5
+python src/mlframe/training/composite/_benchmarks/composite_profile.py --feature wrapper_predict
 ```
 
 ## End-to-end example: TVT walkthrough

@@ -11,7 +11,7 @@ def test_out_of_memory_chunk_is_split_and_gives_the_same_verdicts(monkeypatch):
 
     calls = []
 
-    def fake(data_dev, data_host, y, blocks):
+    def fake(_data_dev, _data_host, y, blocks):
         """Raise out of memory for a chunk of more than two blocks, else one verdict per block."""
         calls.append(len(blocks))
         if len(blocks) > 2:

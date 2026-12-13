@@ -56,7 +56,7 @@ def _cb_logits_to_probs_multiclass_seq(logits_list: np.ndarray) -> np.ndarray:
     bench-attempt-rejected (2026-05-22, c0108 / iter165): transposing the (K, N) input to (N, K) first to make inner-loop reads contiguous is 11-21% SLOWER at every
     size (K=3, 8; N=50k..1M). Modern CPU prefetchers handle the stride-N reads well for small K; the upfront 24-100 MB transpose memcpy never earns itself back.
     Bit-equivalent output. Bench:
-    profiling/bench_cb_logits_softmax_layout.py.
+    src/mlframe/_benchmarks/profiling/bench_cb_logits_softmax_layout.py.
     """
     n_classes, n_samples = logits_list.shape
     probs = np.empty((n_samples, n_classes), dtype=np.float64)

@@ -7,7 +7,8 @@ stays at its library default across the entire fuzz suite -- any bug that only s
 Two coverage mechanisms, checked together:
 
 1. **Named axes** -- a ``FuzzCombo`` field whose exact name appears (whole word) in the fuzz harness's own source: ``tests/training/_fuzz_combo/*.py``,
-   ``tests/training/_fuzz_suite_helpers.py``, ``tests/training/fuzz/test_fuzz_suite.py``, ``tests/training/run_fuzz_10k.py``, ``profiling/profile_one_combo.py``.
+   ``tests/training/_fuzz_suite_helpers.py``, ``tests/training/fuzz/test_fuzz_suite.py``, ``tests/training/run_fuzz_10k.py``,
+   ``src/mlframe/_benchmarks/profiling/profile_one_combo.py``.
 2. **Generic randomization** -- :func:`tests.training._fuzz_combo.field_randomizer.randomize_scalar_fields` resamples every bool / bounded-numeric / Literal /
    Enum field a named axis left at its default, opt-in via ``MLFRAME_FUZZ_RANDOMIZE_ALL_FIELDS`` (see ``_fuzz_suite_helpers.py`` / ``profile_one_combo.py`` /
    ``builders.py`` for the wiring). A field counts as covered this way only when its OWN config class is actually wired through that mechanism
@@ -40,7 +41,7 @@ _CORPUS_FILES = (
     "tests/training/_fuzz_suite_helpers.py",
     "tests/training/fuzz/test_fuzz_suite.py",
     "tests/training/run_fuzz_10k.py",
-    "profiling/profile_one_combo.py",
+    "src/mlframe/_benchmarks/profiling/profile_one_combo.py",
 )
 
 #: The training config surface the fuzz harness is meant to exercise.

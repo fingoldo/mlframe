@@ -709,6 +709,7 @@ def assemble_resident_matrix(
 #: ``(role, id(array))`` -> ``(array, probe, narrow resident codes)`` of the arrays :func:`resident_code_operand` met last; a few entries (the label codes of the fit and the anchors of a pass).
 _CODE_OPERAND_MEMO: "dict" = {}
 _CODE_OPERAND_MEMO_MAX = 8
+_CODE_OPERAND_MEMO_LOCK = threading.Lock()
 
 
 def _code_probe(codes: Any) -> tuple:

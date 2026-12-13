@@ -25,11 +25,12 @@ def test_device_scores_match_host_score_and_njit_twin():
     y = (np.sin(u) + 0.1 * rng.standard_normal(n)).astype(np.float32)
     yy = y.astype(np.float64) - float(y.mean())
     got = relevance_scores([X[c].to_numpy() for c in X.columns], yy)
-    assert got is not None and len(got) == len(X.columns), "one device score per column"
-    for c, g in zip(X.columns, got):
-        host = _relevance_score(X, c, rows, yy)
-        assert g == pytest.approx(host, rel=1e-9, abs=1e-12), c
-        assert relevance_score_njit(X[c].to_numpy(), yy) == pytest.approx(host, rel=1e-9, abs=1e-12), c
+    assert got is not None
+    hosts = [_relevance_score(X, c, rows, yy) for c in X.columns]
+    twins = [relevance_score_njit(X[c].to_numpy(), yy) for c in X.columns]
+    assert len(got) == len(hosts) == 5
+    assert np.allclose(got, hosts, rtol=1e-9, atol=1e-12)
+    assert np.allclose(twins, hosts, rtol=1e-9, atol=1e-12)
 
 
 def test_resident_scores_match_host_scores_and_skip_non_finite_columns():

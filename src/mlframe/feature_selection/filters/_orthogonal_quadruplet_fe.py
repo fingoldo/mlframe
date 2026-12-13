@@ -481,60 +481,34 @@ def _null_maxima_device(raw_X_seed: pd.DataFrame, quad_eng: pd.DataFrame, perms:
     return [float(np.max(row[four_leg])) for row in mi]
 
 
-def _quadruplet_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequence[str]], uni_scores: pd.DataFrame, seed_k: int, nbins: int) -> list:
-    """The raw source columns of the quadruplet seed pool (fewer than 4 when the frame has fewer numeric columns).
-
-    Same caveat as Layer 56: on pure 4-way XOR every leg has zero univariate MI to y, so a raw-MI top-k cut would drop signal legs.
-    When the caller explicitly passes ``cols``, respect that order; only fall back to raw-MI ranking when ``cols=None``.
-    """
+def _quadruplet_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequence[str]], uni_scores: pd.DataFrame, seed_k: int, nbins: int) -> "list[str]":
+    """The raw columns the quadruplets are drawn from: the first ``seed_k`` of ``cols`` when the caller named them, else the ``seed_k`` of highest raw MI (none when fewer than four are numeric)."""
+    # Build the quadruplet seed pool. Same caveat as Layer 56: on pure 4-way XOR every leg has zero univariate MI to y, so a raw-MI top-k cut would drop signal legs.
+    # When the caller explicitly passes ``cols``, respect that order; only fall back to raw-MI ranking when ``cols=None`` AND input width > seed_k.
     raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
-    if len(raw_cols_all) < 4:
-        return []
-    if cols is not None:
-        return list(raw_cols_all[: int(seed_k)])
-    # Stage 1 (hybrid_orth_mi_fe) already ran a full raw-column MI batch internally and surfaced it per-source in uni_scores["baseline_mi"] (same y coercion, same
-    # raw-column universe when cols=None) - reuse it instead of a second full _mi_classif_batch pass; only recompute for a raw column uni_scores doesn't cover
-    # (skipped source: all-NaN / int-as-cat / dedup'd), so the ranking stays exactly selection-equivalent to the old always-recompute path.
-    _baseline_map: dict = {}
-    if not uni_scores.empty:
-        _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
-    _missing = [c for c in raw_cols_all if c not in _baseline_map]
-    if _missing:
-        from ._fe_usability_signal import _crit_np_dtype
+    seed_sources: list[str] = []
+    if len(raw_cols_all) >= 4:
+        if cols is not None:
+            seed_sources = list(raw_cols_all[: int(seed_k)])
+        else:
+            # Stage 1 (hybrid_orth_mi_fe, just above) already ran a full raw-column MI batch internally and surfaced it per-source in uni_scores["baseline_mi"] (same y
+            # coercion, same raw-column universe when cols=None) - reuse it instead of a second full _mi_classif_batch pass; only recompute for a raw column uni_scores
+            # doesn't cover (skipped source: all-NaN / int-as-cat / dedup'd), so the ranking stays exactly selection-equivalent to the old always-recompute path.
+            _baseline_map: dict = {}
+            if not uni_scores.empty:
+                _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
+            _missing = [c for c in raw_cols_all if c not in _baseline_map]
+            if _missing:
+                y_arr = coerce_y_classif(y)
+                from ._fe_usability_signal import _crit_np_dtype
 
-        y_arr = coerce_y_classif(y)
-        _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-        # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a scope, shares this residual MI batch with sibling opt-in layers.
-        _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
-    raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
-    order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
-    return [raw_cols_all[i] for i in order[: int(seed_k)]]
-
-
-def _quadruplet_abs_floor(quad_scores: pd.DataFrame, uni_scores: pd.DataFrame, raw_X_seed: pd.DataFrame, quad_eng: pd.DataFrame, y: np.ndarray, *, min_abs_mi_frac: float, nbins: int, basis: str, null_n_perm: int, null_quantile: float) -> float:
-    """The absolute engineered-MI floor of the quadruplet stage: legacy fraction, noise-aware floors and the permutation-null floor.
-
-    Two-gate selection mirrors Layer 22 / 56. Quadruplet candidate counts are larger (O(seed_k^4 * deg^4)) so the
-    Bonferroni-scaled sigma threshold is correspondingly stricter.
-    """
-    max_raw_baseline = float(quad_scores["baseline_mi"].max()) if not quad_scores.empty else 0.0
-    if not uni_scores.empty:
-        max_raw_baseline = max(max_raw_baseline, float(uni_scores["baseline_mi"].max()))
-    max_quad_engineered = float(quad_scores["engineered_mi"].max()) if not quad_scores.empty else 0.0
-    legacy_floor = float(min_abs_mi_frac) * max(max_raw_baseline, max_quad_engineered)
-    _baselines = quad_scores["baseline_mi"].to_numpy() if not quad_scores.empty else np.array([])
-    n_cands = int(_baselines.size)
-    sigma_thresh = max(5.0, float(np.sqrt(2.0 * np.log(max(2.0, 2.0 * n_cands))) + 1.5))
-    noise_floor = _noise_aware_floor(_baselines, sigma_thresh)
-    _eng_mis = quad_scores["engineered_mi"].to_numpy() if not quad_scores.empty else np.array([])
-    eng_noise_floor = _noise_aware_floor(_eng_mis, sigma_thresh)
-    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
-    if int(null_n_perm) > 0 and not quad_scores.empty:
-        abs_floor = max(
-            abs_floor,
-            _quadruplet_null_engineered_mi_floor(raw_X_seed, quad_eng, y, nbins=nbins, basis=basis, n_perm=int(null_n_perm), quantile=float(null_quantile)),
-        )
-    return abs_floor
+                _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
+                # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a scope, shares this residual MI batch with sibling opt-in layers.
+                _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
+            raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
+            order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
+            seed_sources = [raw_cols_all[i] for i in order[: int(seed_k)]]
+    return seed_sources
 
 
 def hybrid_orth_mi_quadruplet_fe(
@@ -581,6 +555,9 @@ def hybrid_orth_mi_quadruplet_fe(
     (X_augmented, univariate_scores, quadruplet_scores)
     """
     # Stage 1: univariate hybrid (Layer 21).
+    from ._fe_usability_signal import _crit_np_dtype
+
+    _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
     X_aug_uni, uni_scores = hybrid_orth_mi_fe(
         X,
         y,
@@ -623,10 +600,39 @@ def hybrid_orth_mi_quadruplet_fe(
         basis=basis,
     )
 
-    abs_floor = _quadruplet_abs_floor(
-        quad_scores, uni_scores, raw_X_seed, quad_eng, y, min_abs_mi_frac=quadruplet_min_abs_mi_frac, nbins=nbins, basis=basis,
-        null_n_perm=quadruplet_null_n_perm, null_quantile=quadruplet_null_quantile,
+    # Two-gate selection mirrors Layer 22 / 56. Quadruplet candidate counts are larger (O(seed_k^4 * deg^4)) so the Bonferroni-scaled sigma threshold is
+    # correspondingly stricter.
+    max_raw_baseline = float(quad_scores["baseline_mi"].max()) if not quad_scores.empty else 0.0
+    if not uni_scores.empty:
+        max_raw_baseline = max(max_raw_baseline, float(uni_scores["baseline_mi"].max()))
+    max_quad_engineered = float(quad_scores["engineered_mi"].max()) if not quad_scores.empty else 0.0
+    legacy_floor = float(quadruplet_min_abs_mi_frac) * max(
+        max_raw_baseline,
+        max_quad_engineered,
     )
+    _baselines = quad_scores["baseline_mi"].to_numpy() if not quad_scores.empty else np.array([])
+    n_cands = int(_baselines.size)
+    sigma_thresh = max(
+        5.0,
+        float(np.sqrt(2.0 * np.log(max(2.0, 2.0 * n_cands))) + 1.5),
+    )
+    noise_floor = _noise_aware_floor(_baselines, sigma_thresh)
+    _eng_mis = quad_scores["engineered_mi"].to_numpy() if not quad_scores.empty else np.array([])
+    eng_noise_floor = _noise_aware_floor(_eng_mis, sigma_thresh)
+    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
+    if int(quadruplet_null_n_perm) > 0 and not quad_scores.empty:
+        abs_floor = max(
+            abs_floor,
+            _quadruplet_null_engineered_mi_floor(
+                raw_X_seed,
+                quad_eng,
+                y,
+                nbins=nbins,
+                basis=basis,
+                n_perm=int(quadruplet_null_n_perm),
+                quantile=float(quadruplet_null_quantile),
+            ),
+        )
     qualified = quad_scores[(quad_scores["uplift"] >= float(quadruplet_min_uplift)) & (quad_scores["engineered_mi"] >= abs_floor)]
     winners = qualified.head(int(top_quadruplet_count))
     keep_quad = list(winners["engineered_col"])
@@ -644,10 +650,11 @@ if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
 
-def _quadruplet_cross_recipe(X: pd.DataFrame, name: str, legs: list, basis: str) -> Any:
-    """The replay recipe of a quadruplet cross column ``{i}*{j}*{k}*{l}__{code_a}{deg_a}_..._{code_d}{deg_d}``; None (logged) when its name does not parse."""
+def _quadruplet_cross_recipe(name: str, legs: list, X: pd.DataFrame, basis: str) -> "Any | None":
+    """The recipe of an appended four-leg cross column ``name`` (frozen fit-time basis-preprocess params of every leg), or ``None`` when its suffix cannot be parsed."""
     from ._orthogonal_quadruplet_fe_recipes import build_orth_quadruplet_cross_recipe
 
+    # quadruplet cross: "{i}*{j}*{k}*{l}__{code_a}{deg_a}_{code_b}{deg_b}_{code_c}{deg_c}_{code_d}{deg_d}"
     try:
         suffix = name.rsplit("__", 1)[1]
         parts = suffix.split("_")
@@ -742,10 +749,11 @@ def _quadruplet_cross_recipe(X: pd.DataFrame, name: str, legs: list, basis: str)
     )
 
 
-def _quadruplet_univariate_recipe(X: pd.DataFrame, name: str, legs: list) -> Any:
-    """The replay recipe of a univariate column ``{col}__{code}{degree}``; None (logged) when its name does not parse."""
+def _univariate_recipe(name: str, legs: list, X: pd.DataFrame) -> "Any | None":
+    """The recipe of an appended univariate column ``name`` (frozen fit-time basis-preprocess params), or ``None`` when its basis and degree cannot be parsed."""
     from .engineered_recipes import build_orth_univariate_recipe
 
+    # univariate: "{col}__{code}{degree}"
     src = legs[0]
     suffix = name.rsplit("__", 1)[1] if "__" in name else ""
     chosen_basis, chosen_degree = parse_code_deg_with_basis(suffix)
@@ -827,9 +835,9 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
         head = name.rsplit("__", 1)[0]
         legs = head.split("*")
         if len(legs) == 4:
-            recipe = _quadruplet_cross_recipe(X, name, legs, basis)
+            rec = _quadruplet_cross_recipe(name, legs, X, basis)
         elif len(legs) == 1:
-            recipe = _quadruplet_univariate_recipe(X, name, legs)
+            rec = _univariate_recipe(name, legs, X)
         else:
             log_throttle(
                 logger,
@@ -840,6 +848,6 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
                 legs,
             )
             continue
-        if recipe is not None:
-            recipes.append(recipe)
+        if rec is not None:
+            recipes.append(rec)
     return X_aug, uni_scores, quad_scores, recipes

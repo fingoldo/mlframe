@@ -1,16 +1,21 @@
-"""Relevance ranking of the columns the adaptive extra-basis legs are built for, on the host, the device or a resident block (carved out of _orth_extra_basis_fe_generate for its size; re-exported there)."""
+"""Relevance ranking of the columns the adaptive and chirp Fourier detectors may scan under ``max_adaptive_cols``.
+
+The score of a column is the between-bin variance of the centred target over 64 quantile bins; the block of columns is scored on the device when the swept verdict
+says so (resident columns first), else on the edge-jobs pool. Split out of ``_orth_extra_basis_fe_generate`` (module size budget); that module re-exports the names.
+"""
 
 from __future__ import annotations
 
 import logging
+
 import numpy as np
 import pandas as pd
-from .._oom_retry import oom_resilient
-from .._oom_retry import reraise_oom
+
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
-logger = logging.getLogger(__name__)
+from .._oom_retry import oom_resilient, reraise_oom
 
+logger = logging.getLogger(__name__)
 
 def _adaptive_cols_by_relevance(X, cols, y, max_adaptive_cols):
     """Columns allowed to run the expensive adaptive/chirp detector under ``max_adaptive_cols``: the top ones by a cheap shape-agnostic dependence score
@@ -79,6 +84,7 @@ def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
         if tags is None or not names:
             return None
         from .._fe_frame_ops import fe_column_values
+
         stored = frame_columns([fe_column_values(X, c) for c in names], np.float32, tags)
         if stored is None:
             return None

@@ -180,7 +180,7 @@ void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {EDGE}* __restrict_
                     long long* __restrict__ out) {
     // The bin codes of every distinct x_j in ONE launch over the (J, n) output (rows fastest): the number of interior edges (edges[1:-1] of the stored quantile edges) that are <= x, i.e.
     // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). The value is read at the criterion dtype, as the host digitiser
-    // rounds x, and compared at the width of the stored edges ({EDGE}, double), as the host compares it: an edge narrowed to float32 rounded onto one of two adjacent float32 values.
+    // rounds x, and compared at the width of the stored edges ({EDGE}), as the host compares it: an edge narrowed to float32 rounded onto one of two adjacent float32 values.
     for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < J * n; t += (long long)gridDim.x * blockDim.x) {
         const long long j = t / n;
         const {REAL} x = xj_all[t];

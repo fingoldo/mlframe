@@ -29,8 +29,7 @@ def test_tied_codes_equal_numpy_rule():
     arr = np.stack(cols, 1).astype(np.float64)
     got = tied_quantile_codes_device(arr, 10, np.int64)
     assert got is not None
-    want = _numpy_codes(arr, 10)
-    assert np.array_equal(got, want), np.argwhere(got != want)[:5]
+    assert np.array_equal(got, _numpy_codes(arr, 10))
 
 
 def test_float32_columns_equal_numpy_double_rule():
@@ -41,5 +40,4 @@ def test_float32_columns_equal_numpy_double_rule():
     arr32 = np.column_stack([rng.integers(0, 4, n), np.round(rng.standard_normal(n), 1), rng.integers(0, 7, n), (rng.standard_normal(n) > 1) * 1.0]).astype(np.float32)
     got = tied_quantile_codes_device(arr32, 10, np.int64)
     assert got is not None
-    want = _numpy_codes(arr32.astype(np.float64), 10)
-    assert np.array_equal(got, want), np.argwhere(got != want)[:5]
+    assert np.array_equal(got, _numpy_codes(arr32.astype(np.float64), 10))

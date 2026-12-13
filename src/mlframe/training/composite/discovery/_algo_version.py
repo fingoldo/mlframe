@@ -5,4 +5,4 @@ with every change under ``composite/discovery`` or ``composite/transforms`` that
 ``tests/test_meta/test_discovery_algo_version_bumped.py`` fails when those sources change without a bump (a bump re-pins the source hash automatically).
 """
 
-DISCOVERY_ALGO_VERSION: int = 38
+DISCOVERY_ALGO_VERSION: int = 39

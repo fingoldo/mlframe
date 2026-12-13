@@ -124,7 +124,6 @@ def _mi_cc_columns(X, y, n_neighbors):
 #: sweep of ``ksg_cc_backend`` (the axis is the cell count) replaces it.
 KSG_GPU_MIN_CELLS = 200_000
 DEVICE_FALLBACK_ROWS = KSG_GPU_MIN_CELLS  # the name ``rows_fallback`` reads
-# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [20_000, 100_000, 400_000, 2_000_000, 10_000_000]  # cells; a sweep input has ``_SWEEP_COLUMNS`` columns
 _SWEEP_COLUMNS = 16
 _SWEEP_NEIGHBORS = 3
@@ -141,7 +140,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     """The host kernel on the sweep inputs."""
-    # Intentional float64: KTC variant outputs are compared in double
+    # Intentional float64: MI vectors are returned in double precision, as the sweep compares them
     return np.asarray(_mi_cc_columns(np.ascontiguousarray(X), np.ascontiguousarray(y), _SWEEP_NEIGHBORS), dtype=np.float64)
 
 
@@ -150,7 +149,7 @@ def _sweep_device(X: Any, y: Any) -> np.ndarray:
     from ._ksg_cc_gpu import mi_cc_columns_gpu
 
     Xh, yh = np.ascontiguousarray(np.asarray(X.get() if hasattr(X, "get") else X)), np.ascontiguousarray(np.asarray(y.get() if hasattr(y, "get") else y))
-    # Intentional float64: KTC variant outputs are compared in double
+    # Intentional float64: MI vectors are returned in double precision, as the sweep compares them
     return np.asarray(mi_cc_columns_gpu(Xh, yh, _SWEEP_NEIGHBORS, np.asarray(_psi_table(Xh.shape[0]))), dtype=np.float64)
 
 

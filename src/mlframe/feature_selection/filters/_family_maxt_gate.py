@@ -57,16 +57,6 @@ FAMILY_PROBE_BLOCK = 32  # permutations drawn before deciding that a family far 
 _FAMILY_DEVICE_MIN_WORK = 3_000_000_000
 
 
-from ._family_maxt_triage import (  # noqa: F401 -- carved out of this module (LOC budget); callers and tests reach them here
-    _ANALYTIC_DENSITY,
-    _ANALYTIC_FAIL_FACTOR,
-    _ANALYTIC_PASS_MARGIN,
-    _analytic_triage,
-    _analytic_triage_core,
-    _occupied_bins,
-)
-
-
 def _family_null_backend(n_rows: int, n_cols: int, work: int) -> str:
     """'device' or 'cpu' for one family null, from the per-host kernel-tuning cache (async sweep), falling back to the work crossover."""
     fallback = "device" if work >= _FAMILY_DEVICE_MIN_WORK else "cpu"
@@ -765,6 +755,10 @@ def family_maxt_pass_codes(
     with parallel_kernel_entry():
         observed = mi_all_columns_njit(cols, nx, y_codes, n_y)
     return np.asarray(_family_flags(cols, nx, y_codes, n_y, observed, np.arange(observed.shape[0] + 1), alpha, n_perm, seed), dtype=np.bool_)
+
+
+from ._family_maxt_analytic import _analytic_triage, _analytic_triage_core  # noqa: F401 - re-exported: the device twin and tests import them from here
+from ._numba_utils_shared import _occupied_bins  # noqa: F401 - re-exported: the stream, the device twin and tests import it from here
 
 
 def _permutation_pass_flags(cols, n_x, y, n_y, observed_max, alpha, n_perm, seed) -> np.ndarray:

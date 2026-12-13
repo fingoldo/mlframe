@@ -17,7 +17,6 @@ import numpy as np
 
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
-from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +96,7 @@ def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarra
         ROBUST_AXIS_K as _ROBUST_AXIS_K,
         ROBUST_AXIS_MAX_FRAC as _ROBUST_AXIS_MAX_FRAC,
         ROBUST_AXIS_OUTER_K as _ROBUST_AXIS_OUTER_K,
+        ROBUST_SCALE_FLOOR as _ROBUST_SCALE_FLOOR,
         robust_axis_enabled as _robust_axis_enabled,
     )
 
@@ -110,19 +110,19 @@ def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarra
     if _robust_axis_enabled() and n >= 8:
         med = _medians(cp, xs)
         dev = cp.abs(xs - med[:, None])
-        # Intentional float64: robust scale and bulk edges in double, as the host fit
+        # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
         scale = 1.4826 * _medians(cp, dev).astype(cp.float64)
-        degenerate = scale <= ROBUST_SCALE_FLOOR
+        degenerate = scale <= _ROBUST_SCALE_FLOOR
         thr = (_ROBUST_AXIS_OUTER_K * scale).astype(xs.dtype)
         outer = dev > thr[:, None]
         n_outer = outer.sum(axis=1)
         big = cp.asarray(np.inf, dtype=xs.dtype)
-        # Intentional float64: robust scale and bulk edges in double, as the host fit
+        # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
         bulk_edge = cp.where(outer, -big, dev).max(axis=1).astype(cp.float64)
-        # Intentional float64: robust scale and bulk edges in double, as the host fit
+        # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
         outer_min = cp.where(outer, dev, big).min(axis=1).astype(cp.float64)
         heavy = (n_outer > 0) & (n_outer <= _ROBUST_AXIS_MAX_FRAC * n) & ((outer_min / cp.maximum(bulk_edge, 1e-12)) >= _ROBUST_AXIS_GAP) & ~degenerate
-        # Intentional float64: robust scale and bulk edges in double, as the host fit
+        # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
         med64 = med.astype(cp.float64)
         rlo = med64 - _ROBUST_AXIS_K * scale
         rhi = med64 + _ROBUST_AXIS_K * scale
@@ -177,7 +177,6 @@ def prefetch_axis_fits(
 
 
 _SWEEP_FITS = 64
-# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 30_000, 100_000, 300_000]
 _SALT = 2
 DEVICE_FALLBACK_ROWS = 10**12
@@ -202,7 +201,7 @@ def _sweep_host(x):
     from ._orth_extra_basis_fe import _fit_fourier_for_col
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
-    # Intentional float64: robust scale and bulk edges in double, as the host fit
+    # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
     return np.array([_fit_fourier_for_col(row) for row in x], dtype=np.float64)
 
 
@@ -212,7 +211,7 @@ def _sweep_device(x):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     got = prefetch_axis_fits({str(i): row for i, row in enumerate(x)}, (1,), _fit_fourier_for_col)
-    # Intentional float64: robust scale and bulk edges in double, as the host fit
+    # Intentional float64: robust scale and edges in double precision, the axis a recipe freezes
     return np.array([got[(str(i), 1)] for i in range(x.shape[0])], dtype=np.float64)
 
 

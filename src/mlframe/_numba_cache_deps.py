@@ -62,6 +62,15 @@ _FACTS_DISK_LOADED = False
 _FACTS_DISK_DIRTY = False
 
 
+def _user_tag() -> str:
+    """The login of the process owner (or its numeric id), so two users of one machine do not share a facts file in the shared temp directory."""
+    try:
+        return re.sub(r"[^A-Za-z0-9_.-]", "_", getpass.getuser())
+    except (KeyError, OSError, ImportError) as _exc:
+        logger.debug("login of the process owner unavailable (%s); the facts file is keyed by the process id", type(_exc).__name__)
+        return str(os.getpid())
+
+
 def _facts_file() -> Optional[str]:
     """The JSON file of persisted facts, or None when the persistence is turned off."""
     raw = os.environ.get(_FACTS_FILE_ENV)
@@ -70,13 +79,7 @@ def _facts_file() -> Optional[str]:
     if raw:
         return raw
     tag = hashlib.sha1(_PACKAGES["mlframe"].encode(), usedforsecurity=False).hexdigest()[:12]  # one file per source tree: two checkouts do not share facts
-    # one file per user too: on a shared temp directory another account's file would be read as ours (or block our write)
-    try:
-        user = re.sub(r"[^\w.-]", "_", getpass.getuser())
-    except Exception:  # no login name in this environment (some containers): the numeric id or a fixed name keeps the path usable
-        user = str(os.getuid()) if hasattr(os, "getuid") else "user"
-        logger.debug("numba facts file: no login name, using %s", user)
-    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{user}_{tag}.json")
+    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{_user_tag()}_{tag}.json")  # tmp-path-ok: the name carries the login of the process owner
 
 
 def _load_facts_from_disk() -> None:
@@ -126,8 +129,8 @@ def _facts_from_disk(path: str, stamp: Tuple[float, int]) -> Optional[_FileFacts
         if entry is None or float(entry[0]) != stamp[0] or int(entry[1]) != stamp[1]:
             return None
         return _FileFacts(frozenset(entry[2]), tuple(_Import(str(i[0]), str(i[1]), str(i[2])) for i in entry[3]))
-    except (TypeError, ValueError, IndexError) as exc:
-        logger.debug("numba facts of %s unreadable on disk (%s); recomputed", path, type(exc).__name__)
+    except (TypeError, ValueError, IndexError) as _exc:
+        logger.debug("persisted numba facts of %s malformed (%s)", path, type(_exc).__name__)
         return None
 
 

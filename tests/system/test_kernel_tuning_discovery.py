@@ -66,17 +66,16 @@ def test_a_registering_module_that_fails_is_reported_and_does_not_stop_the_other
     assert any("ktcpkg.reg_c_raises" in r.getMessage() and "optional extra missing" in r.getMessage() for r in caplog.records)
 
 
-def test_cupy_is_protected_in_a_fresh_process_too(package, tmp_path, monkeypatch):
-    """In a new process cupy is not in sys.modules yet. It is imported when discovery starts, so a registering module that blocks it cannot leave the process without."""
+def test_cupy_is_not_imported_just_to_protect_it_in_a_fresh_process(package, tmp_path, monkeypatch):
+    """In a new process cupy is not in sys.modules yet, and discovery leaves it that way: importing it only to be able to restore it was itself a change to the process (audit 31-F7)."""
     stub_dir = tmp_path / "stubs"
     stub_dir.mkdir()
     (stub_dir / "cupy.py").write_text("IS_STUB = True" + chr(10), encoding="utf-8")
-    (tmp_path / "ktcpkg" / "reg_poison.py").write_text('import sys\n\n\ndef kernel_tuner(**kw):\n    return kw\n\n\nSPEC = kernel_tuner(kernel_name="p")\nsys.modules["cupy"] = None\n', encoding="utf-8")
     monkeypatch.syspath_prepend(str(stub_dir))
     with patch.dict(sys.modules):
         sys.modules.pop("cupy", None)
         _discovery.discover_specs(package)
-        assert getattr(sys.modules["cupy"], "IS_STUB", False) is True
+        assert "cupy" not in sys.modules, "discovery imported cupy although no registering module needs it"
 
 
 def test_a_cupy_that_was_blocked_before_discovery_stays_blocked(package, monkeypatch):

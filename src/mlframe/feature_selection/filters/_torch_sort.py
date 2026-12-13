@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 #: torch's caching allocator keeps the scratch of its sorts; past this many reserved bytes the cache is released after a sort so it never stands beside a cupy pool with a hard limit.
 _CACHE_KEEP_BYTES = 64 << 20
 #: dtypes ``torch.sort`` takes on the device with the order of ``cupy.sort`` (unsigned 64-bit and 16-bit keys are not sortable there).
-# Intentional float64: dtype names torch sorts on the device (dispatch list)
+# Intentional float64: a lookup of dtype names, not a cast
 _DTYPES = ("float32", "float64", "int8", "int16", "int32", "int64", "uint8")
 _STATE: "dict[str, Any]" = {}
 _STATE_LOCK = threading.Lock()

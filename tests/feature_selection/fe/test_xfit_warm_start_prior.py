@@ -1,7 +1,7 @@
 """Cross-fit recipe warm-start prior (backlog idea #20) -- invariant tests.
 
-The prior is bench-rejected (no iters/wall win; see ``profiling/bench_warmstart_probe.py`` + the in-code note in ``_hermite_fe_optimise_pair.py``) and ships
-OPT-IN / default-OFF. These tests pin the two load-bearing properties that keep the opt-in hook safe:
+The prior is bench-rejected (no iters/wall win; see ``src/mlframe/feature_selection/_benchmarks/bench_warmstart_probe.py`` + the in-code note in
+``_hermite_fe_optimise_pair.py``) and ships OPT-IN / default-OFF. These tests pin the two load-bearing properties that keep the opt-in hook safe:
 
   1. default-OFF (``cross_fit_prior_seeds=None`` / empty) is BYTE-IDENTICAL to the legacy warm-start population -- enabling the parameter never silently perturbs
      a fit that did not ask for it.

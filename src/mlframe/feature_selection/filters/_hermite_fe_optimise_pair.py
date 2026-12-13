@@ -826,7 +826,7 @@ def _optimise_hermite_pai_step2_basis_matrix_factory(warm_start_als, st, ca_size
     # the optimiser's INITIAL population / x0; the search then runs the SAME generations and the winner is re-scored on THIS fold's data, so admission stays
     # gate-bound. A prior seed whose halves do not match the current (ca_size, cb_size) for this degree is silently skipped.
     #
-    # bench-attempt-rejected (2026-06-10, profiling/bench_warmstart_probe.py):
+    # bench-attempt-rejected (2026-06-10, src/mlframe/feature_selection/_benchmarks/bench_warmstart_probe.py):
     # NO measurable win on 5/12 bootstrap folds (85% overlap, n=4000, non-monotone-inner product target - the regime where CMA must actually search). Median iters
     # COLD=78 / WARM=79 (the prior seed adds ONE eval and saves ZERO generations); wall -0.3%..-3.7% (slightly SLOWER).
     # ROOT CAUSE: the per-pair ALS warm-start (``warm_start_als``, the block above) already re-derives the true basin from THIS fold's data each call and lands x0

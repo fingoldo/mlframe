@@ -12,6 +12,11 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_execution_log import note_ktc as _note_ktc
 
+def scaled_rows(n: int, k: int, *, width: int) -> int:
+    """The row count of a ``width``-column sweep block that holds as many cells as ``n x k`` (a sweep over rows stands for any shape of the same work)."""
+    return max(1, (int(n) * int(k)) // int(width))
+
+
 def device_from_rows(n_samples: int, min_rows: int) -> str:
     """``"device"`` when ``n_samples`` reaches ``min_rows`` (the measured crossover of the kernel), else ``"host"``."""
     return "device" if int(n_samples) >= int(min_rows) else "host"
@@ -324,17 +329,6 @@ def strict_host_device_grid(host: Callable[..., Any], device: Callable[..., Any]
             equiv_atol=1e-12,
         )
     )
-
-
-def equivalent_rows_for(sweep_width: int) -> "Callable[[int, int], int]":
-    """``work_equivalent_rows(n, cols)`` of a sweep run on ``sweep_width`` columns: the sweep row count that holds as many cells as an ``n x cols`` call, the key a
-    column-block kernel asks the cache with."""
-
-    def work_equivalent_rows(n: int, cols: int) -> int:
-        """The row count of the ``sweep_width``-wide sweep that holds as many cells as ``n x cols``."""
-        return max(1, (int(n) * int(cols)) // int(sweep_width))
-
-    return work_equivalent_rows
 
 
 def fit_sweep_pair(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as T
+from mlframe.feature_selection.filters import _orthogonal_three_gate_cmi as T  # the module that defines ``_quantile_bin_batched`` and resolves ``_quantile_bin``
 from mlframe.feature_selection.filters._orthogonal_shared import quantile_bin_batched
 
 

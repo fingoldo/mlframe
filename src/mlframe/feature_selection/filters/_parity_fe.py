@@ -71,9 +71,8 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 def _parity_grid(v: np.ndarray) -> np.ndarray:
     """Geometric grid of candidate periods spanning the column's central range, from a small fraction to twice its span."""
     lo, hi = np.nanquantile(
-        # Intentional float64: column quantiles in double
-        np.asarray(v, dtype=np.float64),
-        [0.01, 0.99],
+        # Intentional float64: quantiles in double precision as the host rule
+        np.asarray(v, dtype=np.float64), [0.01, 0.99]
     )  # Intentional float64: the quantiles of a float32 column are taken in double, as before
     span = float(hi - lo)
     if not np.isfinite(span) or span <= 0.0:
@@ -100,10 +99,8 @@ def _raw_mi(v: np.ndarray, y: np.ndarray) -> float:
     """MI of the raw column with the target: exact codes for a column with at most ``_BINS`` distinct values, else quantile binning into ``_BINS`` bins."""
     # a head sample with more than ``_BINS`` distinct values already decides "many levels": the sort of the whole column is only needed for a column that may have few
     v = np.asarray(
-        # Intentional float64: column quantiles in double
-        v,
-        # Intentional float64: column quantiles in double
-        dtype=np.float64,
+        # Intentional float64: quantiles in double precision as the host rule
+        v, dtype=np.float64
     )  # Intentional float64: transient per-column widening (exact for a float32 column); the stored column keeps its own dtype
     head = v[:4096]
     levels = np.unique(v) if (head.shape[0] == v.shape[0] or np.unique(head).size <= _BINS) else None

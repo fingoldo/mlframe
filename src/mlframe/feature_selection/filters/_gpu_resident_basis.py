@@ -213,6 +213,7 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
 # test_gpu_basis_column_parity (uniform/gaussian/heavytail/skewed x 4 bases). These MIRROR hermite_fe._hermite_robust._ROBUST_AXIS_* (NOT imported: the GPU module
 # avoids a top-level hermite_fe import - the cycle the in-function lazy imports work around). Keep in sync; the drift is guarded by
 # tests/feature_selection/gpu/test_gpu_cpu_robust_constants_in_sync.py.
+_GPU_ROBUST_SCALE_FLOOR = 1e-12  # the robust scale below which a column is degenerate (mirrors hermite_fe._hermite_robust._ROBUST_SCALE_FLOOR)
 _GPU_ROBUST_AXIS_K = 3.0
 _GPU_ROBUST_AXIS_OUTER_K = 10.0
 _GPU_ROBUST_AXIS_GAP = 3.0

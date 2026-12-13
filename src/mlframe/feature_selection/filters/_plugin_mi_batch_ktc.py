@@ -8,23 +8,25 @@ was measured before the fit's operands and the target stayed resident across cal
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import Any
 
 import numpy as np
-from ._ktc_fallback import equivalent_rows_for
+
+from ._ktc_fallback import scaled_rows
 
 logger = logging.getLogger(__name__)
 
 _SWEEP_COLUMNS = 128
-# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 30_000, 100_000, 300_000]
 _N_BINS = 20
 _SALT = 1
 DEVICE_FALLBACK_ROWS = 10**12  # until a sweep has run on the host the route stays on the host (the fixed rule that served before)
 
 
-work_equivalent_rows = equivalent_rows_for(_SWEEP_COLUMNS)  # the sweep row count holding as many cells as an n x k call
+# The row count of the ``_SWEEP_COLUMNS``-wide sweep block that holds as many cells as ``n x k``.
+work_equivalent_rows = functools.partial(scaled_rows, width=_SWEEP_COLUMNS)
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -42,7 +44,7 @@ def _sweep_host(x, y):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     y = y.get() if hasattr(y, "__cuda_array_interface__") else y
-    # Intentional float64: KTC variant outputs are compared in double
+    # Intentional float64: the MI vector is returned in double precision
     return np.asarray(plugin_mi_classif_batch_njit(np.ascontiguousarray(x), y, _N_BINS), dtype=np.float64)
 
 
@@ -52,7 +54,7 @@ def _sweep_device(x, y):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     y = y.get() if hasattr(y, "__cuda_array_interface__") else y
-    # Intentional float64: KTC variant outputs are compared in double
+    # Intentional float64: the MI vector is returned in double precision
     return np.asarray(_plugin_mi_classif_batch_cuda(np.ascontiguousarray(x), y, _N_BINS), dtype=np.float64)
 
 

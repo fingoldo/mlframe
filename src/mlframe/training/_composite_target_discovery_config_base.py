@@ -210,7 +210,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
         ]
     )
 
-    # Multi-base forward-stepwise auto-promotion: after single-base discovery + raw-y gate + rerank, each kept linear_residual spec greedily ADDS bases from the auto-base pool, upgrading to ``linear_residual_multi`` when the marginal CV-RMSE gain clears ``multi_base_min_marginal_rmse_gain``. Default ON (benchmark: +83% geo-mean on additive DGPs, no-harm on single-dominant / collinear pools; ``benchmarks/composite_multi_base_benchmark.py``); set ``multi_base_enabled=False`` for highly-correlated pools / very small n_train.
+    # Multi-base forward-stepwise auto-promotion: after single-base discovery + raw-y gate + rerank, each kept linear_residual spec greedily ADDS bases from the auto-base pool, upgrading to ``linear_residual_multi`` when the marginal CV-RMSE gain clears ``multi_base_min_marginal_rmse_gain``. Default ON (benchmark: +83% geo-mean on additive DGPs, no-harm on single-dominant / collinear pools; ``src/mlframe/training/composite/_benchmarks/composite_multi_base_benchmark.py``); set ``multi_base_enabled=False`` for highly-correlated pools / very small n_train.
     multi_base_enabled: bool = True
     multi_base_max_k: int = 3
     # Marginal relative CV-RMSE gain a candidate base must clear to be ADDED. Default 0.005 (= 0.5%). The old 2% gate stopped early and left genuinely-helpful weak orthogonal bases out: on a disjoint honest holdout (discovery never sees it), 0.005 beats 0.02 in 20/20 non-tied seeds across additive multi-base DGPs (16-19% holdout-RMSE win) with ZERO regression on the single-dominant + noise-decoy DGP (the paired-fold majority gate in forward_stepwise_multi_base independently rejects noise bases regardless of this relative threshold). Bench: ``discovery/_benchmarks/bench_multibase_min_marginal_gain.py``. Set to 0.02 for the legacy conservative gate.
@@ -231,9 +231,10 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # for the top ``stacked_max_pass1_specs`` specs we compute OOF predictions on the train rows, append them as new feature columns, and re-run discovery on the
     # augmented feature set. Pass-2 specs may absorb residual-of-residual structure that the first pass missed (e.g. y = f(x_a) + g(x_b): pass 1 takes f(x_a), pass 2
     # finds g(x_b) on the leftover). Default False so the path is opt-in until measured on real data; switch to True after biz_val on your target. Default-flip eval
-    # measured on ``profiling/bench_stacked_discovery_default_flip.py`` on a TRUE residual-of-residual synthetic ``y = 1.5*x_a + 3*sin(x_b) + noise`` (pass-1
-    # linear_residual captures the x_a slope; pass-2 should find the non-linear sin-on-x_b structure that pass-1 cannot represent). Even on this structurally
-    # favourable problem the feature-stack pass discovered the SAME specs as single-pass and yielded NO holdout-RMSE improvement on the measured n=4000.
+    # measured on ``src/mlframe/feature_selection/_benchmarks/bench_stacked_discovery_default_flip.py`` on a TRUE residual-of-residual synthetic ``y = 1.5*x_a +
+    # 3*sin(x_b) + noise`` (pass-1 linear_residual captures the x_a slope; pass-2 should find the non-linear sin-on-x_b structure that pass-1 cannot represent). Even
+    # on this structurally favourable problem the feature-stack pass discovered the SAME specs as single-pass and yielded NO holdout-RMSE improvement on the measured
+    # n=4000.
     # Verdict: keep default False. Re-run the benchmark on a problem closer to your production target before opting in.
     use_stacked_discovery: bool = False
     stacked_n_oof_folds: int = 3
@@ -290,9 +291,9 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
 
     # Disable the runtime watchdog when its extra ``wrapper.predict + inner.predict`` per (entry, split) costs more than the rare-bug catch is worth. Measured
     # overhead on n=200k, 2 composites x 5 models = 30 (entry, split) pairs:
-    # +72.6% wall time (median 0.353s ON vs 0.204s OFF, see ``profiling/bench_pack_g_watchdog_overhead.py``). On 4M-row frames with MLP inners (predict cost 1-5s) the
-    # overhead scales linearly, adding 1-5 min per training pass. Production environments that have verified the wrapper math in staging can disable here. Default
-    # True (catch silent bugs).
+    # +72.6% wall time (median 0.353s ON vs 0.204s OFF, see ``src/mlframe/feature_selection/_benchmarks/bench_pack_g_watchdog_overhead.py``). On 4M-row frames with
+    # MLP inners (predict cost 1-5s) the overhead scales linearly, adding 1-5 min per training pass. Production environments that have verified the wrapper math in
+    # staging can disable here. Default True (catch silent bugs).
     enable_wrap_pass_watchdog: bool = True
 
     # MI screening. Sample to keep the diagnostic under one minute on 4M-row datasets; mi_sample_n=None uses full train.

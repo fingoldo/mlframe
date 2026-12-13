@@ -15,7 +15,7 @@ def _excess_kurtosis(y: np.ndarray) -> float:
     """Biased (Pearson) excess kurtosis; gaussian baseline = 0.
 
     z**4 via chained multiplication (z2 = z*z; z2*z2) avoids np.power's general-purpose dispatch (~3x faster at n=50k..5M; bench:
-    profiling/bench_target_moments_no_power.py). Same antipattern fix as iter129 for regression_residual_audit.
+    src/mlframe/feature_selection/_benchmarks/bench_target_moments_no_power.py). Same antipattern fix as iter129 for regression_residual_audit.
     """
     n = y.size
     if n < 4:
@@ -33,7 +33,7 @@ def _skewness(y: np.ndarray) -> float:
     """Biased moment-based skewness.
 
     z**3 via chained multiplication (z*z*z) avoids np.power's general-purpose dispatch (~2.5-3.6x faster at n=50k..5M; bench:
-    profiling/bench_target_moments_no_power.py).
+    src/mlframe/feature_selection/_benchmarks/bench_target_moments_no_power.py).
     """
     n = y.size
     if n < 3:

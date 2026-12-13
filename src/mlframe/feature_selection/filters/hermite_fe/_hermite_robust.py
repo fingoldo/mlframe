@@ -20,16 +20,17 @@ The two gates are deliberately ORTHOGONAL knobs (a user can robustify the axis s
 
 from __future__ import annotations
 
+
 import numba
 import numpy as np
 
 from mlframe.core.shared import median_sorted as _median_sorted_njit
 from mlframe.utils.env_flags import env_int
-from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
 
 # Robust bounds = median +/- _ROBUST_AXIS_K * (1.4826*MAD). MAD is contamination-proof up to ~50% of the column, so the derived span ~ 6*sigma stays anchored to
 # the CLEAN core regardless of how many 1000x spikes are injected - unlike an inner-quantile trim, which only excludes the tail when the trim fraction exceeds the
 # contamination fraction. k=3 covers ~99.7% of a Gaussian core, matching the legacy intent that the working axis span the bulk of the data.
+_ROBUST_SCALE_FLOOR = 1e-12  # a robust scale at or below it is a degenerate (collapsed) spread
 _ROBUST_AXIS_K = 3.0
 # Spike-contamination detector parameters. The gate must trip on INJECTED SPIKE contamination (a thin fraction of points orders of magnitude beyond a dense bulk)
 # WITHOUT tripping on a genuinely heavy-tailed-but-clean column (lognormal, Student-t, exponential) - robustifying those would change engineered byte values on
@@ -60,7 +61,7 @@ def _detect_heavy_tail_core_njit(xf: np.ndarray, outer_k: float, gap: float, max
     med = _median_sorted_njit(xf)
     mad = _median_sorted_njit(np.abs(xf - med))
     scale = 1.4826 * mad
-    if scale <= ROBUST_SCALE_FLOOR:
+    if scale <= _ROBUST_SCALE_FLOOR:
         return -1  # MAD collapsed; exact IQR fallback handled in Python (np.quantile not njit-supported)
     thr = outer_k * scale
     n_outer = 0
@@ -97,7 +98,7 @@ def _detect_heavy_tail_njit(x: np.ndarray) -> bool:
     # MAD collapsed: exact IQR-fallback scale, then the same gap test as the numpy body.
     med = float(np.median(xf))
     robust_scale = _robust_scale(xf, med)
-    if robust_scale <= ROBUST_SCALE_FLOOR:
+    if robust_scale <= _ROBUST_SCALE_FLOOR:
         return False
     dev = np.abs(xf - med)
     thr = _ROBUST_AXIS_OUTER_K * robust_scale
@@ -121,9 +122,9 @@ _DETECT_HEAVY_TAIL_NJIT_MAX_N = env_int("MLFRAME_DETECT_HEAVY_TAIL_NJIT_MAX_N", 
 # ``heavy_tail_memo_scope()`` turns it on for one column sweep and clears it. Keyed on id(x) WITH an identity-verify on hit (cache stores the array ref) ->
 # collision-proof: a hit returns the cached verdict ONLY when it is the exact same live array object (the routing+build pass the one column array, kept alive for
 # the scope body), else it recomputes. threading.local -> no cross-worker contamination.
+import threading as _threading
 import contextlib as _contextlib
 import logging
-import threading as _threading
 from typing import Any, Callable, Iterator, Optional
 
 logger = logging.getLogger(__name__)
@@ -309,7 +310,7 @@ def _detect_heavy_tail_numpy(x: np.ndarray) -> bool:
         return False
     med = float(np.median(xf))
     robust_scale = _robust_scale(xf, med)
-    if robust_scale <= ROBUST_SCALE_FLOOR:
+    if robust_scale <= _ROBUST_SCALE_FLOOR:
         return False
     dev = np.abs(xf - med)
     thr = _ROBUST_AXIS_OUTER_K * robust_scale
@@ -330,11 +331,11 @@ def _robust_scale(xf: np.ndarray, med: float) -> float:
     0.0 only on a genuinely degenerate (near-constant) column, which the caller treats as 'no robust path'."""
     mad = float(np.median(np.abs(xf - med)))
     scale = 1.4826 * mad
-    if scale > ROBUST_SCALE_FLOOR:
+    if scale > _ROBUST_SCALE_FLOOR:
         return scale
     q25, q75 = np.quantile(xf, [0.25, 0.75])
     iqr_scale = float(q75 - q25) / 1.349  # IQR/1.349 ~ sigma for a Gaussian; recovers a scale when MAD ties to 0.
-    return iqr_scale if iqr_scale > ROBUST_SCALE_FLOOR else 0.0
+    return iqr_scale if iqr_scale > _ROBUST_SCALE_FLOOR else 0.0
 
 
 def _robust_lo_hi(x: np.ndarray) -> tuple[float, float]:
@@ -343,7 +344,7 @@ def _robust_lo_hi(x: np.ndarray) -> tuple[float, float]:
     xf = x[np.isfinite(x)]
     med = float(np.median(xf))
     scale = _robust_scale(xf, med)
-    if scale <= ROBUST_SCALE_FLOOR:
+    if scale <= _ROBUST_SCALE_FLOOR:
         # Degenerate core: fall back to the actual finite min/max so the caller still gets a usable (non-zero) span.
         return float(np.min(xf)), float(np.max(xf))
     return med - _ROBUST_AXIS_K * scale, med + _ROBUST_AXIS_K * scale
@@ -397,7 +398,7 @@ def _robust_residual_scale(resid: np.ndarray) -> float:
     med = float(np.median(resid))
     mad = float(np.median(np.abs(resid - med)))
     scale = 1.4826 * mad
-    if scale > ROBUST_SCALE_FLOOR:
+    if scale > _ROBUST_SCALE_FLOOR:
         return scale
     s = float(np.std(resid))
     return s if s > 1e-12 else 1e-12
@@ -485,12 +486,12 @@ def _huber_irls_normal(B: np.ndarray, y: np.ndarray, rw: "np.ndarray | None") ->
 
     nchunk = 4 * get_num_threads()
     empty = np.empty(0)
-    # the SVD loop scales the rows by ``rw`` (warm start and every re-solve), so the normal equations carry ``rw ** 2`` throughout
-    rw_arg = empty if rw is None else rw * rw
-    G, b = huber_normal_njit(B, y, y, rw_arg, rw is not None, np.inf, nchunk)
+    # warm start: the host scales the rows by ``rw`` itself, so the normal equations carry ``rw ** 2``
+    G, b = huber_normal_njit(B, y, y, empty if rw is None else rw * rw, rw is not None, np.inf, nchunk)
     coef = _solve_weighted_normal(G, b)
     if coef is None:
         return _FALLBACK
+    rw_arg = empty if rw is None else rw * rw  # the SVD loop scales rows by sqrt(huber w) * rw, so the normal equations carry huber w * rw ** 2 (as in the warm start)
     for _ in range(_IRLS_MAX_ITER):
         resid = huber_residual_njit(B, y, coef)
         thr = _HUBER_C * _robust_residual_scale(resid)

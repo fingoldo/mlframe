@@ -46,14 +46,9 @@ from ._orth_extra_basis_fe import (
     _heldout_smooth_r2_prep,
     _is_int_as_cat_axis,
 )
+from ._orth_extra_basis_relevance import _adaptive_cols_by_relevance, _device_relevance_scores, _relevance_score, _resident_relevance_scores  # noqa: F401 - re-exported: callers and tests import them from here
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
-from ._orth_extra_basis_relevance import (  # noqa: F401 -- carved out of this module (LOC budget); callers and tests reach them here
-    _adaptive_cols_by_relevance,
-    _device_relevance_scores,
-    _relevance_score,
-    _resident_relevance_scores,
-)
 
 if TYPE_CHECKING:
     from ..engineered_recipes import EngineeredRecipe
@@ -181,8 +176,7 @@ def generate_extra_basis_features(
     # non-integer frequency. The set of frequencies the detector may ADD is disjoint from the fixed grid by construction (a fixed freq that already recovers the
     # signal needs no adaptive twin).
     _adaptive_f_grid = adaptive_fourier_grid(len(X))  # 0.5 .. 16.0 at 0.5, then 1.0 steps up to a row-count-dependent top (see ``adaptive_fourier_grid``)
-    # The CHIRP warp (u = sign(z)*z**2) concentrates a growing-frequency signal at a HIGHER z-space frequency than the linear axis, so the chirp detector sweeps a
-    # WIDER grid (0.5 .. 24.0). Phase-0: fast chirps land at u-space peaks up to ~12 and the multitone deflation needs headroom above them.
+    # The chirp warp (u = sign(z)*z**2) puts a growing-frequency signal at a higher frequency than the linear axis, so its grid is wider (0.5 .. 24.0): fast chirps peak up to ~12 in u-space and the multitone deflation needs headroom.
     _chirp_f_grid = tuple(0.5 * k for k in range(1, 49))  # 0.5 .. 24.0
     from .._fe_deadline import fe_deadline_passed
 
@@ -227,12 +221,9 @@ def generate_extra_basis_features(
         if not any_finite:
             return {}, {}
         if not all_finite:
-            # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY (its binned MI ties / beats the
-            # genuine missingness-FE columns and displaces them from MRMR selection) AND the recipe replay does not impute (transform() emits all-NaN). Skip; the missingness
-            # signal belongs to the dedicated missingness-FE family. TODO(imputation): skipping the WHOLE column on a single NaN forfeits a genuine periodic/spline signal
-            # whenever the column is only lightly missing. A proper fix is a fit-time imputation (e.g. median, or a model-based fill) BAKED INTO the recipe so transform()
-            # replays the SAME fill - then the basis is a genuine signal, not an all-NaN replay, and it no longer doubles as a missingness proxy (pair it with an explicit
-            # missing-indicator column so the missingness signal still lands in its dedicated family). Until then the conservative skip stays (correctness over coverage).
+            # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY that displaces the genuine missingness-FE columns, and the replay does not
+            # impute (all-NaN). Skip; the missingness signal belongs to the dedicated family.
+            # TODO(imputation): skipping the whole column on one NaN forfeits a real signal of a lightly missing column; the fix is a fit-time fill baked into the recipe plus a missing-indicator column. Until then the conservative skip stays.
             return {}, {}
         # Auto-gate: only let the adaptive Fourier/chirp operators fire where the raw column is NOT already a strong smooth predictor of y (see _ADAPTIVE_FE_RAW_USABILITY_CAP).
         # Column-count cap on the expensive detector (see max_adaptive_cols): columns beyond it still get the cheap fixed-grid Fourier basis.
@@ -268,9 +259,7 @@ def generate_extra_basis_features(
         )
         if "fourier" in extra_bases:
             leg_x[col] = x
-        # Backlog #13: Haar wavelet / localized multiresolution legs. The per-column held-out scale-selection lives in the standalone ``_wavelet_basis_fe`` module
-        # (candidate-count control via the noise-aware held-out MAD floor + max_legs cap); here we only emit the selected legs so the extra-basis MI-uplift gate can
-        # screen them like spline/Fourier.
+        # Haar wavelet / localized multiresolution legs: the held-out scale selection lives in ``_wavelet_basis_fe``; only the selected legs are emitted here, to be screened by the extra-basis MI-uplift gate.
         _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta)
         return out_cols, meta
 
@@ -374,8 +363,8 @@ def _prefetch_adaptive_fourier(
         gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2s.get(col))
         if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or not _spread_ok(x, rng):
             return col, gate, None
-        known_fit = (axis_fits or {}).get((col, 1))
-        lo_f, span_f = known_fit if known_fit is not None else _fit_fourier_for_col(x)
+        fit = (axis_fits or {}).get((col, 1))
+        lo_f, span_f = fit if fit is not None else _fit_fourier_for_col(x)
         return col, gate, (x - lo_f) / max(span_f, 1e-12)
 
     r2s = _prefetch_heldout_r2_for(X, cols, y_adapt_prep)

@@ -773,8 +773,8 @@ class MRMR(
         fe_max_polynoms: int = 0,
         fe_print_best_mis_only: bool = True,
         # default-flip evaluation result:
-        # ``profiling/bench_polynom_fe_default_flip.py`` measured on three canonical "polynom-FE should help" scenarios (XOR, saddle, symmetric-linear-plus-interaction):
-        # 0 / 3 cleared the >= 20% downstream-LightGBM AUC lift bar; 3 / 3 showed no-harm
+        # ``src/mlframe/feature_selection/_benchmarks/bench_polynom_fe_default_flip.py`` measured on three canonical "polynom-FE should help" scenarios (XOR, saddle,
+        # symmetric-linear-plus-interaction): 0 / 3 cleared the >= 20% downstream-LightGBM AUC lift bar; 3 / 3 showed no-harm
         # (|delta| <= 1%).
         #
         # Diagnostic: on the symmetric-linear-plus-interaction scenario screening keeps ALL 4 features (support_size=4) AND polynom-FE evaluates 5 pairs - the pipeline is
@@ -878,7 +878,8 @@ class MRMR(
         # beat the elementary library by this factor to be admitted - directed + noise-safe (uplift ~1.0x on linear/noise data).
         fe_pair_prewarp_uplift_threshold: float = 1.20,
         fe_mi_estimator: str = "plugin",
-        # cma_batch is the new default (20.58x faster than optuna, within_1%=1.00 vs all other optimizers on a 12-pair bench). See profiling/bench_polynom_optimizers.py.
+        # cma_batch is the new default (20.58x faster than optuna, within_1%=1.00 vs all other optimizers on a 12-pair bench). See
+        # src/mlframe/feature_selection/_benchmarks/bench_polynom_optimizers.py.
         fe_optimizer: str = "cupy_kernel",
         fe_warm_start: bool = True,
         fe_multi_fidelity: bool = True,
@@ -2229,9 +2230,6 @@ class MRMR(
         dcd_config: Optional[DCDConfig] = None,
         hybrid_orth_config: Optional[HybridOrthConfig] = None,
     ):
-
-        # assert isinstance(estimator, (BaseEstimator,))
-
         # sklearn contract: ``__init__`` MUST store every constructor argument UNMODIFIED so ``get_params`` round-trips and ``clone`` is a true copy.
         # ``random_state``/``random_seed`` reconciliation is therefore resolved LAZILY at fit time (``_effective_random_seed``), NOT here - mutating the locals before
         # ``store_params_in_object`` made ``get_params`` echo the promoted value (``random_state`` showing ``random_seed``) and re-emit the deprecation warning on every

@@ -237,7 +237,8 @@ def _batch_per_class_ice_kernel(
     is hoisted out to numpy and passed in, leaving the kernel a pure single-dispatch reduction.
 
     bench-attempt-rejected (2026-05-21, c0146 / iter133): fusing the Brier + min/max passes (3 N-passes -> 2) saved only 1.04x at N=1M/K=3, 1.01-1.02x smaller.
-    Argsort + AUC walk dominates the kernel; pre-argsort pass fusion is below the measurable speedup floor. Bench: profiling/bench_batch_ice_kernel_pass_fusion.py.
+    Argsort + AUC walk dominates the kernel; pre-argsort pass fusion is below the measurable speedup floor. Bench:
+    src/mlframe/feature_selection/_benchmarks/bench_batch_ice_kernel_pass_fusion.py.
 
     ``coverage_weight`` (default 0.0, bit-identical to prior behaviour) mirrors ``integral_calibration_error_from_metrics``'s coverage term: ``(1 -
     n_nonempty/nbins) * coverage_weight`` added to each class's ``base_loss``, using this kernel's own already-computed ``n_nonempty``/``nbins``.

@@ -121,7 +121,7 @@ def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = P
         hit = _PERMUTATION_BIAS_MEMO.get(key)
     if hit is not None:
         return float(hit)
-    value = _permutation_mi_bias_uncached(c, yy, reps=reps, seed=seed)
+    value = _permutation_mi_bias_uncached(c, yy, reps=reps, seed=seed)  # outside the lock: other FE stages do not queue behind the permutations
     with _PERMUTATION_BIAS_MEMO_LOCK:
         if len(_PERMUTATION_BIAS_MEMO) >= _PERMUTATION_BIAS_MEMO_MAX:
             _PERMUTATION_BIAS_MEMO.clear()
@@ -264,12 +264,11 @@ def _select_single_best(
     """
     if not perf:
         return None
-    # Lazy import (parent re-imports this module at its bottom -> avoid a top-level cycle); mirrors the in-function import at the call sites. Leaf module
-    # (numpy/stdlib only) -> no cycle; snaps the exact-MI tiebreaker leg to a hardware-independent grid so the CPU and GPU scoring backends pick the SAME form at
-    # sub-noise ties.
-    from .._fe_mi_contract import quantize_mi_tiebreak
+    # Lazy import (parent re-imports this module at its bottom -> avoid a top-level cycle); mirrors the in-function import at the call sites.
     from ..feature_engineering import get_new_feature_name
-
+    # Leaf module (numpy/stdlib only) -> no cycle; snaps the exact-MI tiebreaker leg to a
+    # hardware-independent grid so the CPU and GPU scoring backends pick the SAME form at sub-noise ties.
+    from .._fe_mi_contract import quantize_mi_tiebreak
     _sec = secondary or {}
     _use = usability or {}
 

@@ -118,8 +118,8 @@ def test_per_feature_edges_fast_mode_uses_njit_default():
 
 def test_per_feature_edges_default_uses_validated_split():
     """2026-07-19: pins the NEW default contract -- ``per_feature_edges`` with no ``mdlp_fast_mode`` kwarg must route through the significance-gated validated path
-    (``_mdlp_recurse_validated_bfs``), NOT either classic recursion function. See ``mdlp_bin_edges``'s docstring / ``_mdlp_validated_split.py`` for the
-    accuracy-over-speed rationale (user decision) backing this default flip.
+    (today the weighted-cell recursion ``_mdlp_weighted_groups.mdlp_weighted_splits``, which keeps tied values' class proportions), NOT either classic recursion
+    function. See ``mdlp_bin_edges``'s docstring / ``_mdlp_validated_split.py`` for the accuracy-over-speed rationale (user decision) backing this default flip.
 
     BUG FOUND AND FIXED (2026-08-02, incidental to a profiling cycle): this test mocked ``_mdlp_recurse_validated`` (the pre-2026-07-31 DFS recursion), but the
     2026-07-31 BFS rewrite (``perf(training): njit port of iterstrat...`` / the MDLP level-order batching landed the same day) changed ``mdlp_bin_edges``'s default
@@ -137,10 +137,10 @@ def test_per_feature_edges_default_uses_validated_split():
     call_record = {"njit": 0, "python": 0, "validated": 0}
 
     sb = pytest.importorskip("mlframe.feature_selection.filters.supervised_binning")
-    mvs = pytest.importorskip("mlframe.feature_selection.filters._mdlp_validated_split")
+    mwg = pytest.importorskip("mlframe.feature_selection.filters._mdlp_weighted_groups")
     real_njit = sb._mdlp_recurse_njit
     real_python = sb._mdlp_recurse
-    real_validated = mvs._mdlp_recurse_validated_bfs
+    real_validated = mwg.mdlp_weighted_splits
 
     def fake_njit(*args, **kwargs):
         """Fake njit."""
@@ -160,11 +160,11 @@ def test_per_feature_edges_default_uses_validated_split():
     with (
         patch("mlframe.feature_selection.filters.supervised_binning._mdlp_recurse_njit", side_effect=fake_njit),
         patch("mlframe.feature_selection.filters.supervised_binning._mdlp_recurse", side_effect=fake_python),
-        patch("mlframe.feature_selection.filters._mdlp_validated_split._mdlp_recurse_validated_bfs", side_effect=fake_validated),
+        patch("mlframe.feature_selection.filters._mdlp_weighted_groups.mdlp_weighted_splits", side_effect=fake_validated),
     ):
         per_feature_edges(x, y, method="mdlp")
 
-    assert call_record["validated"] >= 1, f"default per_feature_edges must route to _mdlp_recurse_validated_bfs; call record: {call_record}"
+    assert call_record["validated"] >= 1, f"default per_feature_edges must route to the significance-gated weighted recursion; call record: {call_record}"
     assert (
         call_record["njit"] == 0 and call_record["python"] == 0
     ), f"default per_feature_edges must NOT route to either classic recursion function; call record: {call_record}"

@@ -206,7 +206,7 @@ def compute_probabilistic_multiclass_error(
     2.65-10.65x SLOWER across (N, K) shapes from (10k, 3) to (1M, 5). Reason:
     per-class work is small (each inner kernel already releases GIL, but Python-level fanout overhead dominates) AND the inner kernels (fast_brier_score_loss,
     fast_ice_only) already auto-dispatch to par at N>=100k, so threading over classes layers concurrency on top of per-kernel concurrency and produces
-    oversubscription. Bench preserved at ``profiling/bench_multiclass_error_parallel.py``.
+    oversubscription. Bench preserved at ``src/mlframe/metrics/_benchmarks/bench_multiclass_error_parallel.py``.
     """
 
     # Bad method slipped past under -O when this was an ``assert``; the elif chain then returned a default value for the wrong metric definition.
@@ -248,7 +248,7 @@ def compute_probabilistic_multiclass_error(
     # Batched-numba fastpath. When the hot path applies (method='multicrit' AND not verbose AND probs convert to a clean (N, K) float64 stack), process all K classes
     # in one numba dispatch via ``_batch_per_class_ice_kernel``. Eliminates the per-class Python->numba transition overhead that dominated the K-class Python loop
     # (cProfile attributed ~60 ms / call avg, of which ~30 ms was Python glue for K=3 classes). Bit-exact equivalent of the legacy fast_ice_only K-loop -- verified in
-    # ``profiling/bench_compute_multiclass_error.py``.
+    # ``src/mlframe/_benchmarks/profiling/bench_compute_multiclass_error.py``.
     if method == "multicrit" and not verbose and _every_class_bins_uniform(probs, y_true, labels, multilabel):
         _fast_result: float | tuple[float, dict[Any, Any]] | None = _try_batched_ice_fastpath(
             probs, y_true, labels, multilabel, nbins, use_weighted_calibration, mae_weight, std_weight, brier_loss_weight, roc_auc_weight, pr_auc_weight,

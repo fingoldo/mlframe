@@ -168,8 +168,11 @@ def _split_significant(
     threshold_gain = float(null_gains[q_idx])
     # Empirical p-value: fraction of null draws >= observed (add-one-smoothed, standard permutation-test estimator).
     p_value = float((np.sum(null_gains >= gain) + 1.0) / (n_permutations + 1.0))
-    # Accept only when BOTH the quantile rule and the reported p-value agree, so ``accept`` is always consistent with ``p_value < alpha``.
-    return bool(gain > threshold_gain and p_value < alpha), p_value, "permutation"
+    # The verdict is the quantile rule alone, as in the batched level-order kernel (``_mdlp_permutation_batch_njit``) and the production weighted-cell route
+    # (``_mdlp_weighted_groups``): the add-one p-value cannot fall below a depth-decayed alpha for 100 permutations (alpha / 8 at depth 3), so as a gate it
+    # would forbid every permutation-branch split below that depth. The p-value is reported for diagnostics; requiring it as well made this recursion
+    # reject splits the production recursion accepts.
+    return bool(gain > threshold_gain), p_value, "permutation"
 
 
 _PERM_CHUNK = 16  # permutations per round of the early-stopping null: one round of a one-node level still fills the cores
@@ -812,7 +815,7 @@ def mdlp_bin_edges_oos_validated(
 
     sorter = np.argsort(x_train_raw)
     x_train_sorted = np.ascontiguousarray(
-        # Intentional float64: split thresholds compared in double, as the host MDLP
+        # Intentional float64: the cut search runs on double precision values
         x_train_raw[sorter].astype(np.float64)
     )  # Intentional float64: sorted operand for the MDLP split, compared at full precision
     y_train_sorted = np.ascontiguousarray(y_train_raw[sorter])
@@ -821,7 +824,7 @@ def mdlp_bin_edges_oos_validated(
     _mdlp_recurse_oos_validated(
         x_train_sorted,
         y_train_sorted,
-        # Intentional float64: split thresholds compared in double, as the host MDLP
+        # Intentional float64: the cut search runs on double precision values
         np.asarray(x_holdout, dtype=np.float64),
         y_holdout,  # Intentional float64: holdout operand for the MDLP split, compared at full precision
         splits,

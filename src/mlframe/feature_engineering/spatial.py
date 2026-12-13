@@ -447,7 +447,7 @@ def knn_within_bucket_aggregate(
         else:
             if query_is_ref:
                 if self_pos is None:  # query_is_ref built self_pos above
-                    raise RuntimeError("knn_within_bucket_aggregate: the self positions of a query-is-reference call were not built")
+                    raise RuntimeError("knn_within_bucket_aggregate: the reference self positions were not built")
                 compact_indices, compact_dist = _drop_self_match(indices, distances, k, _bucket_self_index(self_pos, ref_bucket, b, q_idx))
             else:
                 compact_indices = indices[:, :k]
