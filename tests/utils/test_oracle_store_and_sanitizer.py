@@ -63,3 +63,4 @@ def test_installed_factory_survives_uninstall():
         assert rec.args == ("a" + chr(92) + "nb",)
     finally:
         log_sanitize.uninstall_log_sanitizer()
+        log_sanitize.install_log_sanitizer()  # importing mlframe installs it for the whole process; later tests in this worker rely on that
