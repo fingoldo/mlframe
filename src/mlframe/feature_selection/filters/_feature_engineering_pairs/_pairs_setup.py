@@ -172,7 +172,10 @@ def _fit_prewarp_and_gate_med(
                 if _gvals is None:
                     continue
                 _gf = np.asarray(_gvals, dtype=_crit_np_dtype())
-                _gmed = float(np.nanmedian(_gf)) if _gf.size else 0.0
+                # an all-NaN operand has no median: skip it before np.nanmedian, which warns "All-NaN slice encountered" (an error under -W error)
+                if _gf.size == 0 or not np.isfinite(_gf).any():
+                    continue
+                _gmed = float(np.nanmedian(_gf))
                 if not np.isfinite(_gmed):
                     continue
                 # The comment claimed "Reject no-variance operands (a constant gate is dead)" but the ONLY guard was the isfinite check above, which does not reject a literal
