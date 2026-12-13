@@ -284,10 +284,46 @@ def _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups,
     return {_gc: float(u) for (_gc, _src), u in zip(fourier_cols, got) if np.isfinite(u)}
 
 
+def _fourier_subsumes_siblings(X, gc, src, sibs, y, seed, groups, classification) -> bool:
+    """Whether a Fourier / chirp column that adds nothing over its source plus the surviving siblings ``sibs`` carries their signal itself.
+
+    It does when the siblings add less than the floor over [source, Fourier] and the Fourier alone lifts the source more than each
+    sibling alone, by the uplift floor (a cosine that ranks the rows as the He2 of a quadratic does ties it, and is still dropped). Several partial approximations can jointly mimic one exact column (a tanh-Legendre cubic and a Hermite cubic of a full
+    sine period); the conditional probe alone then keeps the approximations and drops the column, and the screen later drops the approximations
+    too, so the signal leaves the fit. Probed on the forward probe's own draw of at most 5000 rows.
+    """
+    from mlframe.feature_selection.filters._fe_accuracy_gate import _FE_UPLIFT_MIN, measure_feature_uplift
+
+    src_arr = _gate_col_arr(X, src)
+    eng = _gate_col_arr(X, gc)
+    sib_mat = stack_columns([_gate_col_arr(X, b) for b in sibs])
+    y_arr = np.asarray(y)
+    rows = np.random.default_rng(seed).choice(src_arr.shape[0], 5000, replace=False) if src_arr.shape[0] > 5000 else slice(None)
+    g = groups[rows] if groups is not None else None
+    src_arr, eng, sib_mat, y_arr = src_arr[rows], eng[rows], sib_mat[rows], y_arr[rows]
+
+    def _uplift(base, extra):
+        """Held-out uplift of ``extra`` over ``base`` on the drawn rows."""
+        return measure_feature_uplift(base, extra, y_arr, classification=classification, seed=seed, groups=g)
+
+    sibs_over_fourier = _uplift(stack_columns([src_arr, eng]), sib_mat)
+    if sibs_over_fourier is None or sibs_over_fourier >= _FE_UPLIFT_MIN:
+        return False
+    fourier_alone = _uplift(src_arr, eng)
+    if fourier_alone is None:
+        return False
+    for j in range(sib_mat.shape[1]):  # each sibling alone: the screen weighs one column at a time, so the Fourier must beat every single one, by the floor (a tie keeps the sibling)
+        sib_alone = _uplift(src_arr, sib_mat[:, j])
+        if sib_alone is None or fourier_alone - sib_alone < _FE_UPLIFT_MIN:
+            return False
+    return True
+
+
 def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, classification):
     """Pass 2: gate each adaptive-Fourier / chirp column on the uplift over its raw source plus that source's surviving base siblings.
 
     A Fourier redundant with a He2 sibling (both encode x**2) adds ~0 here and is dropped; a genuine oscillation no polynomial sibling captures clears the floor and is kept.
+    A Fourier that adds nothing only because its siblings jointly approximate it, while it subsumes them, is kept (``_fourier_subsumes_siblings``).
     MNAR fail-closed first (the probe drops NaN rows).
     """
     from mlframe.feature_selection.filters._fe_accuracy_gate import _FE_UPLIFT_MIN, measure_feature_uplift
@@ -301,6 +337,16 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
         _src_arr = _gate_col_arr(X, _src)
         if float(np.mean(~np.isfinite(_src_arr))) > 0.02:
             return str(_gc)
+        _drop = _conditional_drop(item)
+        _sibs = surviving_by_src.get(_src, [])
+        if _drop is not None and _sibs and _fourier_subsumes_siblings(X, _gc, _src, _sibs, y, seed, groups, classification):
+            return None
+        return _drop
+
+    def _conditional_drop(item: tuple) -> "str | None":
+        """The forward probe: the column's name when it adds less than the floor over its source plus the surviving siblings, else ``None``."""
+        _gc, _src = item
+        _src_arr = _gate_col_arr(X, _src)
         if _gc in batched:  # decided by the batched device probe on the same rows and folds
             return _gc if batched[_gc] < _FE_UPLIFT_MIN else None
         _base_sibs = surviving_by_src.get(_src, [])
