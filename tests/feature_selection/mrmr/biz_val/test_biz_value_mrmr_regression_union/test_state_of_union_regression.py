@@ -11,8 +11,8 @@ Layer 79 is a verification layer (no new prod features). It pins:
    L68/L69/L71/L72/L73/L74/L76 (alternative MI scorer + auto-/ensemble-/ meta-routing family) flag enabled completes within 180s on a 2000x12 composite-signal
    dataset. This is the integration contract: the feature flags must compose, not just work in isolation.
 
-3. Provenance diversity: the composite fit's ``fe_provenance_`` table surfaces at least 5 distinct ``origin`` labels (raw + several engineered families),
-   proving the FE families wired through L54 provenance reporting actually emit features.
+3. Provenance diversity: the composite fit's ``fe_provenance_`` table surfaces at least 5 distinct ``origin`` labels (several engineered families, plus raw
+   when a raw column survives), proving the FE families wired through L54 provenance reporting actually emit features.
 
 4. Predictive lift: LogReg trained on MRMR-selected columns from the composite-signal dataset hits holdout AUC >= 0.85. This is the end-to-end "the engineered
    features carry signal" gate.
@@ -217,12 +217,19 @@ class TestCompositeAllOnSmoke:
 
     @pytest.mark.hang_guard
     def test_composite_all_on_fit_under_180s(self):
-        """Composite all-on fit+transform completes under 180s and produces non-empty support_."""
+        """Composite all-on fit+transform completes under 180s and selects at least one column.
+
+        ``support_`` holds only the raw columns. It may be empty when every raw column is subsumed by a surviving compound (the final subsumption pass
+        then marks the selection engineered-only with ``_redundancy_emptied_raw_``); an empty ``support_`` without that mark means nothing was selected.
+        """
         _X, _y, m, dt = _composite_all_on_fit()
         assert dt < 180.0, f"composite all-on fit took {dt:.1f}s; budget 180s. Slowdown is a regression in the L65-L78 dispatch / FE-compose path."
-        # Smoke: the fit produced *some* support.
+        names_out = [str(n) for n in m.get_feature_names_out()]
+        assert names_out, "composite all-on fit selected no column; FE-compose dropped every candidate"
         sup = getattr(m, "support_", None)
-        assert sup is not None and len(sup) > 0, "composite all-on fit produced empty support_; FE-compose dropped every candidate"
+        assert sup is not None, "composite all-on fit left support_ unset"
+        if len(sup) == 0:
+            assert getattr(m, "_redundancy_emptied_raw_", False), f"support_ is empty but the selection is not marked engineered-only; output={names_out}"
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +241,11 @@ class TestProvenanceDiversity:
     """Contract 3: composite all-on fit surfaces >= 5 distinct fe_provenance_ origins."""
 
     def test_composite_fit_emits_at_least_5_distinct_origins(self):
-        """fe_provenance_ surfaces >= 5 distinct origin labels including 'raw'."""
+        """fe_provenance_ surfaces >= 5 distinct origin labels, and a 'raw' row for every raw column in the output.
+
+        Provenance lists the raw columns that survived into ``support_`` and every engineered column the families produced. With an engineered-only
+        selection (``_redundancy_emptied_raw_``) no raw column survives, so the 'raw' bucket is then empty by design.
+        """
         _X, _y, m, _dt = _composite_all_on_fit()
         prov = getattr(m, "fe_provenance_", None)
         assert prov is not None and not prov.empty, "fe_provenance_ frame missing / empty after composite fit; L54 provenance wiring regressed"
@@ -244,8 +255,12 @@ class TestProvenanceDiversity:
             f"origin labels: {sorted(origins)}; expected >= 5 (e.g. raw + "
             f"hybrid_orth + at least 3 other engineered families)"
         )
-        # The raw bucket must always be present.
-        assert "raw" in origins, f"raw-origin bucket missing from provenance; got {sorted(origins)}"
+        raw_in = {str(n) for n in m.feature_names_in_}
+        raw_out = sorted(str(n) for n in m.get_feature_names_out() if str(n) in raw_in)
+        raw_rows = set(prov.loc[prov["origin"] == "raw", "feature_name"].astype(str))
+        assert set(raw_out) <= raw_rows, f"raw output columns without a 'raw' provenance row: {sorted(set(raw_out) - raw_rows)}"
+        if not raw_out:
+            assert getattr(m, "_redundancy_emptied_raw_", False), f"no raw column in the output and the selection is not marked engineered-only; origins={sorted(origins)}"
 
 
 # ---------------------------------------------------------------------------
