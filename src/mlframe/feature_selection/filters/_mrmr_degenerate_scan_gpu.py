@@ -177,7 +177,8 @@ def _mix64(z: np.uint64) -> np.uint64:
     """splitmix64's finaliser (the device ``mix64``)."""
     z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
     z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
-    return z ^ (z >> np.uint64(31))
+    out: np.uint64 = z ^ (z >> np.uint64(31))
+    return out
 
 
 @njit(cache=True, nogil=True, parallel=True)

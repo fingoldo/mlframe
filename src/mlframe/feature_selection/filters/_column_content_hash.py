@@ -33,7 +33,8 @@ def _mix(z: np.uint64) -> np.uint64:
     """splitmix64 finalizer."""
     z = (z ^ (z >> np.uint64(30))) * _M1
     z = (z ^ (z >> np.uint64(27))) * _M2
-    return z ^ (z >> np.uint64(31))
+    out: np.uint64 = z ^ (z >> np.uint64(31))
+    return out
 
 
 @njit(cache=True, nogil=True, parallel=True)

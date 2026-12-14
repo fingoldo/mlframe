@@ -94,7 +94,8 @@ def replay_candidate_host(recipe: Any, X: Any, apply_fn: Any) -> np.ndarray:
 
     hit = replayed_host_values(recipe, X)
     if hit is not None:
-        return np.nan_to_num(hit.ravel(), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+        cached: np.ndarray = np.nan_to_num(hit.ravel(), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+        return cached
     values = replay_candidate_continuous(recipe, X, apply_fn)
     if not _is_device(values):
         return cast(np.ndarray, values)
