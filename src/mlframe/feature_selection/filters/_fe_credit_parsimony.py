@@ -179,12 +179,48 @@ def raws_orphaned_by_drop(X: Any, labels: list, dropped: "list[int]", columns: "
     return restored
 
 
-def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, classes_y: Any, y: Any, verbose: int = 0) -> "tuple[bool, list]":
-    """Remove the columns the credited forms make redundant; ``(changed, selected_vars)``. A no-op unless a credit fired in this fit and the target is continuous."""
+def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tuple[list, list, list]":
+    """The candidate design of the parsimony pass: ``(columns, labels, removable)``, the selected raw columns then every replayable engineered one."""
     import pandas as pd
 
     from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
+
+    raw_names = [str(cols[int(v)]) for v in selected_vars if 0 <= int(v) < len(cols)]
+    recipes = list(self._engineered_recipes_ or [])
+    soft = set(getattr(self, "_unary_credit_soft_", None) or ())  # single forms credited only through a product
+    # a raw column is a candidate for removal when some engineered column is a function of it alone (a credited form, or the same form an MI-greedy family emitted under its own name): the two legs decide
+    credited_sources = {r.src_names[0] for r in recipes if len(r.src_names) == 1}
+    columns: list[Any] = []
+    labels: list[Any] = []
+    removable: list[Any] = []
+    drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
+    for nm in raw_names:
+        if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
+            if drop_raw and nm in credited_sources:
+                removable.append(len(columns))
+            # Intentional float64: held-out error statistics of the parsimony pass
+            columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
+            labels.append(("raw", nm))
+    for recipe in recipes:
+        try:
+            # Intentional float64: held-out error statistics of the parsimony pass
+            values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()
+        except Exception as exc:  # an unreplayable column stays, untouched
+            log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
+            continue
+        if values.shape[0] != len(X) or not np.isfinite(values).all():
+            continue
+        if recipe.kind != "unary_credit" or str(recipe.name) in soft:
+            removable.append(len(columns))
+        columns.append(values)
+        labels.append(("eng", str(recipe.name)))
+    return columns, labels, removable
+
+
+def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, classes_y: Any, y: Any, verbose: int = 0) -> "tuple[bool, list]":
+    """Remove the columns the credited forms make redundant; ``(changed, selected_vars)``. A no-op unless a credit fired in this fit and the target is continuous."""
+    import pandas as pd
 
     if not credit_parsimony_enabled() or not getattr(self, "_unary_credit_fired_", False) or not isinstance(X, pd.DataFrame):
         return False, selected_vars
@@ -195,35 +231,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         y_cont = np.asarray(y_cont)
         if y_cont.shape[0] != len(X) or not np.issubdtype(y_cont.dtype, np.number) or not has_continuous_target_values(y_cont):
             return False, selected_vars
-        raw_names = [str(cols[int(v)]) for v in selected_vars if 0 <= int(v) < len(cols)]
-        recipes = list(self._engineered_recipes_ or [])
-        soft = set(getattr(self, "_unary_credit_soft_", None) or ())  # single forms credited only through a product
-        # a raw column is a candidate for removal when some engineered column is a function of it alone (a credited form, or the same form an MI-greedy family emitted under its own name): the two legs decide
-        credited_sources = {r.src_names[0] for r in recipes if len(r.src_names) == 1}
-        columns: list[Any] = []
-        labels: list[Any] = []
-        removable: list[Any] = []
-        drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
-        for nm in raw_names:
-            if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-                if drop_raw and nm in credited_sources:
-                    removable.append(len(columns))
-                # Intentional float64: held-out error statistics of the parsimony pass
-                columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
-                labels.append(("raw", nm))
-        for recipe in recipes:
-            try:
-                # Intentional float64: held-out error statistics of the parsimony pass
-                values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()
-            except Exception as exc:  # an unreplayable column stays, untouched
-                log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
-                continue
-            if values.shape[0] != len(X) or not np.isfinite(values).all():
-                continue
-            if recipe.kind != "unary_credit" or str(recipe.name) in soft:
-                removable.append(len(columns))
-            columns.append(values)
-            labels.append(("eng", str(recipe.name)))
+        columns, labels, removable = _parsimony_design(self, X, selected_vars, cols)
         if len(columns) < 3 or not removable:
             return False, selected_vars
         n = len(X)
