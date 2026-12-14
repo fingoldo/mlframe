@@ -188,6 +188,7 @@ _ROSTER_ATTR_TO_ORIGIN: tuple[tuple[str, str], ...] = (
     ("wavelet_features_", "wavelet_basis"),
     ("modular_features_", "periodic"),
     ("pairwise_modular_features_", "periodic"),
+    ("parity_features_", "periodic"),  # floor-parity columns are modular recipes (op "parity"); a recipe-less survivor gets the same origin
     ("numeric_decompose_features_", "numeric_decompose"),
     ("integer_lattice_features_", "integer_lattice"),
     ("conditional_gate_features_", "conditional_gate"),
