@@ -50,3 +50,20 @@ def test_override_matrix_is_scored_once_per_pair_and_values_are_unchanged():
     assert len(M._SCRATCH_BY_STATE[id(state)]) == 1, "one scratch state serves every call on the same override arrays"
     assert scratch.n_su_calls == computed_by_batch, "the single calls after the batch were cache hits"
     assert batch[0] > 0.99, "the redundant pair reads as redundant"
+
+
+def test_raw_column_of_a_string_categorical_is_unavailable_without_a_failed_cast(caplog):
+    """``_raw_column`` read a string categorical (``'A2'``...) by casting it to float, which failed and logged a WARNING on every mixed fit. A categorical has no raw
+    values, so it is reported unavailable up front; a numeric column is still read."""
+    import logging
+
+    import pandas as pd
+
+    from mlframe.feature_selection.filters._dynamic_cluster_discovery import _raw_column
+
+    state, _sub, _nbins = _state(40, 3)
+    state.X_raw_ref = pd.DataFrame({"c0": [f"A{i % 3}" for i in range(40)], "c1": np.arange(40, dtype=float)})
+    with caplog.at_level(logging.WARNING):
+        assert _raw_column(state, 0) is None
+        assert np.array_equal(_raw_column(state, 1), np.arange(40))
+    assert not [r for r in caplog.records if "extraction failed" in r.getMessage()]

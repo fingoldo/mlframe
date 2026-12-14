@@ -371,6 +371,10 @@ def _raw_column(state: DCDState, idx: int) -> Optional[np.ndarray]:
             if name not in X_raw.columns:
                 return None
             col = X_raw[name]
+            from mlframe.feature_selection.filters._fe_raw_redundancy_anchors import _is_numeric_column
+
+            if not _is_numeric_column(col):  # a categorical column has no raw values to read (its float cast failed with a warning per fit)
+                return None
             if hasattr(col, "to_numpy"):
                 col = col.to_numpy()
             arr = np.asarray(col, dtype=_crit_np_dtype())
