@@ -63,7 +63,8 @@ def record_leak_suspects(estimator: Any, X: Any, y: Any) -> list:
 
     suspects: list = []
     try:
-        names = [str(c) for c in estimator.feature_names_in_]
+        # the labels themselves, not their str(): an integer label (``pd.DataFrame(ndarray)``) is looked up in X as the integer
+        names = list(estimator.feature_names_in_)
         selected = [names[int(i)] for i in (estimator.support_ if estimator.support_ is not None else []) if 0 <= int(i) < len(names)]
         y_arr = np.asarray(y)
         if y_arr.ndim == 2 and y_arr.shape[1] > 1:
