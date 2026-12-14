@@ -1,5 +1,6 @@
 """The batched modulus permutation null must return exactly what ``escalate_modulus`` returns for each permuted target."""
 
+import numba
 import numpy as np
 import pandas as pd
 
@@ -28,7 +29,12 @@ def test_perm_best_mis_equals_escalate_modulus_per_permutation():
         ref = np.array([pm.escalate_modulus(X, p, hit, nbins=12)[1] for p in perms])
         yi = np.stack([encode_y_for_classif_mi(p) for p in perms])
         got = perm_best_mis(hit, X, yi, 12)
-        assert np.array_equal(ref, got), f"seed {seed}: batched null diverged from escalate_modulus"
+        if numba.config.DISABLE_JIT:
+            # Interpreted (the nightly NUMBA_DISABLE_JIT=1 coverage run) the batched and the scalar kernels sum in a different order and differ by ~1e-16;
+            # the same allowance tests/feature_engineering/test_biz_val_recency_weighted_multi_decay.py makes. Compiled, the values are bit-equal.
+            np.testing.assert_allclose(got, ref, rtol=1e-12, atol=1e-15, err_msg=f"seed {seed}: batched null diverged from escalate_modulus")
+        else:
+            assert np.array_equal(ref, got), f"seed {seed}: batched null diverged from escalate_modulus"
 
 
 def test_modulus_grid_matches_escalate_search_window():
