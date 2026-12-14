@@ -548,6 +548,11 @@ def _column_signatures(X: np.ndarray) -> list:
     hashing at 30000 x 2000, the transposed block 0.21 s); the rows of the block are those contiguous columns, byte for byte."""
     from .._fe_resident_operands import operand_signature
 
+    if X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
+        # float32 / double: the 128-bit column hash read from the matrix in place (the tiled transposed blocks cost 0.9 s of a 100000 x 1000 fit over 33 calls); integers keep the exact byte hash
+        from .._column_content_hash import column_hashes_host
+
+        return [(X.dtype.str, (int(X.shape[0]),), h1, h2) for h1, h2 in column_hashes_host(X).tolist()]
     if X.flags.f_contiguous or X.shape[1] < 2:
         return [operand_signature(np.ascontiguousarray(X[:, j])) for j in range(X.shape[1])]
     from .._fast_host_ops import rows_of_columns

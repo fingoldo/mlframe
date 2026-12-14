@@ -243,12 +243,55 @@ def _row_sample_of_columns(raw_X: Any, num_cols: list, step: int, dtype: Any) ->
     return np.asarray(np.stack([r[::step] for r in raws]), dtype=dtype)
 
 
+#: ``id(frame) -> (weakref to the frame, column names, rows, dtype, sample hash)``: the row-sample hash of :func:`_blocked_floor_key`, computed once per frame and column list while a selector fit runs
+#: (the raw frame does not change inside a fit; four to eight gates of one fit ask for the floor, and each sample read 1000 columns at 25 ms quiet, 200 ms beside the concurrent stages at 100000 x 1000).
+#: Cleared at fit end (``_fit_scoped_release``); outside a fit the hash is computed on every call, so a frame edited in place between direct calls is never keyed by its old content.
+_BLOCKED_SAMPLE_HASH: dict[int, tuple] = {}
+_BLOCKED_SAMPLE_HASH_LOCK = threading.Lock()
+
+
+def clear_blocked_sample_hashes() -> None:
+    """Forget the per-fit row-sample hashes of the raw frames (fit-end release)."""
+    with _BLOCKED_SAMPLE_HASH_LOCK:
+        _BLOCKED_SAMPLE_HASH.clear()
+
+
+def _fit_active() -> bool:
+    """Whether a selector fit is in flight (its raw frame is then fit-constant)."""
+    import sys
+
+    helpers = sys.modules.get("mlframe.feature_selection.filters.mrmr._mrmr_class_fit_helpers")
+    return helpers is not None and int(getattr(helpers, "_ACTIVE_FIT_COUNT", 0)) > 0
+
+
+def _row_sample_hash(raw_X: Any, num_cols: list) -> int:
+    """Hash of every ``len // 2048``-th row of the columns ``num_cols`` at the crit dtype; within a fit, computed once per frame and column list."""
+    import weakref
+
+    dtype = _crit_np_dtype()
+    cols = tuple(num_cols)
+    _step = max(1, len(raw_X) // 2048)
+    if not _fit_active():
+        return _buffer_hash(np.ascontiguousarray(_row_sample_of_columns(raw_X, num_cols, _step, dtype)))
+    try:
+        ref = weakref.ref(raw_X)
+    except TypeError as exc:  # a frame type without weak references: nothing is cached
+        logger.debug("row-sample hash not remembered for a %s frame (%s)", type(raw_X).__name__, exc)
+        return _buffer_hash(np.ascontiguousarray(_row_sample_of_columns(raw_X, num_cols, _step, dtype)))
+    # held across the read, the hash and the write: concurrent gates of one fit wait for the first one's hash instead of reading the same sample again
+    with _BLOCKED_SAMPLE_HASH_LOCK:
+        ent = _BLOCKED_SAMPLE_HASH.get(id(raw_X))
+        if ent is not None and ent[0]() is raw_X and ent[1] == cols and ent[2] == len(raw_X) and ent[3] == np.dtype(dtype):
+            return int(ent[4])
+        h = _buffer_hash(np.ascontiguousarray(_row_sample_of_columns(raw_X, num_cols, _step, dtype)))
+        _BLOCKED_SAMPLE_HASH[id(raw_X)] = (ref, cols, len(raw_X), np.dtype(dtype), h)
+        return h
+
+
 def _blocked_floor_key(raw_X: Any, num_cols: list, y_bin: np.ndarray, nbins: int, mad_mult: float) -> "tuple | None":
     """Memo key of the blocked raw-MI floor: a hash of an even sample of the rows of every column (the whole matrix is never held), ``None`` when it cannot be computed."""
     try:
-        _step = max(1, len(raw_X) // 2048)
-        _sample = _row_sample_of_columns(raw_X, num_cols, _step, _crit_np_dtype())
-        return ("blocked", tuple(num_cols), len(raw_X), _buffer_hash(np.ascontiguousarray(_sample)), _buffer_hash(y_bin), int(nbins), float(mad_mult))
+        return ("blocked", tuple(num_cols), len(raw_X), _row_sample_hash(raw_X, num_cols), _buffer_hash(y_bin), int(nbins), float(mad_mult))
     except Exception as e:
         logger.warning("blocked raw-MI-floor memo key computation failed, skipping the memo: %s", e)
         return None

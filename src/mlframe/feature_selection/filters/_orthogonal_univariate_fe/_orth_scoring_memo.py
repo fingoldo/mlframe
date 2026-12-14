@@ -222,9 +222,15 @@ def _column_hashes(X: np.ndarray) -> list:
         for ref, key, hashes in _COLUMN_HASHES:
             if key == layout and ref() is X:
                 return list(hashes)
-    hashes = []
-    for _j0, rows in _column_blocks(X):
-        hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
+    if X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
+        # float32 / double: the 128-bit column hash read from the matrix in place (no transposed copy); integers keep the exact byte hash below (widening a large int64 to double would merge values)
+        from .._column_content_hash import column_hashes_host
+
+        hashes = [tuple(h) for h in column_hashes_host(X).tolist()]
+    else:
+        hashes = []
+        for _j0, rows in _column_blocks(X):
+            hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
     with _COLUMN_HASHES_LOCK:
         _COLUMN_HASHES.insert(0, (weakref.ref(X), layout, hashes))
         del _COLUMN_HASHES[2:]

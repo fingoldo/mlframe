@@ -11,11 +11,33 @@ from mlframe.feature_selection.filters._fe_resident_operands import _content_has
 from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_scoring_memo as M
 
 
+def _per_column_128(X):
+    """The 128-bit hash of each contiguous column copy, one column at a time."""
+    from mlframe.feature_selection.filters._column_content_hash import _row_hashes_njit
+
+    out = []
+    for j in range(X.shape[1]):
+        h = np.empty((1, 2), dtype=np.uint64)
+        _row_hashes_njit(np.ascontiguousarray(X[:, j])[None, :], h)
+        out.append(tuple(h[0].tolist()))
+    return out
+
+
 @pytest.mark.parametrize("order", ["C", "F"])
-def test_column_hashes_equal_the_per_column_hashes(order):
-    """Every key is the hash of ``np.ascontiguousarray(X[:, j])``, across block borders."""
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_column_hashes_equal_the_per_column_hashes(order, dtype):
+    """A float key is the 128-bit hash of ``np.ascontiguousarray(X[:, j])`` (row-major matrices hashed in place, column-major ones by blocks), NaN included, across block borders."""
     rng = np.random.default_rng(0)
-    X = np.asarray(rng.standard_normal((500, 2 * M._HASH_BLOCK_COLS + 7)).astype(np.float32), order=order)
+    X = np.asarray(rng.standard_normal((500, 2 * M._HASH_BLOCK_COLS + 7)).astype(dtype), order=order)
+    X[3, 5] = np.nan
+    M._COLUMN_HASHES.clear()
+    assert M._column_hashes(X) == _per_column_128(X)
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_integer_column_keys_keep_the_exact_byte_hash(order):
+    """Integer columns are keyed by the byte hash of each column (widening a large int64 to double would merge distinct values)."""
+    X = np.asarray(np.arange(3 * 70, dtype=np.int64).reshape(3, 70) * (1 << 54), order=order)
     M._COLUMN_HASHES.clear()
     assert M._column_hashes(X) == [_content_hash(np.ascontiguousarray(X[:, j])) for j in range(X.shape[1])]
 
