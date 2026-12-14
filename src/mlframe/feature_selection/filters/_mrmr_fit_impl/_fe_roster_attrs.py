@@ -59,6 +59,10 @@ FE_ROSTER_ATTRS: Tuple[str, ...] = (
     "wavelet_features_",
 )
 
+# Per-fit records that a cascade seeds empty like a roster but whose entries are dicts (one per injected column, survivors or not), not column names: they are
+# seeded on every fit path but never pruned, reconciled or inherited by name.
+FE_RECORD_ATTRS: Tuple[str, ...] = ("_hermite_features_",)
+
 
 def seed_empty_fe_rosters(estimator: Any) -> None:
     """Set every roster to an empty list on ``estimator``.
@@ -66,7 +70,7 @@ def seed_empty_fe_rosters(estimator: Any) -> None:
     For a fit path where no FE family ran on THIS object -- the multioutput fan-out, whose engineering happens inside per-target clones -- an empty roster is the
     truthful answer, and it is the answer callers have to be able to read without guessing whether the attribute exists.
     """
-    for name in FE_ROSTER_ATTRS:
+    for name in (*FE_ROSTER_ATTRS, *FE_RECORD_ATTRS):
         setattr(estimator, name, [])
     # Gate-operand bookkeeping read by the FE step and the redundancy passes; seeded here too so no fit path leaves it undefined.
     estimator._gate_raw_operands_ = set()
