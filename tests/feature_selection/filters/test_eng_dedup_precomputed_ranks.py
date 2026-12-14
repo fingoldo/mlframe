@@ -78,7 +78,8 @@ def test_host_and_device_tables_agree_with_numpy_spearman():
 
 
 def test_table_entry_is_swept_in_every_placement():
-    """The table entry is registered with the shared placements."""
+    """The table entry is registered with the shared placements (only host / host where cupy is absent: the device placements exist only with it)."""
     from mlframe.feature_selection.filters import _ktc_fallback as F
 
-    assert K._SPEC is not None and tuple(K._SPEC.residencies) == F.SWEEP_PLACEMENTS
+    want = F.SWEEP_PLACEMENTS if F._cupy_usable() else (("host", "host"),)
+    assert K._SPEC is not None and tuple(K._SPEC.residencies) == want
