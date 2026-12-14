@@ -30,3 +30,34 @@ def test_other_inputs_take_the_reference_form():
     assert bool(cp.array_equal(rb.rank_bin_codes_batch_gpu_resident(X, 3), rb.rank_bin_codes_batch_gpu_resident_reference(X, 3)))
     col = cp.asarray(np.random.default_rng(1).standard_normal(50))
     assert rb.rank_bin_codes_batch_gpu_resident(col, 1).shape == (50, 1)
+
+
+@pytest.mark.parametrize("first", [1, 3, 5])
+def test_column_blocks_give_the_codes_of_one_block_and_retry_narrower_on_out_of_memory(monkeypatch, first):
+    """The fused codes computed in column blocks (any first width, the first block running out of device memory and retried at half the width) are the one-block codes, and no fallback runs."""
+    from mlframe.feature_selection.filters import _device_blocks as blocks
+    from mlframe.feature_selection.filters import _device_sort_safe as dss
+
+    rng = np.random.default_rng(3)
+    X = rng.standard_normal((701, 7)).astype(np.float32)
+    X[:, 1] = np.round(X[:, 1] * 3) / 3
+    X[rng.random(701) < 0.1, 3] = np.nan
+    Xd = cp.asarray(X)
+    whole = rb.rank_bin_codes_batch_gpu_resident(Xd, 12)
+    monkeypatch.setattr(blocks, "first_block", lambda cp_, n, k, itemsize, multiple: first)
+    real_argsort = dss.device_argsort
+    widths: list = []
+
+    def tight_argsort(a, axis=-1, **kw):
+        """Run out of memory on the first sort wider than one column, as a stage slot's limit does."""
+        widths.append(int(a.shape[1]))
+        if len(widths) == 1 and int(a.shape[1]) > 1:
+            raise cp.cuda.memory.OutOfMemoryError(1 << 30, 0)
+        return real_argsort(a, axis=axis, **kw)
+
+    monkeypatch.setattr(rb, "device_argsort", tight_argsort)
+    monkeypatch.setattr(rb, "rank_bin_codes_batch_gpu_resident_reference", lambda *a, **k: pytest.fail("the fallback ran"))
+    got = rb.rank_bin_codes_batch_gpu_resident(Xd, 12)
+    assert bool(cp.array_equal(got, whole))
+    completed = widths[1:] if first > 1 else widths  # a first width of 1 never runs out of memory, so every sort completes
+    assert sum(completed) == 7 and max(widths) <= first
