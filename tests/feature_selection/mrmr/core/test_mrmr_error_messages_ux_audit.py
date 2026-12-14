@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from mlframe.feature_selection.filters.mrmr import MRMR
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
 
 
 def _xy(n=300, seed=0):
@@ -86,6 +87,8 @@ def test_stability_selection_method_error_lists_valid_options():
         m.fit(X, y)
 
 
+# Full default-config MRMR fits: interpreted (nightly NUMBA_DISABLE_JIT=1) they exceeded the 1800 s timeout, and the pytest-timeout kill crashed the xdist worker (INTERNALERROR).
+@skip_scale_test_under_numba_disabled_jit
 def test_fe_auto_enabled_generators_emits_userwarning(monkeypatch):
     """When fe_auto enables any generators, the notice must be a user-visible UserWarning, not log-only.
 
