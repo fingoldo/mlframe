@@ -256,7 +256,8 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
 def _device_block(block: np.ndarray) -> "object | None":
     """The resample's columns as one ``(k, n)`` block on the device, built once for every scorer that takes a resident block (xi, copula MI, tail dependence), or ``None`` when none of them is routed to the device for this row count.
 
-    The ``(n, k)`` block is uploaded as it is and transposed on the device by the coalesced tiled kernel: transposing it on the host cost 14 ms at 30000 rows and 134 ms at 100000 for each scorer that did it.
+    The ``(n, k)`` block is uploaded in row chunks, each transposed on the device by the coalesced tiled kernel into its slice of the ``(k, n)`` block (``upload_to_cm``): transposing it on the host cost 14 ms at
+    30000 rows and 134 ms at 100000 for each scorer that did it, and uploading it whole held two copies, which a 240 MB block at 1000 columns did not fit.
     """
     if block.dtype != np.float32 or not np.isfinite(block).all():
         return None
@@ -265,9 +266,9 @@ def _device_block(block: np.ndarray) -> "object | None":
     try:
         import cupy as cp
 
-        from ._gpu_resident_select_kernels import _transpose_to_cm
+        from ._gpu_resident_select_kernels import upload_to_cm
 
-        device_block: object = _transpose_to_cm(cp.asarray(np.ascontiguousarray(block)))
+        device_block: object = upload_to_cm(cp, block)
         return device_block
     except Exception as exc:
         reraise_oom(exc)

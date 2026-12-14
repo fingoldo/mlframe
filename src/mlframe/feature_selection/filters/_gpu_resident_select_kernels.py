@@ -430,6 +430,25 @@ def _transpose_to_cm(cand_gpu):
         return cp.ascontiguousarray(cand_gpu.T)
 
 
+def upload_to_cm(cp: Any, host_block: np.ndarray, *, chunk_bytes: int = 64 << 20) -> Any:
+    """The ``(K, n)`` C-order device copy of the host ``(n, K)`` block, uploaded in row chunks that are each transposed on the device (:func:`_transpose_to_cm`) into their slice of the output.
+
+    Uploading the whole block and transposing it holds two full copies on the device; this holds the output and one chunk (with its transpose). A 240 MB resample block (100000 rows x 600 columns)
+    did not fit a stage's 597 MB pool the two-copy way and its scorers fell back to the host. The bytes equal ``_transpose_to_cm(cp.asarray(host_block))``."""
+    a = np.ascontiguousarray(host_block)
+    n, k = a.shape
+    rows = max(1, int(chunk_bytes) // max(1, k * a.itemsize))
+    if rows >= n:
+        return _transpose_to_cm(cp.asarray(a))
+    out = cp.empty((k, n), dtype=a.dtype)
+    for r0 in range(0, n, rows):
+        r1 = min(n, r0 + rows)
+        part = _transpose_to_cm(cp.asarray(a[r0:r1]))
+        out[:, r0:r1] = part
+        del part
+    return out
+
+
 def _transpose_cm_to_rm(cm_gpu):
     """Inverse of ``_transpose_to_cm``: return an (n, K) row-major C-contiguous copy of the (K, n) C-order ``cm_gpu`` via the coalesced tiled-transpose kernel (the
     kernel transposes any (R, C) C-order input to (C, R) C-order - here R=K, C=n). f32 only; falls back to ``cp.ascontiguousarray(cm_gpu.T)`` (bit-identical) for
