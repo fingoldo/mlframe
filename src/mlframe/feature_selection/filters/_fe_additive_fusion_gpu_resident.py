@@ -446,6 +446,7 @@ def _subsumed_raw_operand_check_gpu(ha, hb, subsumed_raws, X, n_rows, _raw_bin_c
     """Check each candidate fusion operand against the raw columns the selection already subsumes; ``fit`` and ``fused_vals`` feed the host's tail-concentration override."""
     from mlframe.feature_selection.filters._usability_njit_pool import _gpu_quantile_bin_codes
     from mlframe.feature_selection.filters._fe_raw_redundancy_drop import raw_retains_signal_given_genuine_children
+    from mlframe.feature_selection.filters._fe_raw_redundancy_anchors import _is_numeric_column
     from mlframe.feature_selection.filters._fe_raw_redundancy_helpers import raw_is_tail_concentrated_subsumed
 
     _y_cont_for_tail = getattr(fit, "_fe_prewarp_y_continuous_", None)
@@ -456,7 +457,7 @@ def _subsumed_raw_operand_check_gpu(ha, hb, subsumed_raws, X, n_rows, _raw_bin_c
             continue
         _rv = None
         try:
-            if hasattr(X, "columns") and _rn in getattr(X, "columns", []):
+            if hasattr(X, "columns") and _rn in getattr(X, "columns", []) and _is_numeric_column(X[_rn]):  # a categorical operand is skipped, as on the host
                 # Intentional float64: fused column values stay float64 so the fit and replay paths match exactly
                 _rv = np.asarray(X[_rn], dtype=np.float64).ravel()
         except Exception as e:
