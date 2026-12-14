@@ -40,7 +40,7 @@ def _bench(label: str, fn, n_repeat: int = 5) -> Tuple[float, float]:
         times.append(time.perf_counter() - t0)
     mean = statistics.mean(times)
     std = statistics.stdev(times) if len(times) > 1 else 0.0
-    print(f"  {label:<70} {mean*1000:>10.1f} ms ± {std*1000:>6.1f} ms")
+    print(f"  {label:<70} {mean*1000:>10.1f} ms +/- {std*1000:>6.1f} ms")
     return mean, std
 
 

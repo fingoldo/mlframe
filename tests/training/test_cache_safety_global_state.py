@@ -207,8 +207,9 @@ def test_con21_baseline_cache_rejects_id_recycle_with_different_frame():
 
     X = pl.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
     dbc._TO_PANDAS_BASELINE_CACHE = OrderedDict()
-    # Plant a stale entry under id(X) with a MISMATCHED signature (different cols).
-    dbc._TO_PANDAS_BASELINE_CACHE[id(X)] = (("wrong", "cols"), X.shape, "STALE_VIEW")
+    # Plant a stale entry under id(X) whose identity ref points at another frame of the same schema and shape (a recycled id()).
+    other = pl.DataFrame({"a": [9.0, 9.0], "b": [9.0, 9.0]})
+    dbc._TO_PANDAS_BASELINE_CACHE[id(X)] = (tuple(X.columns), X.shape, "STALE_VIEW", lambda: other)
 
     out = dbc._to_pandas_for_baseline(X)
     # The mismatch must be detected -> a fresh real pandas view, never the planted "STALE_VIEW".
