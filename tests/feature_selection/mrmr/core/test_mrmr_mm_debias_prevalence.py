@@ -19,6 +19,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 import pytest
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
 
 warnings.filterwarnings("ignore")
 
@@ -202,6 +203,8 @@ class TestMaxTFloorMMCoUpdate:
 class TestMMDebiasDefaultOn:
     """Groups tests covering the default-on Miller-Madow debias of the prevalence ratio."""
 
+    # Full default-config MRMR fits: interpreted (nightly NUMBA_DISABLE_JIT=1) they exceeded the 1800 s timeout, and the pytest-timeout kill crashed the xdist worker (INTERNALERROR).
+    @skip_scale_test_under_numba_disabled_jit
     @pytest.mark.timeout(1800)
     def test_default_is_on_and_equals_explicit_true(self):
         """The shipped DEFAULT is ``fe_mm_debias_prevalence=True``: fitting with the default selects exactly what the explicit True selects, and the explicit False (the rollback to the raw ratio) fits as well."""
