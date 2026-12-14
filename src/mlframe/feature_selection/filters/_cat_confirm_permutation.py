@@ -25,6 +25,7 @@ from .info_theory import compute_mi_from_classes, merge_vars
 from .info_theory.shared import weighted_class_freqs_auto as weighted_class_freqs
 from ._cat_confirm_shufflers import _conditional_shuffle_within_strata, _full_conditional_shuffle_ipf
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -103,10 +104,10 @@ def _count_nfailed_joint_indep_prange(
         # Per-iteration LCG (PCG-style step) for the Fisher-Yates RNG - ~2.7x faster than numpy's RandomState.seed + randint inside numba prange.
         # The LCG produces a different perm sequence than np.random, so absolute nfailed is not bit-equivalent to the legacy path; statistical behaviour
         # (mean nfailed / total perms) is unchanged because the LCG is also uniform on the shuffle space.
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(tid + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(tid + 1))
         # Fisher-Yates in place
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (i + 1)
             tmp = cy_local[i]
             cy_local[i] = cy_local[j]
@@ -189,9 +190,9 @@ def _count_nfailed_joint_indep_weighted_serial(
     inv_w = 1.0 / total_w if total_w > 0.0 else 0.0
     for tid in range(n_perms):
         cy_local = classes_y.copy()
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(tid + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(tid + 1))
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (i + 1)
             tmp = cy_local[i]
             cy_local[i] = cy_local[j]
@@ -395,9 +396,9 @@ def _shuffle_and_compute_three_mis(
     n = len(classes_y_safe)
     # Fisher-Yates shuffle in place. Seeded inline LCG (same PCG-style step as the bulk/prange kernels) - reproducible at a fixed ``base_seed`` and isolated from numpy's
     # process-global RNG (the prior ``np.random.randint`` was unseeded AND mutated numba's global stream for every downstream caller).
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for i in range(n - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = int(state >> np.uint64(33)) % (i + 1)
         tmp = classes_y_safe[i]
         classes_y_safe[i] = classes_y_safe[j]
@@ -503,11 +504,11 @@ def _bulk_shuffle_and_compute_three_mis(
     out_i_x2 = np.zeros(n_perms, dtype=np.float64)
 
     for p in prange(n_perms):
-        state = np.uint64(base_seed) + np.uint64(p) * np.uint64(2654435761)
+        state = umuladd(np.uint64(p), np.uint64(2654435761), np.uint64(base_seed))
         local = classes_y.copy()
 
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (i + 1)
             tmp = local[i]
             local[i] = local[k]

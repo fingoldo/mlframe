@@ -38,6 +38,7 @@ from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._numba_utils import _fleuret_shuffle_col_lcg
 from ._raw_module_cache import RawModuleCache
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuf
     for j in prange(k * n_perm):
         c = j // n_perm
         p = j % n_perm
-        state = np.uint64(seeds[c]) * np.uint64(2654435761) + np.uint64(perm_offset + p + 1)
+        state = umuladd(np.uint64(seeds[c]), np.uint64(2654435761), np.uint64(perm_offset + p + 1))
         out_y[j, :] = y_col
         state = _fleuret_shuffle_col_lcg(out_y[j], state)
         if not write_x:  # the kernel reads the candidate's own unshuffled column: nothing to copy

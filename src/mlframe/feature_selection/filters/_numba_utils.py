@@ -60,6 +60,7 @@ from ._numba_utils_offset import (  # noqa: F401
     _backfit,
     _entropy_from_counts_njit,
 )
+from mlframe._numba_lcg import umuladd
 
 
 @njit(cache=True, nogil=True)
@@ -665,7 +666,7 @@ def _fleuret_shuffle_col_lcg(col: np.ndarray, state: np.uint64) -> np.uint64:
     """
     n = len(col)
     for j in range(n - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         k = int(state >> np.uint64(33)) % (j + 1)
         tmp = col[j]
         col[j] = col[k]
@@ -734,7 +735,7 @@ def get_fleuret_criteria_confidence(
 
     nfailed = 0
     _i = 0
-    _lcg_state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    _lcg_state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     # np.array(...), not the raw list: evaluate_gain is @njit and a plain Python list slipping through gets numba's "reflected list" typing, which breaks on any
     # ndarray-only method the kernel calls (e.g. `.astype()`) -- see the identical conversion + rationale at evaluate_gain's other call site in evaluation.py. Hoisted
     # out of the permutation loop below (``selected_vars`` never changes across permutations) as well as out of the call's kwargs (rather than an inline ternary
@@ -746,7 +747,7 @@ def get_fleuret_criteria_confidence(
     for _i in range(npermutations):
         # Permutation number ``perm_offset + _i`` starts from the ORIGINAL columns with its own seed, so its draw does not depend on how the
         # permutations are split across workers or on the permutations that ran before it in this call.
-        _lcg_state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + _i + 1)
+        _lcg_state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + _i + 1))
         _restore_saved_columns(data_copy, y, x, _saved_y, _saved_x, extra_x_shuffling)
 
         for idx in y:

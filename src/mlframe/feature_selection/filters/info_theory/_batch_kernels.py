@@ -22,6 +22,7 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # ``joint_cardinality_cap`` in the Python callers and passed to the kernels as ``cap``) for hosts that want a different RAM budget. The triple kernel dense-renumbers occupied cells so its WORKING histogram is
 # bounded by ``n``, but the ``remap`` table it must allocate is sized by the raw product - the same OOM hazard, gated identically.
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_lcg import umuladd
 
 MAX_JOINT_CARDINALITY = 64_000_000
 _CAP_ENV = "MLFRAME_BATCH_JOINT_CARD_CAP"
@@ -710,10 +711,10 @@ def _shuffled_y_matrix(classes_y_safe: np.ndarray, npermutations: int, base_seed
     ny = classes_y_safe.shape[0]
     locals_mat = np.empty((npermutations, ny), dtype=classes_y_safe.dtype)
     for i in range(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
         local = classes_y_safe.copy()
         for j in range(ny - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             kk = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[kk]

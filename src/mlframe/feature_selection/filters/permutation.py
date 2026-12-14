@@ -62,6 +62,7 @@ def reset_mi_direct_gpu_circuit_breaker() -> None:
 # would have to demand ZERO exceedances, which is too strict for a genuinely-weak leg whose null occasionally ties it. 32 of these per candidate is still microseconds on the
 # screening hot path (each is one ``compute_relevance_score`` call). Tunable via the ``MLFRAME_MRMR_NULL_PERMS`` env var for users who want a tighter/looser null estimate.
 import os as _os
+from mlframe._numba_lcg import umuladd
 # VARIANCE CAVEAT (mrmr_critique N-F5, DOC): the null MEAN estimated from ``_NULL_MEAN_MIN_PERMS`` (default 32) shuffles has a sampling SE of ~sigma_null/sqrt(32)
 # (~18% of the per-shuffle spread). That SE is subtracted directly from the observed relevance in the significance-gated debiasing, so two candidates whose
 # debiased relevance is within the null-mean SE of each other can swap order seed-to-seed in the irreversible greedy path. Raise ``MLFRAME_MRMR_NULL_PERMS``
@@ -130,7 +131,7 @@ def _shuffle_arr_lcg_kernel(arr: np.ndarray, state: np.uint64) -> np.uint64:
     """In-place Fisher-Yates shuffle of ``arr`` driven by an inline LCG; returns the advanced LCG state."""
     n = len(arr)
     for j in range(n - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         k = int(state >> np.uint64(33)) % (j + 1)
         tmp = arr[j]
         arr[j] = arr[k]
@@ -196,13 +197,13 @@ def parallel_mi_besag_clifford(
     i = 0
 
     # Single LCG state - this is sequential by nature (running CI test).
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     local = classes_y.copy()
 
     for i in range(npermutations):
         # Fisher-Yates shuffle.
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -263,12 +264,12 @@ def parallel_mi_besag_clifford_with_null(
     i = 0
     sum_perm_mi = 0.0
 
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     local = classes_y.copy()
 
     for i in range(npermutations):
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -345,11 +346,11 @@ def parallel_mi_prange_with_null(
     mi_perm_arr = np.zeros(npermutations, dtype=np.float64)  # Intentional float64: permutation MI null statistic
 
     for i in prange(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
 
         local = classes_y.copy()
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -400,10 +401,10 @@ def parallel_mi(
     for _i in range(npermutations):
         # Per-iteration LCG state, index-keyed (matches parallel_mi_prange:176). Bit-exact across n_workers because the seed for perm index k is purely a function of
         # base_seed and k - never of the partition.
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + _i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + _i + 1))
         # Inline Fisher-Yates with the per-iter LCG.
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = classes_y_safe[j]
             classes_y_safe[j] = classes_y_safe[k]
@@ -451,9 +452,9 @@ def parallel_mi_with_null(
     n = classes_y_safe.shape[0]
     _i = 0
     for _i in range(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + _i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + _i + 1))
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = classes_y_safe[j]
             classes_y_safe[j] = classes_y_safe[k]

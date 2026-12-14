@@ -14,6 +14,7 @@ What lives here:
 from __future__ import annotations
 
 import numpy as np
+from mlframe._numba_lcg import umuladd
 
 try:
     from numba import njit, prange
@@ -127,7 +128,7 @@ if _NUMBA_AVAILABLE:
             sse2 = 0.0
             for _k in range(n):
                 # LCG step + mod n for index in [0, n)
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 d1 = y[idx] - p1[idx]
                 d2 = y[idx] - p2[idx]
@@ -146,7 +147,7 @@ if _NUMBA_AVAILABLE:
             sae1 = 0.0
             sae2 = 0.0
             for _k in range(n):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 sae1 += abs(y[idx] - p1[idx])
                 sae2 += abs(y[idx] - p2[idx])
@@ -165,7 +166,7 @@ if _NUMBA_AVAILABLE:
             state = np.uint64(seed) ^ np.uint64(i) * np.uint64(2862933555777941757) + np.uint64(3037000493)
             sse = 0.0
             for _k in range(n):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 d = y[idx] - p[idx]
                 sse += d * d
@@ -181,7 +182,7 @@ if _NUMBA_AVAILABLE:
             state = np.uint64(seed) ^ np.uint64(i) * np.uint64(2862933555777941757) + np.uint64(3037000493)
             sae = 0.0
             for _k in range(n):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 sae += abs(y[idx] - p[idx])
             out[i] = sae / n
@@ -203,7 +204,7 @@ if _NUMBA_AVAILABLE:
             ll1 = 0.0
             ll2 = 0.0
             for _k in range(n):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 yi = y_int[idx]
                 # Predictor 1
@@ -239,7 +240,7 @@ if _NUMBA_AVAILABLE:
             state = np.uint64(seed) ^ np.uint64(i) * np.uint64(2862933555777941757) + np.uint64(3037000493)
             ll = 0.0
             for _k in range(n):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 idx = int(state >> np.uint64(33)) % n
                 yi = y_int[idx]
                 pi = p[idx]

@@ -16,6 +16,7 @@ from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 from mlframe.utils.log_throttle import log_throttle
 
 from .info_theory import compute_relevance_score
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -54,13 +55,13 @@ def parallel_mi_prange(
 
     for i in prange(npermutations):
         # Per-iteration LCG state. Knuth multiplicative hash + fold of i gives a deterministic, n_workers-independent stream.
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
 
         local = classes_y.copy()
         # Fisher-Yates shuffle with the per-iter LCG.
         for j in range(n - 1, 0, -1):
             # PCG-like step.
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -103,11 +104,11 @@ def _parallel_mi_prange_serial(
     nfailed_arr = np.zeros(npermutations, dtype=np.int64)
 
     for i in range(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
 
         local = classes_y.copy()
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
