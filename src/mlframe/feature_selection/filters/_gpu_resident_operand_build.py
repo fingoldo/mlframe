@@ -158,7 +158,7 @@ def fill_deferred_columns(transformed_vars: np.ndarray, deferred: "dict | None",
 #: id(host operand table) -> (weak reference to it, its pending columns as in ``fill_deferred_columns``): the plain columns the device table holds and the host
 #: computes only when a host reader asks for them (``operand_column`` / ``fill_operand_table``).
 _PENDING_HOST_COLUMNS: "dict[int, tuple[Any, dict]]" = {}
-_PENDING_LOCK = threading.Lock()
+_PENDING_LOCK = threading.RLock()  # re-entrant: the weakref callback _forget can fire from a GC pass on a thread that already holds it
 
 
 def defer_host_columns(transformed_vars: np.ndarray, deferred: "dict | None") -> None:
@@ -174,7 +174,8 @@ def defer_host_columns(transformed_vars: np.ndarray, deferred: "dict | None") ->
 
     def _forget(_ref: Any, k: int = key) -> None:
         """Drop the pending entry of the matrix once it is collected."""
-        _PENDING_HOST_COLUMNS.pop(k, None)
+        with _PENDING_LOCK:
+            _PENDING_HOST_COLUMNS.pop(k, None)
 
     with _PENDING_LOCK:
         _PENDING_HOST_COLUMNS[key] = (weakref.ref(transformed_vars, _forget), dict(deferred))

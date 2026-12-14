@@ -182,6 +182,45 @@ def mdlp_weighted_cuts_presorted(
     return cuts
 
 
+@njit(cache=True, nogil=True, inline="always")
+def _class_totals(total: np.ndarray) -> tuple[int, float, float]:
+    """Number of present classes, the row total and the sum of ``x log x`` over the class counts of ``total``."""
+    n_cls = 0
+    n_total = 0.0
+    s_full = 0.0
+    for k in range(total.shape[0]):
+        if total[k] > 0:
+            n_cls += 1
+        n_total += float(total[k])
+        s_full += _xlogx_count(float(total[k]))
+    return n_cls, n_total, s_full
+
+
+@njit(cache=True, nogil=True, inline="always")
+def _cell_label_range(cell: np.ndarray) -> tuple[int, int]:
+    """Smallest and largest class present in one cell's counts (``-1, -1`` for an empty cell)."""
+    lo = -1
+    hi = -1
+    for k in range(cell.shape[0]):
+        if cell[k] > 0:
+            if lo < 0:
+                lo = k
+            hi = k
+    return lo, hi
+
+
+@njit(cache=True, nogil=True, inline="always")
+def _split_entropy(left: np.ndarray, total: np.ndarray, n_left: float, n_right: float, n_total: float) -> float:
+    """Row-weighted class entropy of the two sides of a split, with the arithmetic of ``_grouped_best_split_njit``."""
+    s_left = 0.0
+    s_right = 0.0
+    for k in range(total.shape[0]):
+        s_left += _xlogx_count(left[k])
+        s_right += _xlogx_count(float(total[k]) - left[k])
+    h: float = (n_left * (math.log(n_left) - s_left / n_left) + n_right * (math.log(n_right) - s_right / n_right)) / n_total
+    return h
+
+
 @njit(cache=True, nogil=True)
 def _weighted_root_accepts_one(
     order_col: np.ndarray, tie_col: np.ndarray, y_b: np.ndarray, total: np.ndarray, min_split_size: int, alpha: float, analytic_min_n: int, analytic_min_cell: float
@@ -192,14 +231,7 @@ def _weighted_root_accepts_one(
     ``_grouped_best_split_njit`` and its arithmetic, so the gain and the candidate count are that kernel's. ``True`` also when the analytic test does not apply: the caller then runs the full search."""
     n = order_col.shape[0]
     n_cls_total = total.shape[0]
-    n_cls = 0
-    n_total = 0.0
-    s_full = 0.0
-    for k in range(n_cls_total):
-        if total[k] > 0:
-            n_cls += 1
-        n_total += float(total[k])
-        s_full += _xlogx_count(float(total[k]))
+    n_cls, n_total, s_full = _class_totals(total)
     if n < 2 * min_split_size or n_cls <= 1:
         return False
     h_full = math.log(n_total) - s_full / n_total
@@ -220,24 +252,12 @@ def _weighted_root_accepts_one(
             if j == n - 1 or tie_col[j] == 0:
                 break
             j += 1
-        lo_cur = -1
-        hi_cur = -1
-        for k in range(n_cls_total):
-            if cell[k] > 0:
-                if lo_cur < 0:
-                    lo_cur = k
-                hi_cur = k
+        lo_cur, hi_cur = _cell_label_range(cell)
         if n_cells > 0:
             n_right = n_total - n_left
             if n_left >= min_split_size and n_right >= min_split_size and n_left > 0.0 and n_right > 0.0 and hi_prev != lo_cur:
                 n_cand += 1
-                s_left = 0.0
-                s_right = 0.0
-                for k in range(n_cls_total):
-                    s_left += _xlogx_count(left[k])
-                    s_right += _xlogx_count(float(total[k]) - left[k])
-                h_split = (n_left * (math.log(n_left) - s_left / n_left) + n_right * (math.log(n_right) - s_right / n_right)) / n_total
-                gain = h_full - h_split
+                gain = h_full - _split_entropy(left, total, n_left, n_right, n_total)
                 if gain > best_gain:
                     best_gain = gain
         for k in range(n_cls_total):

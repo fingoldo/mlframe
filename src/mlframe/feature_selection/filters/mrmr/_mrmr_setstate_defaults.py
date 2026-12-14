@@ -16,6 +16,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "max_confirmation_cand_nbins": 50,  # legacy default
     "fe_fallback_to_all": True,  # legacy default
     "_engineered_features_": [],
+    "_hermite_features_": [],  # Hermite/polynom pair FE columns of a fit; empty on an estimator fitted before they were tracked
     "_fe_escalation_nominal_target_": False,  # old fits never skipped escalation for a nominal target
     "fit_residency_": None,  # fit-level device residency decision (``_fit_residency``): None on an estimator fitted before it existed
     "_unary_credit_form_objs_": None,  # forms found by the credit calls of a fit: empty on an estimator fitted before a later call reused them
