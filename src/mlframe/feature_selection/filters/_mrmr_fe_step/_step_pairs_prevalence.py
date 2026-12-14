@@ -81,7 +81,6 @@ from .._fe_usability_signal import (  # shared leaf helpers (numpy-only, no cycl
 )
 
 
-@fe_timed("stage:pair_prescan_keys")
 class _PairKeyList(list):
     """A list of 2-tuple pair keys that also carries them as an ``(n, 2)`` int64 array in ``arr``, so a scan over the list does not parse the tuples again (0.08 s per 500000 pairs)."""
 
@@ -119,6 +118,7 @@ def pair_key_table(sorted_pairs) -> "tuple[list, np.ndarray, Optional[np.ndarray
     return keys, arr, vals
 
 
+@fe_timed("stage:pair_prescan_keys")
 def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, n_rows, max_prescan, pair_table=None) -> list:
     """Return the pair keys to usability-scan, highest joint MI first, skipping pairs whose operands are missing or not ``n_rows`` long.
 

@@ -99,7 +99,9 @@ def resolve_pair_gates_batch(
     # Intentional float64: pair-gate statistics (ratios of MI sums)
     if mi.dtype != np.float64 or ies.dtype != np.float64 or s0.dtype != np.float64 or s1.dtype != np.float64:
         return [_scalar(i) for i in range(n)]
-    ab = np.asarray(pairs, dtype=np.int64).reshape(n, 2)  # one conversion of the pair list, not a generator pass per operand
+    from ._step_pairs_prevalence import _pair_array_of
+
+    ab = _pair_array_of(pairs)  # the array the eligible-pair filter carries with its list, else one parse of the tuples
     a = np.ascontiguousarray(ab[:, 0])
     b = np.ascontiguousarray(ab[:, 1])
     base = fe_min_pair_mi_prevalence

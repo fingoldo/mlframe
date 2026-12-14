@@ -150,6 +150,7 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
     _host_free_bytes_safe,
     _collect_prescan_pair_keys,
     pair_key_table,
+    _PairKeyList,
     _dominant_pair_by_linear_corr,
     _maybe_relax_prevalence_for_tail_concentrated_pool,
     _get_col_codes_i64,
@@ -219,8 +220,11 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
     keep &= positive
     idx_arr = np.flatnonzero(keep)
     idx = idx_arr.tolist()
-    # the kept keys by the mask in one C pass (a list index per pair was 0.26 s with the lists below at 500000 pairs)
-    out = list(itertools.compress(keys2, keep.tolist())), vals[idx_arr].tolist(), ies[idx_arr].tolist(), m0[idx_arr].tolist(), m1[idx_arr].tolist()
+    # the kept keys by the mask in one C pass (a list index per pair was 0.26 s with the lists below at 500000 pairs); they carry their (n, 2) array, which the gate pass and the asymmetric
+    # grouping read instead of parsing the tuples again (0.16 s and 0.05 s at 500000 pairs)
+    kept = _PairKeyList(itertools.compress(keys2, keep.tolist()))
+    kept.arr = arr[idx_arr]
+    out = kept, vals[idx_arr].tolist(), ies[idx_arr].tolist(), m0[idx_arr].tolist(), m1[idx_arr].tolist()
     if not with_zero:
         return out
     # only the zero-sum pairs' values as Python numbers (the list of every value was 0.27 s at 500000 pairs)

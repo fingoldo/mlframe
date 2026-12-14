@@ -98,3 +98,30 @@ def test_a_fit_parses_the_pair_keys_once_per_pair_scoring(monkeypatch):
     MRMR(verbose=0, n_jobs=1, random_state=0).fit(df, y)
     assert callers, "the fit scored pairs"
     assert set(callers) == {"_pair_gate_setup"}, callers
+
+
+def test_the_eligible_pairs_carry_their_array_and_the_gate_pass_and_grouping_read_it(monkeypatch):
+    """The eligible pairs carry their ``(n, 2)`` array; the gate pass and the asymmetric grouping read it instead of parsing the tuples, with the results of a plain list."""
+    from mlframe.feature_selection.filters._mrmr_fe_step import _pair_admission_batch as pab
+
+    view = _sorted_view(n_ops=40, seed=3)
+    cached = dict(view)
+    nums = set(range(40))
+    pairs = sr._eligible_pairs(view, cached, {(5, 6)}, nums)[0]
+    assert isinstance(pairs, sp._PairKeyList) and pairs.arr.tolist() == [list(p) for p in pairs]
+    plain = list(pairs)
+    groups_carried = pab._asymmetric_groups(pairs, {1, 7})
+    groups_plain = pab._asymmetric_groups(plain, {1, 7})
+    assert groups_carried == groups_plain and groups_carried
+    assert sp._pair_array_of(pairs) is pairs.arr
+    returned: list = []
+    real = sp._pair_array_of
+    monkeypatch.setattr(sp, "_pair_array_of", lambda pks: returned.append(real(pks)) or returned[-1])
+    pab._asymmetric_groups(pairs, {1, 7})
+    assert len(returned) == 1 and returned[0] is pairs.arr, "the grouping parsed the tuples although the list carries its array"
+
+
+def test_the_prescan_timer_wraps_the_prescan_and_leaves_the_key_list_a_class():
+    """The ``stage:pair_prescan_keys`` timer wraps ``_collect_prescan_pair_keys``; the key list stays a class (a timer on it made every construction a timed stage and broke ``isinstance``)."""
+    assert isinstance(sp._PairKeyList, type) and issubclass(sp._PairKeyList, list)
+    assert getattr(sp._collect_prescan_pair_keys, "__wrapped__", None) is not None

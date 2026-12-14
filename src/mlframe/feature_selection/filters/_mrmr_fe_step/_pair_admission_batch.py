@@ -12,7 +12,6 @@ The verdicts are returned in a dict keyed by the pair; ``_pair_perm_null_admissi
 
 from __future__ import annotations
 
-import itertools
 import logging
 from typing import Any, Sequence
 
@@ -253,7 +252,9 @@ def _asymmetric_groups(pairs: list, synergy_added_idx: Any) -> "dict[int, list[t
         return out
     syn = [int(v) for v in synergy_added_idx]
     try:
-        arr = np.fromiter(itertools.chain.from_iterable(pairs), dtype=np.int64, count=2 * len(pairs)).reshape(-1, 2)
+        from ._step_pairs_prevalence import _pair_array_of
+
+        arr = _pair_array_of(pairs)  # the eligible-pair filter's carried array, else one parse of the tuples
     except (TypeError, ValueError):
         arr = None
     if arr is None or arr.min() < 0 or min(syn) < 0:
