@@ -141,33 +141,20 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     return dropped
 
 
-def removal_losses(columns: np.ndarray, y: np.ndarray, j: int, *, seed: int = 0) -> "tuple[float, float]":
-    """Share of the variance of ``y`` that removing column ``j`` of ``columns`` costs, on the linear and the smooth leg (as ``eliminate`` measures it)."""
-    n = columns.shape[0]
-    folds = np.random.default_rng(seed).permutation(n) % FOLDS
-    y = _standardise(np.asarray(y, dtype=np.float64)[:, None])[:, 0]  # Intentional float64: held-out error statistics of the parsimony pass
-    design = _standardise(columns)
-    smooth = [np.hstack([design[:, [k]], rank_hats(columns[:, k])]) for k in range(columns.shape[1])]
-    variance = max(float(np.var(y)), 1e-300)
-    rest = [k for k in range(columns.shape[1]) if k != j]
-    from ._fe_credit_parsimony_ktc import oof_squared_error_auto
-
-    loss_lin = oof_squared_error_auto(design[:, rest], y, folds).mean() - oof_squared_error_auto(design, y, folds).mean()
-    loss_smooth = oof_squared_error_auto(np.hstack([smooth[k] for k in rest]), y, folds).mean() - oof_squared_error_auto(np.hstack(smooth), y, folds).mean()
-    return float(loss_lin / variance), float(loss_smooth / variance)
-
-
-def raws_orphaned_by_drop(
-    X: Any, labels: list, dropped: "list[int]", columns: "list[np.ndarray]", rows: np.ndarray, target: np.ndarray, floor: float, seed: int, raw_names: "Optional[list[str]]" = None
-) -> "list[str]":
-    """Raw inputs to put back after the elimination: every column of the output that held one was dropped, and the raw itself beside the kept columns is worth at least ``floor`` on both legs.
+def raws_orphaned_by_drop(X: Any, labels: list, dropped: "list[int]", columns: "list[np.ndarray]", y: np.ndarray, floor: float, raw_names: "Optional[list[str]]" = None) -> "list[str]":
+    """Raw inputs to put back after the elimination: every column of the output that held one was dropped, and the raw itself is a significant linear gain beside the kept columns.
 
     The residual rescue prunes a raw operand when engineered columns carry it; this pass then drops those carriers one by one as small next to the credited form, and the input left the
-    selection with no column judging it: on ``y = a**2*b + 0.2*dd`` with outliers ``dd`` went with ``(a__add__dd)``, ``(a__sub__dd)`` and ``rankgauss__dd``. Each carrier mixes ``dd`` with
-    another operand, so each costs less than the raw does: ``dd`` itself beside ``mul(sq0(a),b)`` is 0.16% of the clipped variance, above the floor the residual rescue keeps a raw at (0.1%)."""
+    selection with no column judging it: on ``y = a**2*b + 0.2*dd`` with outliers ``dd`` went with ``(a__add__dd)``, ``(a__sub__dd)`` and ``rankgauss__dd`` (each mixes ``dd`` with ``a``, so
+    each cost less than ``R2_DROP``). The raw is judged again with the criterion that pruned it, the residual rescue's operand test on all rows (``linear_oos_gain``: t above the family
+    level and a share of at least ``floor``): this pass's own measure, on a row sample with the target clipped at 8 standard deviations, put ``dd`` at 0.005% of the variance under heavy
+    tails, where the rescue's test gives t = 16.5 and 0.56%."""
     import pandas as pd
+    from scipy.stats import norm
 
     from ._mrmr_fit_impl._residual_rescue_stage import _raw_sources
+    from ._pair_residual_screen import FAMILY_ALPHA
+    from ._residual_rescue_fe import linear_oos_gain
 
     # the fit frame also holds the engineered columns by name: only the caller's input columns are raws
     raw_set = frozenset(str(c) for c in (X.columns if raw_names is None else raw_names))
@@ -175,18 +162,19 @@ def raws_orphaned_by_drop(
     kept_idx = [k for k in range(len(labels)) if k not in gone]
     held = frozenset().union(*(_raw_sources(labels[k][1], raw_set) for k in kept_idx))
     orphans = sorted(frozenset().union(*(_raw_sources(labels[k][1], raw_set) for k in gone)) - held)
+    z = float(norm.isf(FAMILY_ALPHA))
+    kept = {str(labels[k][1]): columns[k] for k in kept_idx}
     restored: "list[str]" = []
     for name in orphans:
         if name not in X.columns or not pd.api.types.is_numeric_dtype(X[name].dtype):
             continue
         # Intentional float64: held-out error statistics of the parsimony pass
-        raw = np.asarray(X[name].to_numpy(), dtype=np.float64)[rows]
+        raw = np.asarray(X[name].to_numpy(), dtype=np.float64)
         if not np.isfinite(raw).all():
             continue
-        matrix = stack_columns([*(columns[k][rows] for k in kept_idx), raw])
-        loss_lin, loss_smooth = removal_losses(matrix, target, matrix.shape[1] - 1, seed=seed)
-        logger.debug("credit parsimony: raw %r, whose carriers were all dropped, is worth %.5f (linear head), %.5f (smooth head) of the variance; the floor is %.5f", name, loss_lin, loss_smooth, floor)
-        if loss_lin >= floor and loss_smooth >= floor:
+        t_stat, share = linear_oos_gain(kept, raw, y)
+        logger.debug("credit parsimony: raw %r, whose carriers were all dropped, has t = %.2f and %.5f of the variance beside the kept columns (limits %.2f, %.5f)", name, t_stat, share, z, floor)
+        if t_stat > z and share >= floor:
             restored.append(name)
     return restored
 
@@ -248,7 +236,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         floor = float(getattr(self, "fe_residual_rescue_operand_min_linear_gain", R2_DROP))
         names_in = getattr(self, "feature_names_in_", None)
         input_names = [str(c) for c in names_in] if names_in is not None else None
-        restored = raws_orphaned_by_drop(X, labels, dropped, columns, rows, target, floor, int(getattr(self, "random_seed", 0) or 0), input_names) if dropped else []
+        restored = raws_orphaned_by_drop(X, labels, dropped, columns, y_cont, floor, input_names) if dropped else []
     except Exception as exc:  # never let the optional pass break a fit
         log_throttle(logger, "credit_parsimony.failed", logging.WARNING, "credit parsimony skipped (%s: %s)", type(exc).__name__, exc)
         return False, selected_vars
