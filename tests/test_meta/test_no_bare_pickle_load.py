@@ -45,6 +45,9 @@ WHITELIST_FUNCTIONS: set[tuple[str, str]] = {
     # The metadata loader was carved out of ``predict_mlframe_models_suite`` into ``_load_suite_metadata``; the
     # verify_sidecar call moved with it and still sits immediately above the loads().
     ("src/mlframe/training/core/_predict_main_suite.py", "_load_suite_metadata"),
+    # MRMR pickle compaction: a diagnostic attribute is stored as a compressed nested pickle inside the estimator's own pickle stream, so its loads() runs
+    # only as part of the outer (caller-verified) load and adds no new attacker-reachable input.
+    ("src/mlframe/feature_selection/filters/_mrmr_pickle_compact.py", "unpack"),
 }
 
 # TODO(next-PR): migrate to safe_pickle.safe_load + write_sidecar on writers; tracked by W7 scope-out. These are user-owned cache/checkpoint dirs (RFECV

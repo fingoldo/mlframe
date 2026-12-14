@@ -57,11 +57,11 @@ def _narrow_codes(a: Any) -> Any:
     lo, hi = int(a.min()), int(a.max())
     if lo < 0:
         return a
-    for dt in (np.uint8, np.uint16):
-        if hi <= np.iinfo(dt).max:
-            narrow = np.ascontiguousarray(a, dtype=dt)
-            return PackedCodes(zlib.compress(narrow.tobytes(), 6), tuple(a.shape), np.dtype(dt).str, a.dtype.str)
-    return a
+    dt = next((d for d in (np.uint8, np.uint16) if hi <= np.iinfo(d).max), None)
+    if dt is None:
+        return a
+    narrow = np.ascontiguousarray(a, dtype=dt)
+    return PackedCodes(zlib.compress(narrow.tobytes(), 6), tuple(a.shape), np.dtype(dt).str, a.dtype.str)
 
 
 def _widen_codes(a: Any) -> Any:
@@ -126,7 +126,9 @@ class PackedObject:
 
     def unpack(self) -> Any:
         """The original value."""
-        return pickle.loads(zlib.decompress(self.blob))  # nosec B301 - bytes written by compact_pickle_state for this estimator
+        # The blob is a field of the estimator pickle being loaded, written by compact_pickle_state into that same stream:
+        # loading it grants nothing the outer (caller-verified) load did not already execute.
+        return pickle.loads(zlib.decompress(self.blob))  # nosec B301  # deserialize-ok: inner blob of the already-loaded estimator pickle
 
 
 def _pack_diagnostics(state: dict) -> None:
