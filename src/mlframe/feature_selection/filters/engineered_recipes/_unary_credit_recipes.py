@@ -71,6 +71,21 @@ def build_unary_credit_product_recipe(*, name: str, src_a: str, form_a: Any, src
     return EngineeredRecipe(name=name, kind="unary_credit_product", src_names=(str(src_a), str(src_b)), extra={**_form_extra("a_", form_a), **_form_extra("b_", form_b)})
 
 
+def build_unary_credit_multi_product_recipe(*, name: str, sources: "list[str]", forms: "list[Any]") -> "EngineeredRecipe":
+    """Frozen recipe for ``f_1(x_1) * ... * f_k(x_k)`` (k >= 2; the factors use the prefixes ``a_``, ``b_``, ``c_``, ... of the two-factor recipe)."""
+    from . import EngineeredRecipe
+
+    extra: "dict[str, Any]" = {}
+    for k, form in enumerate(forms):
+        extra.update(_form_extra(_factor_prefix(k), form))
+    return EngineeredRecipe(name=name, kind="unary_credit_product", src_names=tuple(str(s) for s in sources), extra=extra)
+
+
+def _factor_prefix(k: int) -> str:
+    """``extra`` prefix of factor ``k`` of a product recipe: ``a_``, ``b_``, ... (the two-factor recipe's ``a_`` / ``b_`` are factors 0 and 1)."""
+    return f"{chr(ord('a') + k)}_"
+
+
 def _side_values(recipe: "EngineeredRecipe", X: Any, index: int, prefix: str) -> np.ndarray:
     """One factor of a product recipe replayed on ``X``."""
     from . import _extract_column
@@ -99,7 +114,10 @@ def _side_values(recipe: "EngineeredRecipe", X: Any, index: int, prefix: str) ->
 
 
 def _apply_unary_credit_product(recipe: "EngineeredRecipe", X: Any) -> np.ndarray:
-    """Replay a credited product on the two source columns of ``X``."""
-    if len(recipe.src_names) != 2:
-        raise ValueError(f"unary_credit_product recipe '{recipe.name}': src_names must have length 2; got {len(recipe.src_names)}")
-    return np.asarray(_side_values(recipe, X, 0, "a_") * _side_values(recipe, X, 1, "b_"))
+    """Replay a credited product on its source columns of ``X`` (two, or more for a product of a connected group of credited pairs)."""
+    if not 2 <= len(recipe.src_names) <= 26:
+        raise ValueError(f"unary_credit_product recipe '{recipe.name}': src_names must have length 2 to 26; got {len(recipe.src_names)}")
+    out = _side_values(recipe, X, 0, "a_")
+    for k in range(1, len(recipe.src_names)):
+        out = out * _side_values(recipe, X, k, _factor_prefix(k))
+    return np.asarray(out)
