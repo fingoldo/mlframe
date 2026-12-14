@@ -112,7 +112,7 @@ def _target_encoding_residual_fit(
         counts = np.bincount(inverse_idx, minlength=len(unique_groups)).astype(np.float64)
         sums = np.bincount(inverse_idx, weights=y_f, minlength=len(unique_groups))
     else:
-        counts = np.bincount(inverse_idx, weights=w, minlength=len(unique_groups))
+        counts = np.bincount(inverse_idx, weights=w, minlength=len(unique_groups)).astype(np.float64)
         sums = np.bincount(inverse_idx, weights=w * y_f, minlength=len(unique_groups))
     # Empirical-Bayes additive smoothing toward the global mean.
     smoothed = (sums + a * global_mean) / (counts + a)
