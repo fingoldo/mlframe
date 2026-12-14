@@ -47,6 +47,6 @@ def test_tree_cuts_equal_with_and_without_the_two_class_shortcut(seed, signal):
     x = np.sort(rng.normal(size=n))
     y = ((rng.normal(size=n) + signal * (x > 0.3)) > 0.4).astype(np.int64)
     for analytic_min_n in (200, 10**9):
-        two = _cuts_tie_free(x, y, 2, 25, 6, 0.05, 99, seed, analytic_min_n, 5.0, np.nan)
-        three = _cuts_tie_free(x, y, 3, 25, 6, 0.05, 99, seed, analytic_min_n, 5.0, np.nan)
+        two = _cuts_tie_free(x, y, 2, 25, 6, 0.05, 99, seed, analytic_min_n, 5.0)
+        three = _cuts_tie_free(x, y, 3, 25, 6, 0.05, 99, seed, analytic_min_n, 5.0)
         np.testing.assert_array_equal(two, three)

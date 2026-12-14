@@ -162,9 +162,8 @@ def _count_candidates_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, min_split
 
 
 @njit(cache=True, nogil=True)
-def _cuts_tie_free(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, root_crit):
-    """``_mdlp_cuts_presorted`` for a column without tied values. ``root_crit`` is accepted for the callers' signature and not used: the production weighted-cell search tests every node,
-    the root included, with its own null."""
+def _cuts_tie_free(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell):
+    """``_mdlp_cuts_presorted`` for a column without tied values: the production weighted-cell search, which tests every node, the root included, with its own null."""
     return mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
 
 
