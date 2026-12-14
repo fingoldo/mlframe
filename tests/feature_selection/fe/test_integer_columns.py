@@ -104,3 +104,39 @@ def test_a_noisy_integer_column_is_not_a_group_key_for_the_recommender():
     assert _fe_structure(exact)["int_as_cat_group"] is True
     s = _fe_structure(noisy)
     assert s["int_as_cat_group"] is False and s["entity_col"] is False
+
+
+def test_a_single_block_frame_is_checksummed_in_one_pass_with_the_per_column_values(monkeypatch):
+    """A frame whose columns share one numeric block gets the checksum and fingerprint the per-column path gives (both block layouts, every word size), from one pass over the
+    block: a repeat call looks up no column, and a cell changed off the 64 fingerprint rows re-evaluates its column only."""
+    from mlframe.feature_selection.filters._mrmr_fingerprints import _single_block_matrix
+
+    rng = np.random.default_rng(4)
+    for dt in (np.float32, np.float64, np.int8, np.int16, np.int64, np.uint8, np.bool_):
+        for order in ("C", "F"):
+            A = np.asarray(rng.integers(-3, 9, (3001, 9)), dtype=dt, order=order)
+            X = pd.DataFrame(A, columns=[f"c{j}" for j in range(9)], copy=False)
+            M = _single_block_matrix(X)
+            assert M is not None, (dt, order)
+            per_column = [ic._column_checksum(np.asarray(X[c])) for c in X.columns]
+            assert ic._matrix_column_checksums(M) == per_column, (dt, order)
+            assert ic._matrix_column_checksums(np.ascontiguousarray(M)) == per_column, (dt, order)
+            assert ic._matrix_fingerprint(M) == ic._fingerprint(X, list(X.columns)), (dt, order)
+
+    A = rng.integers(0, 9, (5000, 6)).astype(np.float32)
+    A[:, 3] = rng.normal(size=5000)
+    X = pd.DataFrame(A, columns=list("abcdef"))
+    ic._cache.clear()
+    assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]
+    looked_up: list = []
+    evaluated: list = []
+    real_get, real_test = pd.DataFrame.__getitem__, ic.is_integer_like_col
+    monkeypatch.setattr(pd.DataFrame, "__getitem__", lambda self, key: (looked_up.append(key), real_get(self, key))[1])
+    monkeypatch.setattr(ic, "is_integer_like_col", lambda x: (evaluated.append(1), real_test(x))[1])
+    assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]
+    assert not looked_up and not evaluated, "the repeat call did not read the remembered answer from the block checksums"
+    sampled = set(np.linspace(0, 4999, num=64).astype(np.int64).tolist())
+    row = next(i for i in range(5000) if i not in sampled)
+    X.iloc[row, 1] = 0.5  # off the fingerprint rows: only the whole-column checksum sees it
+    assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]  # one noisy value keeps b an integer-like column
+    assert len(evaluated) == 1, "only the changed column is evaluated again"
