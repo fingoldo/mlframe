@@ -363,6 +363,8 @@ def last_gate_by_candidate(records: Any, wanted: "set[str] | None" = None) -> "d
     # a wanted text that is a printed tuple of integers is matched by the tuple first (a hash lookup), so a pair is formatted only when it can be one: the names of engineered columns
     # also start with "(" (``(c__add__a)``) and made every pair of the screen formatted; ``None`` when some wanted text could print a tuple of other values (every pair is formatted then)
     pair_tuples = _wanted_int_tuples(wanted) if wanted is not None and pairs_wanted else None
+    if pair_tuples is not None and not pair_tuples:
+        pairs_wanted = False  # no wanted text is a printed tuple: no pair can be one, so the pair records are passed over without the tuple lookup
     for r in records or ():
         if type(r) is PairRejection:
             if pairs_wanted and r[1]:

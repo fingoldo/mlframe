@@ -58,3 +58,20 @@ def test_an_engineered_name_in_parentheses_does_not_format_every_pair(monkeypatc
     monkeypatch.setattr(led, "str", lambda v="": (formatted.append(type(v)), builtins.str(v))[1], raising=False)
     assert last_gate_by_candidate(records, {"(c__add__a)", "(2, 7)"}) == {"(c__add__a)": "redundancy", "(2, 7)": "pair_floor"}
     assert formatted.count(tuple) == 1, "pairs no wanted name can be were formatted"
+
+
+def test_no_pair_record_is_read_when_no_wanted_text_is_a_tuple(monkeypatch):
+    """Wanted names that start with "(" but no printed tuple among them: no pair record can match, so none is formatted, not even one whose pair is not a plain tuple."""
+    import builtins
+
+    from mlframe.feature_selection.filters import _fe_rejection_ledger as led
+
+    est = SimpleNamespace(_fe_rejection_records_=[], fe_rejection_ledger_cap=None)
+    cols = ["a", "b", "c"]
+    record_pair_rejection(est, (0, 1), "pair_floor", 0.01, 0.02, "below floor", 1, cols)
+    record_pair_rejection(est, [1, 2], "pair_floor", 0.01, 0.02, "a list pair", 1, cols)
+    record_fe_rejection(est, gate="redundancy", candidate="(c__add__a)", operands=(0, 2), operator="add", operand_names="(c, a)", observed=0.9, threshold=0.8, reason="dup", step=2)
+    formatted: list = []
+    monkeypatch.setattr(led, "str", lambda v="": (formatted.append(type(v)), builtins.str(v))[1], raising=False)
+    assert last_gate_by_candidate(est._fe_rejection_records_, {"(c__add__a)", "zz"}) == {"(c__add__a)": "redundancy"}
+    assert tuple not in formatted and list not in formatted, formatted
