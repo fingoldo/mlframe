@@ -98,7 +98,8 @@ def test_fe_auto_enabled_generators_emits_userwarning(monkeypatch):
 
     monkeypatch.setattr(mc, "recommend_fe_flags_by_rules", lambda X, y: {"fe_count_encoding_enable": True})
     X, y = _xy(n=300)
-    m = MRMR(verbose=0, fe_auto=True, min_features_fallback=1, fe_max_steps=1)
+    # every fe_*_enable family defaults ON since 826abd493, so the flag fe_auto should enable is switched off explicitly
+    m = MRMR(verbose=0, fe_auto=True, min_features_fallback=1, fe_max_steps=1, fe_count_encoding_enable=False)
     assert m.fe_count_encoding_enable is False, "the fixture must start with the flag OFF, or fe_auto has nothing to enable"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

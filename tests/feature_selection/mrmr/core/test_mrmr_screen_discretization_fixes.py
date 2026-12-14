@@ -158,13 +158,13 @@ def test_fix5_int64_downcast_silent_under_verbose0(capsys):
 
 
 def test_fix5_int64_downcast_logged_under_verbose1(caplog):
-    """Verbose >= 1 must route the downcast notice through logger.info, not print."""
+    """The downcast notice goes through the logger, not print; it is a DEBUG record since df1356914 (an internal storage detail, not a user notice)."""
     X, y = _toy_dataset()
     m = MRMR(verbose=1, n_jobs=1, full_npermutations=2, baseline_npermutations=2, skip_retraining_on_same_content=False, fe_max_steps=0)
-    with caplog.at_level(logging.INFO, logger="mlframe.feature_selection.filters.mrmr"):
+    with caplog.at_level(logging.DEBUG, logger="mlframe.feature_selection.filters.mrmr"):
         m.fit(X.copy(), y)
     msgs = " ".join(r.getMessage() for r in caplog.records)
-    assert "Converted targets from int64 to int16." in msgs, f"downcast not logged at INFO: {msgs!r}"
+    assert "Converted targets from int64 to int16." in msgs, f"downcast not logged: {msgs[:2000]!r}"
     assert len(m.support_) >= 1
 
 

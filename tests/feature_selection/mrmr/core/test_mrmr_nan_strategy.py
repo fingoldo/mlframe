@@ -170,9 +170,11 @@ class TestSeparateBinSurfacesInformativeNan:
         m = MRMR(quantization_nbins=4, nan_strategy="separate_bin", verbose=0)
         m.fit(X, y)
         # The informative column can reach the output as itself or as an engineered form of it (the periodic family emits ``<column>__modcos_12`` on this frame), and the raw
-        # ``support_`` is then empty, so the order is read from the finished output.
+        # ``support_`` is then empty, so the order is read from the finished output. The missingness-indicator family (default on since 826abd493) emits
+        # ``is_missing__<column>``, which is the informative pattern itself (y == is_missing), so it counts as the column.
         order = [str(n) for n in m.get_feature_names_out()]
-        assert order and order[0].startswith("measured_value_with_meaningful_nan"), f"Informative NaN pattern should be picked first; got order={order}"
+        col = "measured_value_with_meaningful_nan"
+        assert order and (order[0].startswith(col) or order[0] == f"is_missing__{col}"), f"Informative NaN pattern should be picked first; got order={order}"
 
 
 # ---------------------------------------------------------------------------
