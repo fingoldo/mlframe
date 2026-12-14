@@ -157,3 +157,29 @@ def test_stored_block_is_served_when_only_the_host_resident_verdict_picks_the_de
     want = host._copula_block_values(np.ascontiguousarray(arr.T), vi, 20)
     assert np.allclose(got, want, rtol=1e-12, atol=1e-12)
     store.clear_frame_store()
+
+
+@pytest.mark.parametrize("resident", [False, True])
+@pytest.mark.parametrize("n,k,nb", [(1500, 7, 20), (7, 6, 2), (40001, 6, 32)])
+def test_the_packed_key_kernel_counts_the_tables_of_the_order_kernel(monkeypatch, n, k, nb, resident):
+    """float32 columns are counted from their sorted packed keys (no unpacked order, no gathered values) into the same integer tables as the order-and-values kernel: the MI is bit-identical."""
+    import mlframe.feature_selection.filters._device_sort_safe as dss
+
+    cols, vi = _inputs(n, k, 1, np.float32)
+    vi = np.minimum(vi, nb - 1)
+    src = cp.asarray(cols) if resident else cols
+    calls = []
+    real = dss.packed_f32_sorted_keys
+
+    def counting(cp_, xd):
+        """Count the packed-key sorts."""
+        calls.append(xd.shape)
+        return real(cp_, xd)
+
+    monkeypatch.setattr(gpu, "packed_f32_sorted_keys", counting)
+    got = gpu.copula_columns_device(src, vi, nb)
+    assert calls, "the float32 block takes the packed-key kernel"
+    monkeypatch.setattr(gpu, "packed_f32_sorted_keys", lambda cp_, xd: None)
+    want = gpu.copula_columns_device(src, vi, nb)
+    assert got is not None and want is not None
+    assert np.array_equal(got, want)

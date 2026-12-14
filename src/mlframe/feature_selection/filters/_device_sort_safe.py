@@ -483,16 +483,26 @@ def packed_f32_argsort(cp: Any, xd: Any) -> Any:
     contiguous segments and the low bits of the sorted keys are the row ids (ties in row order, as a stable sort; ``-0.0`` is read as ``0.0``). The keys are built and unpacked by one fused kernel each, so the sort
     is the only multi-pass step (``packed_f32_argsort_v1`` is the unfused cupy expression this replaced: 12.1 ms against 7 ms for 32 columns at 100000 rows). ``None`` when the three fields do not fit 64 bits (rows
     beyond 2^22 with 1000 columns): the caller sorts per column. NaN sorts last."""
+    got = packed_f32_sorted_keys(cp, xd)
+    if got is None:
+        return None
+    packed, row_bits = got
+    _, unpack = _pack_kernels(cp)
+    return unpack(packed, cp.uint64((1 << row_bits) - 1)).reshape(int(xd.shape[0]), int(xd.shape[1]))
+
+
+def packed_f32_sorted_keys(cp: Any, xd: Any) -> "tuple[Any, int] | None":
+    """``(keys, row_bits)``: the sorted flat uint64 keys ``column | order-preserving value bits | row id`` of :func:`packed_f32_argsort` (row id in the low ``row_bits`` bits; column ``c`` holds positions
+    ``c * rows`` to ``(c + 1) * rows``), for a kernel that reads the sorted values and the row order from the keys themselves; ``None`` when the three fields do not fit 64 bits."""
     width, rows = int(xd.shape[0]), int(xd.shape[1])
     row_bits = max(1, (rows - 1).bit_length())
     col_bits = max(1, (width - 1).bit_length())
     if 32 + row_bits + col_bits > 64:
         return None
-    pack, unpack = _pack_kernels(cp)
+    pack, _ = _pack_kernels(cp)
     src = xd if xd.flags.c_contiguous and xd.dtype == cp.float32 else cp.ascontiguousarray(xd, dtype=cp.float32)
     packed = pack(src.reshape(-1), cp.int64(rows), cp.int32(row_bits))
-    packed = device_sort(packed)  # a short pool raises OutOfMemoryError here, where thrust would abort the process
-    return unpack(packed, cp.uint64((1 << row_bits) - 1)).reshape(width, rows)
+    return device_sort(packed), row_bits  # a short pool raises OutOfMemoryError in the sort, where thrust would abort the process
 
 
 def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:

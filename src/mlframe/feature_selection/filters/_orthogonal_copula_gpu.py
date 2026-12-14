@@ -21,7 +21,7 @@ from ._device_budget import fit_items
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
-from ._device_sort_safe import device_argsort, device_room, device_exclusive, packed_f32_argsort
+from ._device_sort_safe import device_argsort, device_room, device_exclusive, packed_f32_argsort, packed_f32_sorted_keys
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
@@ -72,6 +72,48 @@ extern "C" __global__ void copula_joint(const {REAL}* __restrict__ xs, const lon
 }
 """
 
+_PACKED_SRC = r"""
+// dtype-ok: Intentional float64: double evaluates the rank-to-bin map exactly as the host kernel does.
+#define REPL 8  // histogram copies per block, as in copula_joint
+extern "C" __global__ void copula_joint_packed(const unsigned long long* __restrict__ keys, const int* __restrict__ vi, int* __restrict__ joint, const long long n, const int nb, const int row_bits) {
+    // copula_joint on the sorted keys of packed_f32_sorted_keys: the bits above the row id order the values of one column (equal bits are equal values, -0.0 read as 0.0, as the float comparisons of
+    // copula_joint read them) and the low bits are the row id, so neither the sorted values nor the row order are gathered first
+    extern __shared__ int hist[];
+    const int cells = nb * nb;
+    for (int c = threadIdx.x; c < REPL * cells; c += blockDim.x) hist[c] = 0;
+    __syncthreads();
+    const long long base = (long long)blockIdx.y * n;
+    const unsigned long long* k = keys + base;
+    const unsigned long long row_mask = (1ULL << row_bits) - 1ULL;
+    int* mine = hist + (threadIdx.x & (REPL - 1)) * cells;
+    for (long long q = (long long)blockIdx.x * blockDim.x + threadIdx.x; q < n; q += (long long)gridDim.x * blockDim.x) {
+        const unsigned long long kq = k[q];
+        const unsigned long long v = kq >> row_bits;
+        long long start = q, end = q + 1;
+        const bool lone = (q == 0 || (k[q - 1] >> row_bits) < v) && (q + 1 == n || (k[q + 1] >> row_bits) > v);  // the common case on a continuous column
+        if (!lone) {
+            long long lo = 0, hi = q;  // first index with value v
+            while (lo < hi) { const long long mid = (lo + hi) >> 1; if ((k[mid] >> row_bits) < v) lo = mid + 1; else hi = mid; }
+            start = lo;
+            lo = q + 1; hi = n;  // one past the last index with value v
+            while (lo < hi) { const long long mid = (lo + hi) >> 1; if ((k[mid] >> row_bits) <= v) lo = mid + 1; else hi = mid; }
+            end = lo;
+        }
+        const double u = 0.5 * (double)(start + 1 + end) / ((double)n + 1.0);
+        int ub = (int)floor(u * (double)nb);
+        if (ub > nb - 1) ub = nb - 1;
+        atomicAdd(&mine[ub * nb + __ldg(&vi[(long long)(kq & row_mask)])], 1);
+    }
+    __syncthreads();
+    int* out = joint + (long long)blockIdx.y * cells;
+    for (int c = threadIdx.x; c < cells; c += blockDim.x) {
+        int t = 0;
+        for (int r = 0; r < REPL; ++r) t += hist[r * cells + c];
+        if (t) atomicAdd(&out[c], t);
+    }
+}
+"""
+_PACKED_MODULE = RawModuleCache(_PACKED_SRC)
 _MODULES = {np.dtype(np.float32): RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")), np.dtype(np.double): RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double"))}
 
 
@@ -144,10 +186,23 @@ def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Opt
         threads = block_size_for(kernel, dyn_smem=dyn_smem, work_items=n, pow2=True)
         grid_x = min((n + threads - 1) // threads, 64)
         tables_dev = cp.zeros((kk, nb, nb), dtype=cp.int32)  # one resident joint-histogram table; one D2H after the loop instead of one per chunk
+        packed_kernel = _PACKED_MODULE.get(cp).get_function("copula_joint_packed")
+        packed_threads = block_size_for(packed_kernel, dyn_smem=dyn_smem, work_items=n, pow2=True)
+        packed_grid_x = min((n + packed_threads - 1) // packed_threads, 64)
         for c0 in range(0, kk, block):
             w = min(block, kk - c0)
             xd = cols_rows[c0 : c0 + w] if resident else cp.asarray(np.ascontiguousarray(cols_rows[c0 : c0 + w]))
-            order = packed_f32_argsort(cp, xd) if xd.dtype == cp.float32 and bool(cp.isfinite(xd).all()) else None
+            finite32 = xd.dtype == cp.float32 and bool(cp.isfinite(xd).all())
+            keys = packed_f32_sorted_keys(cp, xd) if finite32 else None
+            if keys is not None:
+                # the kernel reads the sorted values and the row order from the sorted keys: no unpacked order and no gathered copy of the block (70 -> 58 ms at 1000 x 15000 float32, 241 -> 189 ms at 2000 x 30000)
+                if not resident:
+                    del xd
+                joint = tables_dev[c0 : c0 + w]
+                packed_kernel((packed_grid_x, w), (packed_threads,), (keys[0], vi_d, joint, np.int64(n), np.int32(nb), np.int32(keys[1])), shared_mem=dyn_smem)
+                del keys, joint
+                continue
+            order = packed_f32_argsort(cp, xd) if finite32 else None
             if order is None:
                 order = device_argsort(xd, axis=1)
             xs = cp.take_along_axis(xd, order, axis=1)
