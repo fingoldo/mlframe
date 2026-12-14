@@ -12,8 +12,11 @@ from mlframe.utils.log_throttle import reset_throttle_counts
 
 
 @pytest.fixture(autouse=True)
-def _fresh_throttles():
-    """Forget the log-throttle counts so every test sees its warning."""
+def _fresh_throttles(monkeypatch):
+    """Forget the log-throttle counts so every test sees its warning, and lift a run-wide GPU disable: the fault paths under test sit behind the global GPU gate
+    (a CPU-only CI leg sets ``MLFRAME_DISABLE_GPU=1`` / an empty ``CUDA_VISIBLE_DEVICES``, which returned before the faulting call and left the warning unlogged)."""
+    monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     reset_throttle_counts()
     yield
     reset_throttle_counts()
