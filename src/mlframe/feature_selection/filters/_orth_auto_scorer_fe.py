@@ -374,17 +374,24 @@ def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
         return None
 
 
+#: Device bytes of one transposed chunk of :func:`_host_block_of_device` (2 to 32 MB measured at 167 x 100000, 533 x 30000 and 1000 x 20000: 8 MB and up are within 2 ms of the best).
+_READBACK_CHUNK_BYTES = 8 << 20
+
+
 @oom_resilient
 def _host_block_of_device(dev: Any) -> "np.ndarray | None":
-    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (read back in row slices of the device block and transposed on the host, instead of a host gather of every column and a stack); ``None`` on a fault."""
+    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block; ``None`` on a fault.
+
+    The block is read back in chunks of its sample axis, each transposed on the device into ``_READBACK_CHUNK_BYTES`` and copied into its contiguous rows of the host copy: no second device copy of the whole block
+    beside the concurrent resamples, and no strided host write (row slices read as they are and transposed on the host took 56 ms at 167 x 100000 float32, these chunks 27 ms)."""
     try:
         import cupy as cp
 
         k, n = int(dev.shape[0]), int(dev.shape[1])
         host = np.empty((n, k), dtype=np.dtype(dev.dtype.name))
-        step = 64  # row slices of the contiguous (k, n) block are read as they are: no second device copy of the block beside the concurrent resamples
-        for a in range(0, k, step):
-            host[:, a : a + step] = cp.asnumpy(dev[a : a + step]).T
+        step = max(1, _READBACK_CHUNK_BYTES // max(1, k * int(host.dtype.itemsize)))
+        for r in range(0, n, step):
+            cp.ascontiguousarray(dev[:, r : r + step].T).get(out=host[r : r + step])
         return host
     except Exception as exc:
         reraise_oom(exc)
