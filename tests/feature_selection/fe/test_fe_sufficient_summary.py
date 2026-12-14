@@ -272,3 +272,40 @@ def test_verdict_dataclass_default_is_no_stop():
     """Verdict dataclass default is no stop."""
     v = SufficientSummaryVerdict()
     assert v.reached is False
+
+
+def _linear_with_redundant_nonlinear_selection():
+    """``y = 2a + 3b + 0.05 noise`` with a selection that spans y exactly through ``a + b`` and ``a`` but also carries columns that add nothing and are nonlinear
+    functions of the noise raw ``e`` (a rank of ``b`` within bins of ``e``, random-Fourier-like cosines, a triple product), as the default cascades leave it."""
+    rng = np.random.default_rng(SEED)
+    a, b, e = rng.normal(size=N), rng.normal(size=N), rng.normal(size=N)
+    y = 2.0 * a + 3.0 * b + 0.05 * rng.normal(size=N)
+    e_bin = _bin10(e)
+    b_rank_by_e = np.empty(N)
+    for k in range(10):
+        m = e_bin == k
+        b_rank_by_e[m] = np.argsort(np.argsort(b[m])) / max(1, m.sum() - 1)
+    sel = {"ab": a + b, "a_": a, "qr": b_rank_by_e, "rff1": np.cos(1.3 * a + 0.7 * e + 0.4), "rff2": np.cos(2.0 * e - 0.9 * b), "abe": a * b * e}
+    names = ["a", "b", "e", *sel, "y"]
+    data = _stack(a, b, e, *sel.values(), y)
+    return data, y, sel, names
+
+
+def test_redundant_nonlinear_selected_columns_do_not_block_the_stop():
+    """The residual is fitted on the BIC-kept columns only: fitting the redundant functions of ``e`` (and a ridge that shrinks the strong columns) wrote a
+    function of ``e`` into the residual and failed the maxT test on ``e`` (MI 0.047 against a floor of 0.004 in the end-to-end fit) although the selection
+    spans y exactly."""
+    data, y, sel, names = _linear_with_redundant_nonlinear_selection()
+    v = _call(data, y, len(names) - 1, list(range(3, 3 + len(sel))), sel, [0, 1, 2], names)
+    assert v.reached, v.reason
+    assert v.residual_entropy_frac < 0.01, v.residual_entropy_frac
+
+
+def test_bic_design_keeps_the_spanning_columns_and_drops_the_redundant_ones():
+    """Forward selection keeps ``a + b`` and ``a`` (which span y) and none of the columns that only fit noise."""
+    from mlframe.feature_selection.filters._fe_sufficient_summary_design import bic_forward_columns
+
+    _data, y, sel, _names = _linear_with_redundant_nonlinear_selection()
+    Z = np.column_stack(list(sel.values()))
+    Zs = (Z - Z.mean(axis=0)) / Z.std(axis=0)
+    assert bic_forward_columns(Zs, y - y.mean()).tolist() == [0, 1]

@@ -7,6 +7,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Behaviour change
 
+- MRMR `fe_sufficient_summary_ridge_alpha` defaults to `1e-6`, so the feature-engineering early stop fires once the selection already explains the target.
 - **Breaking:** `MRMR(nbins_strategy=...)`, `nbins_strategy_kwargs` and `MLFRAME_QS_MAX_BINS` are removed with no alias; old names raise `ValueError`. What to do: use `binning_scheme`, `nbins_rule` and `nbins_cap`.
 - **Breaking:** `BorutaShap` results and history exist only under trailing-underscore names (`accepted_`, `rejected_`, `tentative_`, `history_x_`, ...). What to do: rename attribute access; old pickles still load.
 - **Breaking:** every training config is strict (`BaseConfig` is `extra="forbid"`), closed sets are `Literal`s, and the `*_kwargs` / `mlp_kwargs` dicts are validated: bad fields or values raise at construction.
@@ -134,6 +135,8 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 ### Fixed
 
 - Plug-in mutual information on a column with missing values no longer crashes the process (segfault / access violation) on a fresh numba cache.
+- MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
+- SIR direction features of MRMR no longer mix in noise columns whose loading is estimation noise.
 - MRMR selection depended on free RAM (the low-memory path skipped vetoes) and on `PYTHONHASHSEED`.
 - MRMR's fit cache could return another fit's `support_` after a refit or when a fingerprint could not be computed.
 - GPU unary operators returned inf at 0 (`reciproc`, `invsquared`, `invqubed`, `invcbrt`, `invsqrt`) and 0 for NaN (`sign`, `signed`); device unaries now match the host.

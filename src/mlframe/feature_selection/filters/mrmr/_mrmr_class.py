@@ -608,7 +608,7 @@ class MRMR(
         fe_sufficient_summary_residual_frac: float = 0.25,
         fe_sufficient_summary_maxt_permutations: int = 25,
         fe_sufficient_summary_maxt_quantile: float = 0.95,
-        fe_sufficient_summary_ridge_alpha: float = 1e-3,
+        fe_sufficient_summary_ridge_alpha: float = 1e-6,
         # AUTO-ESCALATION to the richer SHIPPED bases (backlog idea B). DEFAULT-ON. When a prospective pair PASSED the pair-MI prescreen (joint-MI ratio gate + order-2
         # maxT floor) but the unary/binary operator search admitted NOTHING for it, the legacy behaviour was only the "FE produced 0 engineered features despite N pair(s)
         # passing the pair-MI gate" WARNING - detected signal, silently abandoned. With this ON the FE step ESCALATES those pairs to the two richer shipped basis families

@@ -86,9 +86,10 @@ _RESIDUAL_ENTROPY_FRAC_DEFAULT = 0.25
 _MAXT_PERMUTATIONS_DEFAULT = 25
 _MAXT_QUANTILE_DEFAULT = 0.95
 
-# Ridge regularisation for the cheap E_hat[y|selected] fit. Small relative to the
-# standardised design so it only kicks in to stabilise collinear columns (adversarial case (e)); on a well-conditioned design it barely perturbs the OLS solution.
-_RIDGE_ALPHA_DEFAULT = 1e-3
+# A ridge only to keep the solve well posed: the BIC design keeps no near-collinear column, and a larger alpha (1e-3 measured) shrinks the strong columns enough
+# that their bias, spread over correlated selected columns, alone fails the maxT test on a near-noiseless target (MI(r;e)=0.0068 vs floor 0.0084 at 1e-3,
+# 0.0009 vs 0.0048 at 1e-6 on y = 2a + 3b + 0.05 noise).
+_RIDGE_ALPHA_DEFAULT = 1e-6
 
 
 def _get_shared_fe_subsample_idx(self, y_continuous, n_full):
@@ -216,6 +217,11 @@ def _ridge_residual(v: Any, design_cols: list, y: np.ndarray, n: int, ridge_alph
         v.reason = "all selected design columns constant"
         return None
     Zs = Zs[:, keep]
+    # Fit only the columns that pay for themselves under BIC: a selected column that adds nothing but is a nonlinear function of a raw would otherwise write its
+    # in-sample noise fit into r and fail the maxT test on that raw (see _fe_sufficient_summary_design).
+    from mlframe.feature_selection.filters._fe_sufficient_summary_design import bic_forward_columns
+
+    Zs = Zs[:, bic_forward_columns(Zs, y - float(y.mean()))]
     k = Zs.shape[1]
 
     # Ridge closed form on the standardised design with an intercept handled by centring
