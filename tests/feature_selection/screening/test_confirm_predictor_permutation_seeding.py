@@ -162,3 +162,37 @@ class TestB7GpuSeedReproducibility:
         r1 = mi_direct_gpu(factors_data, x=(0,), y=(1,), factors_nbins=np.array([4, 4], dtype=np.int64), npermutations=16, base_seed=123)
         r2 = mi_direct_gpu(factors_data, x=(0,), y=(1,), factors_nbins=np.array([4, 4], dtype=np.int64), npermutations=16, base_seed=123)
         assert r1 == r2, f"mi_direct_gpu(base_seed=123) was not reproducible across calls: {r1} != {r2}"
+
+
+def test_cpu_confirm_reads_the_column_major_copy_and_selects_the_same(monkeypatch):
+    """The CPU marginal confirm hands ``mi_direct`` the fit's column-major copy of the code matrix (contiguous column reads); with the copy turned off the fit confirms the same gains and
+    selects the same columns."""
+    from mlframe.feature_selection.filters import _confirm_predictor as cp
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    def run(forder: str):
+        """Fit with the F-order copy on or off; the layouts and results ``mi_direct`` saw on the confirm path, and the selection."""
+        monkeypatch.setenv("MLFRAME_CMI_FORDER", forder)
+        seen: list = []
+        real = cp.mi_direct
+
+        def spy(*args, **kwargs):
+            """Record the layout of the code matrix and the result."""
+            out = real(*args, **kwargs)
+            seen.append((bool(args[0].flags.f_contiguous), kwargs.get("x"), tuple(np.round(np.asarray(out, dtype=float), 12))))
+            return out
+
+        monkeypatch.setattr(cp, "mi_direct", spy)
+        X, y = _multi_signal_fixture()
+        est = MRMR(**_mrmr_kw(random_state=3))
+        est._skip_fit_cache = True  # the second fit must not be served from the process-wide fit cache
+        names = list(est.fit(X, y).get_feature_names_out())
+        monkeypatch.setattr(cp, "mi_direct", real)
+        return seen, names
+
+    on, names_on = run("1")
+    off, names_off = run("0")
+    assert on and all(f for f, _, _ in on), "the confirm did not read the column-major copy"
+    assert not any(f for f, _, _ in off)
+    assert {x: r for _, x, r in on} == {x: r for _, x, r in off}  # by candidate: confirms may run on several threads
+    assert names_on == names_off

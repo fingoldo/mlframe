@@ -228,8 +228,12 @@ def confirm_candidate(ctx: ScreenContext, X: tuple, next_best_gain: float) -> tu
             else:
                 if verbose and len(selected_vars) < MAX_ITERATIONS_TO_TRACK:
                     eval_start = timer()
+                # the fit's column-major copy of the code matrix (the CMI screen's, made once per fit and capped by free RAM): the candidate's column is one contiguous read, where the row-major
+                # matrix gave a cache line per row (5 ms a confirm at 30000 x 1119); same values, same column indexing, so the same gain and confidence
+                from .info_theory._cmi_cuda import _cmi_forder_view
+
                 bootstrapped_gain, confidence = mi_direct(
-                    factors_data,
+                    _cmi_forder_view(factors_data) if isinstance(factors_data, np.ndarray) else factors_data,
                     x=X,
                     y=y,  # type: ignore[arg-type]
                     factors_nbins=factors_nbins,  # type: ignore[arg-type]
