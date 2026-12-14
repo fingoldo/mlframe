@@ -188,7 +188,9 @@ def _run_additional_rfecv(self, X, selected_vars, verbose, y, categorical_vars_n
 
 def _map_selected_to_original_indices(self, cols, selected_vars, verbose, engineered_recipes):
     """Map ``selected_vars`` from working-column indices to original-frame indices (categorize_dataset may reorder cat columns)."""
-    selected_vars_names = np.array(cols)[np.array(selected_vars, dtype=np.intp)]
+    # A list, not ``np.array(cols)[...]``: ``cols`` mixes the caller's labels with the string name of the injected target, and numpy coerces such a mix to strings,
+    # so integer labels (``pd.DataFrame(ndarray)``) came out as '0', '1', ... and missed every ``feature_names_in_`` lookup below, emptying the raw support.
+    selected_vars_names = [cols[int(i)] for i in selected_vars]
 
     # BUG2: the cross-fold stability vote in ``_run_fe_step`` pops a fold-unstable engineered recipe AND de-selects its column for that step, but the materialised
     # bin-code column stays in ``cols``/``data``, so the downstream greedy screen (step>1 re-screen / final selection) re-admits it on marginal MI - it then arrives
@@ -202,7 +204,7 @@ def _map_selected_to_original_indices(self, cols, selected_vars, verbose, engine
         if not _keep_mask.all():
             _kept_idx_positions = np.nonzero(_keep_mask)[0]
             selected_vars = [selected_vars[i] for i in _kept_idx_positions]
-            selected_vars_names = selected_vars_names[_keep_mask]
+            selected_vars_names = [selected_vars_names[i] for i in _kept_idx_positions]
             if verbose:
                 logger.info(
                     "MRMR.fit: stripped %d cross-fold-vote-rejected engineered feature(s) from the "
