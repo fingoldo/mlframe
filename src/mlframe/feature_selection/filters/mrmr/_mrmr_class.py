@@ -2361,6 +2361,9 @@ class MRMR(
         from .._mrmr_stability_report import drop_oversized_replay_state
 
         drop_oversized_replay_state(state)
+        from .._mrmr_pickle_compact import compact_pickle_state
+
+        compact_pickle_state(state)
         state["_mrmr_schema_version"] = _MRMR_SCHEMA_VERSION
         state.pop("_honest_null_codes_fn", None)  # runtime closure over the fit's frame; never pickled
         return state
@@ -2417,6 +2420,9 @@ class MRMR(
         # ``signature`` is a fitted attribute set in ``__init__``, not a constructor parameter, so none of the injections above cover it: a pickle written before it existed
         # would raise on the next fit (the same-content skip and the fit cache read it). ``None`` is the value of a fresh estimator.
         state.setdefault("signature", None)
+        from .._mrmr_pickle_compact import restore_pickle_state
+
+        restore_pickle_state(state)
         self.__dict__.update(state)
 
     @hygienic_fit

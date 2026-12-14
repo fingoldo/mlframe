@@ -87,7 +87,7 @@ def _outer_labels(y, nk, n_perm):
 
 
 def _reach_rule(gains: np.ndarray, gain: float, alpha: float) -> bool:
-    """Accepted when at most ``B - 1 - q_idx`` null gains reach the observed gain (within ``TIE_TOL``): the ``_accept_split_serial`` rule."""
+    """Accepted when at most ``B - 1 - q_idx`` null gains reach the observed gain (within ``TIE_TOL``): the ``_mdlp_permutation_batch_njit`` rule."""
     n_perm = gains.shape[0]
     q_idx = max(0, min(math.ceil((1.0 - alpha) * n_perm) - 1, n_perm - 1))
     return bool(int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= n_perm - 1 - q_idx)

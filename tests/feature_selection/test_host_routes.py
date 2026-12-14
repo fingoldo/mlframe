@@ -2,6 +2,7 @@
 answer is the old constant rule on both sides of the cutoff (and follows a changed constant); a forced route runs the form it names with the dims the site passes, and every form returns the same result.
 """
 
+import numba
 import numpy as np
 import pytest
 
@@ -155,4 +156,6 @@ def test_newton_forms_agree(monkeypatch, form):
     got = N.fit_logistic_ridge_newton(X, y, 1.0)
     np.testing.assert_allclose(got[0], ref[0], rtol=1e-6, atol=1e-8)
     assert abs(got[1] - ref[1]) < 1e-6
-    assert asked == [{"n": 1_500, "p": 6}]
+    # Under NUMBA_DISABLE_JIT fit_logistic_ridge_newton takes the BLAS form without consulting the route (_fe_accuracy_gate_newton.py, the
+    # ``numba.config.DISABLE_JIT`` branch): the interpreted scalar kernel would loop over every row, so the route is not asked.
+    assert asked == ([] if numba.config.DISABLE_JIT else [{"n": 1_500, "p": 6}])

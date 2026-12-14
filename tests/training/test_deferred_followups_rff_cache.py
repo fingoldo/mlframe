@@ -42,9 +42,16 @@ def _src_has(text: str) -> bool:
     """Whether any module under ``mlframe/`` contains ``text``.
 
     Design rationale migrates between modules on every carve, and the per-file lists in ``_read`` below have had to be extended after each one. A sensor that only
-    asks whether the rationale is still written down somewhere does not care where it currently lives.
+    asks whether the rationale is still written down somewhere does not care where it currently lives. Runs of whitespace (including the line break of a reflowed
+    docstring or a comment's continuation ``#``) compare as one space, so re-wrapping prose to the text width does not hide a phrase.
     """
-    return any(text in path.read_text(encoding="utf-8", errors="ignore") for path in MLFRAME_ROOT.rglob("*.py"))
+    needle = " ".join(text.split())
+    return any(needle in _collapse_ws(path.read_text(encoding="utf-8", errors="ignore")) for path in MLFRAME_ROOT.rglob("*.py"))
+
+
+def _collapse_ws(source: str) -> str:
+    """``source`` with every line's leading indent and comment ``#`` dropped and all whitespace runs collapsed to one space."""
+    return " ".join(" ".join(line.strip().lstrip("#").split()) for line in source.splitlines())
 
 
 # ---------------------------------------------------------------------------

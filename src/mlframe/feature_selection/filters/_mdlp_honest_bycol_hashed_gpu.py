@@ -1,6 +1,6 @@
 """Device twin of the per-node permutation test of the honest bycol MDLP search, with a counter-hash draw in place of the serial LCG.
 
-Step (a) of the bycol twin. The node test of ``_accept_split_serial`` shuffles the labels with ``shuffle_labels_into`` (xorshift64, seeded
+Step (a) of the bycol twin. The node test of ``_mdlp_permutation_batch_njit`` shuffles the labels with ``shuffle_labels_into`` (xorshift64, seeded
 ``base_seed + p``), which is a sequential generator: a draw cannot be taken by a thread without the previous ones. Here every draw is a pure
 function of a counter: the node key is ``splitmix64(splitmix64(seed) + node_id * GOLDEN)``, the permutation key of permutation ``p`` is
 ``splitmix64(node_key + p * GOLDEN)``, and the Fisher-Yates step at position ``i`` (from ``n - 1`` down to ``1``) swaps with
@@ -8,7 +8,7 @@ function of a counter: the node key is ``splitmix64(splitmix64(seed) + node_id *
 
 The statistic of each permutation is the MDLP best-split gain of ``_mdlp_best_split_inc_njit`` over the sorted column (the labels move, the
 sorted values do not), in ``{ACC}`` (double: the gain is compared with a threshold). The node is accepted when fewer than
-``n_permutations - q_idx`` null gains reach the observed gain, the decision of ``_accept_split_serial``.
+``n_permutations - q_idx`` null gains reach the observed gain, the decision of ``_mdlp_permutation_batch_njit``.
 
 ``node_id`` is the caller's node identity (for example ``(depth << 32) | split_index``); ``perm_gains_hashed_ref`` and ``accept_split_hashed_ref``
 are the host references with the same draws. Kernels: ``perm_gain_hashed``. Returns ``None`` without a usable CUDA device or for more than 16 classes.
@@ -157,13 +157,13 @@ def perm_gains_hashed_ref(x: np.ndarray, y: np.ndarray, n_classes: int, min_spli
 
 
 def _order_statistic_index(n_permutations: int, alpha: float) -> int:
-    """Index of the ``(1 - alpha)`` order statistic, as ``_accept_split_serial``."""
+    """Index of the ``(1 - alpha)`` order statistic, as ``_mdlp_permutation_batch_njit``."""
     q_idx = min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1)
     return max(0, q_idx)
 
 
 def accept_decision(gains: np.ndarray, gain: float, alpha: float) -> bool:
-    """The node decision on the null gains: accepted when at most ``B - 1 - q_idx`` draws reach the observed gain (the ``_accept_split_serial`` rule)."""
+    """The node decision on the null gains: accepted when at most ``B - 1 - q_idx`` draws reach the observed gain (the ``_mdlp_permutation_batch_njit`` rule)."""
     max_reach = gains.shape[0] - 1 - _order_statistic_index(gains.shape[0], alpha)
     return bool(int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= max_reach)
 

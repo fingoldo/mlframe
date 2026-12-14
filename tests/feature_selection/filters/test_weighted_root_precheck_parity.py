@@ -98,7 +98,10 @@ def test_host_tied_root_verdicts_are_the_weighted_root_verdicts(n_classes):
     y_perm = np.stack([y] + [rng.permutation(y) for _ in range(5)])
     slots = np.arange(order.shape[0], dtype=np.int64)
     got = weighted_root_accepts(order, tie, y_perm, slots, n_classes, _MIN_SPLIT, _ALPHA, int(analytic_null_min_n()), float(_min_expected_cell()))
-    for b in range(y_perm.shape[0]):
-        for j in range(order.shape[0]):
-            assert bool(got[b, j]) == _weighted_root_accepted(x_all[:, j], y_perm[b]), (b, j)
+    assert y_perm.shape[0] == 6 and order.shape[0] == 6, "six permutations of six columns must be compared"
+    assert got.shape == (6, 6)
+    pairs = [(b, j) for b in range(y_perm.shape[0]) for j in range(order.shape[0])]
+    assert len(pairs) == 36
+    for b, j in pairs:
+        assert bool(got[b, j]) == _weighted_root_accepted(x_all[:, j], y_perm[b]), (b, j)
     assert got.any() and not got.all()

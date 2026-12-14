@@ -114,6 +114,7 @@ def test_device_pipeline_matches_the_host_kernel_on_informative_tied_columns(n_c
     host = honest_null_columns_bycol(*args, np.zeros(raw.shape, dtype=bool), precheck)
     dev = honest_null_columns_device(*args, np.zeros(raw.shape, dtype=bool))
     assert dev is not None
+    assert len(host) == len(dev) == 2, "plain and corrected null MI must both be compared"
     for a, b in zip(host, dev):
         assert np.allclose(a, b, rtol=0, atol=1e-12)
     assert host[0][0, 0] > host[0][1:, 0].max(), "the informative tied column's root must be accepted under the first permutation"

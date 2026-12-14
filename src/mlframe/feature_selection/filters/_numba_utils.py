@@ -227,7 +227,13 @@ def plugin_mi_classif_batch_edge_njit(X_cols: np.ndarray, y: np.ndarray, n_bins:
     return out
 
 
-@njit(cache=True, fastmath=True, nogil=True)
+# fastmath without ``nnan``/``ninf`` for every kernel that calls the rank binners: their ``x != x`` NaN tests must survive, and a ``fastmath=True`` caller
+# compiles the callee in its own fast-math context, where the NaN test folds to False, NaN rows get out-of-range bin codes and the histogram write lands
+# out of bounds (an access violation on Windows, SIGSEGV on macOS arm64, from a fresh cache whenever the caller compiles before the binner).
+_NAN_SAFE_FASTMATH = {"nsz", "arcp", "contract", "afn", "reassoc"}
+
+
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, nogil=True)
 def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
     """Plug-in MI estimator for continuous x (1-D double) and discrete y (1-D int64). Returns MI in nats. ~50x faster than sklearn for n<=10k, single-thread."""
     # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
@@ -273,7 +279,7 @@ def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> f
         mi = 0.0
     return mi
 
-@njit(cache=True, fastmath=True, nogil=True)
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, nogil=True)
 def _plugin_mi_regression_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
     """Plug-in MI for continuous x (1-D) and continuous y (1-D). Bin both into n_bins equi-frequency bins, then plug-in estimator."""
     # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
@@ -329,8 +335,30 @@ def _quantile_bin_sorted_njit(x: np.ndarray, n_bins: int) -> np.ndarray:
     continuous AND tie-heavy synthetic columns - within noise to a modest ~20%% on this one sort step, accepted for a correctness fix (this function was never a
     documented-arbitrary-tie-order contract; nothing should have depended on quicksort's specific, unspecified tie behaviour)."""
     n = x.shape[0]
-    # NaN is keyed as +inf so it sorts last, as in numpy and cupy; the stable sort keeps NaN rows in row order.
-    sort_idx = np.argsort(np.where(np.isnan(x), np.inf, x), kind="mergesort")
+    # NaN rows go last in row order, as in numpy and cupy. Only the finite rows reach the stable sort: an earlier form keyed NaN as +inf through
+    # np.where and sorted the whole column, which crashed (SIGSEGV/SIGBUS) and misplaced rows on macOS arm64 CI with numba 0.68 on columns with NaN.
+    n_nan = 0
+    for i in range(n):
+        if x[i] != x[i]:
+            n_nan += 1
+    n_fin = n - n_nan
+    fin_idx = np.empty(n_fin, dtype=np.int64)
+    fin_val = np.empty(n_fin, dtype=np.float64)  # Intentional float64: the sort keys are the column's own double values
+    sort_idx = np.empty(n, dtype=np.int64)
+    f = 0
+    q = n_fin
+    for i in range(n):
+        v = x[i]
+        if v != v:
+            sort_idx[q] = i
+            q += 1
+        else:
+            fin_idx[f] = i
+            fin_val[f] = v
+            f += 1
+    order = np.argsort(fin_val, kind="mergesort")
+    for p in range(n_fin):
+        sort_idx[p] = fin_idx[order[p]]
     # Tie rule: a run of equal values is one group and takes the bin of its first sorted position, so no value is split
     # across bins. Every rank binner (CPU njit, CPU sorted reference, GPU) follows this rule.
     bin_of_pos = np.empty(n, dtype=np.int32)
@@ -786,7 +814,6 @@ from ._numba_utils_usability import (  # noqa: F401
 
 # Cross-module @njit helpers hosted in _numba_utils_cross_module.py and _numba_utils_root_decision.py (re-exported so importers keep one path).
 from ._numba_utils_cross_module import (  # noqa: F401
-    _accept_split_serial,
     _analytic_p_value,
     _cmi_from_counts,
     _codes_at_rows,
@@ -799,11 +826,9 @@ from ._numba_utils_cross_module import (  # noqa: F401
     _full_conditional_shuffle_ipf,
     _gammaincc_nb,
     _mdlp_cuts_presorted,
-    _mdlp_dfs,
     _mi_codes,
     _mi_codes_njit,
     _n_unique_codes,
-    _presorted_dedup,
     corrected_mi_best,
     _relevance_mi_1var_fused,
     _supervised_edges,

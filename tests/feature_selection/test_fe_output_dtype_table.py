@@ -9,6 +9,10 @@ import pytest
 from mlframe.feature_selection._benchmarks.profiling import family_scale as F
 from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 from mlframe.feature_selection.filters.mrmr import MRMR
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
+
+# The 20000 x 40 all-families fit is a scale fixture: interpreted it exceeds the 3600 s nightly timeout; the dtypes are checked in the JIT runs.
+pytestmark = skip_scale_test_under_numba_disabled_jit
 
 GOLDEN = {
     "grouped_quantile": {"float32"},

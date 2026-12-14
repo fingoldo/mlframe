@@ -234,7 +234,7 @@ def main():
 
     triton_ns = _build_triton_ns()
     if triton_ns is None:
-        print("Triton compile failed — bench will skip Triton column.")
+        print("Triton compile failed -- bench will skip Triton column.")
 
     sizes = [int(s) for s in args.sizes.split(",")]
     print()

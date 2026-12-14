@@ -30,7 +30,9 @@ def test_row_batch_matches_the_unit_column_dot():
     rng = np.random.default_rng(1)
     a = rng.standard_normal((5000, 6)).astype(np.float32)
     a[::37, 3] = np.nan
-    X = pd.DataFrame(a)
+    # Fortran order makes each column one row of the frame's (K, n) block on every pandas version: pandas 2.x keeps a C-ordered array as a strided view
+    # (the matrix path of _candidate_corrs_batch, not this one), pandas 3 copies it column-major.
+    X = pd.DataFrame(np.asfortranarray(a))
     live = list(X.columns)
     pairs = [(0, 1), (1, 3), (2, 5)]
     got = D._candidate_corrs_rows(X, live, pairs)

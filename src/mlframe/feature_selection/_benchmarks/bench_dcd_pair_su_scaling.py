@@ -233,7 +233,7 @@ def main():
     p10k = results.get("n5000_p10000", {})
     overall_pass = (p10k.get("ratio_b_over_a", 1.0) <= 0.7)
     print("=" * 78)
-    print(f"OVERALL VERDICT: {'PASS — proceed with full DCD' if overall_pass else 'FAIL — pivot to Tier-1 Pearson-replacement patch'}")
+    print(f"OVERALL VERDICT: {'PASS -- proceed with full DCD' if overall_pass else 'FAIL -- pivot to Tier-1 Pearson-replacement patch'}")
     print("=" * 78)
     results["overall_verdict"] = "PASS" if overall_pass else "FAIL"
 

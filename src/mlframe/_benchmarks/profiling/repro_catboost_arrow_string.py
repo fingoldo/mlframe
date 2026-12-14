@@ -53,7 +53,7 @@ try:
     model.fit(df_pd_arrow, y)
     print("XGBoost (Arrow):    OK")
 except Exception as e:
-    print(f"XGBoost (Arrow):    FAIL — {type(e).__name__}: {e}")
+    print(f"XGBoost (Arrow):    FAIL -- {type(e).__name__}: {e}")
 
 # LightGBM — accepts Arrow numeric
 import lightgbm as lgb
@@ -62,7 +62,7 @@ try:
     model.fit(df_pd_arrow, y, categorical_feature=cat_features)
     print("LightGBM (Arrow):   OK")
 except Exception as e:
-    print(f"LightGBM (Arrow):   FAIL — {type(e).__name__}: {e}")
+    print(f"LightGBM (Arrow):   FAIL -- {type(e).__name__}: {e}")
 
 # CatBoost — FAILS on Arrow numeric
 import catboost as cb
@@ -71,7 +71,7 @@ try:
     model.fit(df_pd_arrow, y, cat_features=cat_features)
     print("CatBoost (Arrow):   OK")
 except Exception as e:
-    print(f"CatBoost (Arrow):   FAIL — {type(e).__name__}: {e}")
+    print(f"CatBoost (Arrow):   FAIL -- {type(e).__name__}: {e}")
 
 print()
 print("=== Control: default to_pandas (no arrow) ===")
@@ -85,31 +85,31 @@ try:
     model.fit(df_pd_default, y)
     print("XGBoost (default):  OK")
 except Exception as e:
-    print(f"XGBoost (default):  FAIL — {type(e).__name__}: {e}")
+    print(f"XGBoost (default):  FAIL -- {type(e).__name__}: {e}")
 
 try:
     model = lgb.LGBMClassifier(n_estimators=10, verbose=-1)
     model.fit(df_pd_default, y, categorical_feature=cat_features)
     print("LightGBM (default): OK")
 except Exception as e:
-    print(f"LightGBM (default): FAIL — {type(e).__name__}: {e}")
+    print(f"LightGBM (default): FAIL -- {type(e).__name__}: {e}")
 
 try:
     model = cb.CatBoostClassifier(iterations=10, verbose=False)
     model.fit(df_pd_default, y, cat_features=cat_features)
     print("CatBoost (default): OK")
 except Exception as e:
-    print(f"CatBoost (default): FAIL — {type(e).__name__}: {e}")
+    print(f"CatBoost (default): FAIL -- {type(e).__name__}: {e}")
 
 print()
 print("=== Summary ===")
 print("Arrow-backed numeric (float[pyarrow], uint32[pyarrow]):")
 print("  XGBoost:  OK")
-print("  LightGBM: FAIL — rejects pyarrow-extension dtypes entirely")
+print("  LightGBM: FAIL -- rejects pyarrow-extension dtypes entirely")
 print("  CatBoost: OK")
 print()
 print("Arrow-backed string (large_string[pyarrow]):")
-print("  ALL THREE: FAIL — none accept Arrow-backed string columns")
+print("  ALL THREE: FAIL -- none accept Arrow-backed string columns")
 print()
 print("This means ``use_pyarrow_extension_array=True`` is NOT")
 print("universally safe. mlframe's ranker_suite.py uses the default")

@@ -46,7 +46,8 @@ def main() -> None:
                 t0 = time.perf_counter()
                 out = honest_null_columns_bycol(*args, flag)
                 best[flag] = min(best[flag], time.perf_counter() - t0)
-                assert np.array_equal(out[0], ref[0]) and np.array_equal(out[1], ref[1])
+                if not (np.array_equal(out[0], ref[0]) and np.array_equal(out[1], ref[1])):
+                    raise RuntimeError(f"the precheck changed the honest null (precheck={flag}, tied={tied})")
         print(f"{'tied' if tied else 'tie-free'}: precheck on {best[True]:.3f} s, off {best[False]:.3f} s, x{best[False] / best[True]:.2f}")
 
 

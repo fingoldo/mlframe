@@ -14,6 +14,15 @@ from scipy.stats import chi2
 
 from tests.feature_selection.gpu._gpu_support import has_device
 
+
+def _device_usable() -> bool:
+    """True when cupy imports and a CUDA device answers."""
+    try:
+        import cupy as cp
+    except Exception:
+        return False
+    return bool(has_device(cp))
+
 from mlframe.feature_selection.filters._numba_utils_cross_module import _analytic_p_value
 
 
@@ -43,12 +52,10 @@ def test_njit_analytic_p_value_matches_scipy(n_classes):
     assert np.max(np.abs(got[keep] - ref[keep]) / ref[keep]) < 1e-10
 
 
+@pytest.mark.skipif(not _device_usable(), reason="no usable CUDA device")
 @pytest.mark.parametrize("n_classes", [2, 3, 9])
 def test_device_analytic_p_value_matches_scipy(n_classes):
     """The device twin has the same fix: relative error below 1e-10 against scipy."""
-    cp = pytest.importorskip("cupy")
-    if not has_device(cp):
-        pytest.skip("no usable CUDA device")
     from mlframe.feature_selection.filters._numba_utils_cross_module_twin_gpu import analytic_p_value_dev
 
     mi, n = _grid()

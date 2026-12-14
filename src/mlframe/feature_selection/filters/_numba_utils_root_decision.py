@@ -12,7 +12,7 @@ import numpy as np
 from numba import njit, prange
 
 from ._internals import _entropy_from_counts_njit
-from ._numba_utils_cross_module import _analytic_p_value
+from ._numba_utils_gamma import _analytic_p_value
 from .supervised_binning import _xlogx
 
 REJECTED = 0
