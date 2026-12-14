@@ -92,11 +92,15 @@ def _target_encoding_residual_fit(
     if not np.isfinite(a) or a < 0.0:
         raise ValueError(f"target_encoding_residual: smoothing must be a finite non-negative " f"float, got {smoothing!r}.")
     w: np.ndarray | None = None
+    y_batch, groups_batch = y_f, groups  # the whole batch forward will be handed back, zero-weight rows included
+    dropped_rows: np.ndarray | None = None
     if sample_weight is not None:
         w_all = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
         if len(w_all) != len(y_f):
             raise ValueError(f"target_encoding_residual: sample_weight has {len(w_all)} rows but y has {len(y_f)} rows.")
         kept = w_all > 0.0
+        if not kept.all():
+            dropped_rows = np.flatnonzero(~kept).astype(np.int64)
         y_f, groups, w = y_f[kept], groups[kept], w_all[kept]
         if np.all(w == 1.0):
             w = None
@@ -129,7 +133,12 @@ def _target_encoding_residual_fit(
     k = int(oof_folds) if oof_folds is not None else 0
     if k >= 2 and y_f.size >= 2 * k and w is None:
         params["oof_folds"] = k
-        params["train_fingerprint"] = _train_fingerprint(y_f, unique_groups, inverse_idx)
+        # Fingerprint the batch as forward receives it (zero-weight rows included); hashing the kept rows only never matched, so a zero-weighted fit silently
+        # encoded its own training rows in-sample. The dropped positions let forward rebuild the out-of-fold encoding on exactly the rows the fit used.
+        batch_uniq, batch_inverse = _unique_group_labels(groups_batch)
+        params["train_fingerprint"] = _train_fingerprint(y_batch, batch_uniq, batch_inverse)
+        if dropped_rows is not None:
+            params["oof_dropped_rows"] = dropped_rows
     return params
 
 
@@ -210,7 +219,16 @@ def _target_encoding_residual_forward(
         from . import _unique_group_labels
         uniq, inverse_idx = _unique_group_labels(np.asarray(groups).reshape(-1))
         if _train_fingerprint(y_f, uniq, inverse_idx) == fp:
-            enc = _oof_encoding(y_f, inverse_idx, uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
+            dropped = params.get("oof_dropped_rows")
+            if dropped is None:
+                enc = _oof_encoding(y_f, inverse_idx, uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
+                return np.asarray(y_f - enc)
+            # zero-weight rows carried no mass in the fit: they get the full-train encoding, the kept rows are encoded out of fold among themselves
+            kept = np.ones(y_f.size, dtype=bool)
+            kept[np.asarray(dropped, dtype=np.int64)] = False
+            enc = _category_encoding_lookup(groups, params)
+            k_uniq, k_inverse = _unique_group_labels(np.asarray(groups).reshape(-1)[kept])
+            enc[kept] = _oof_encoding(y_f[kept], k_inverse, k_uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
             return np.asarray(y_f - enc)
     enc = _category_encoding_lookup(groups, params)
     return np.asarray(y_f - enc)
