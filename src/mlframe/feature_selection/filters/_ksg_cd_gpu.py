@@ -141,6 +141,47 @@ def _packed_f32_order(cp: Any, xd: Any) -> Any:
     return packed_f32_argsort(cp, xd)
 
 
+def _sorted_values_and_labels(cp: Any, xd: Any, d_dev: Any) -> "tuple[Any, Any] | None":
+    """``(xs, ds)``: every row of the float32 block ``xd`` sorted ascending (stable) and the class labels of the sorted rows, both ``(width, rows)``, read in one pass from the sorted packed keys of
+    ``_device_sort_safe.packed_f32_sorted_keys``: the value comes back from the key's order-preserving bits and the label from its row id. The unpacked int64 order, the gather of the values by it and the
+    gather of the labels (16 ms of a 92 ms call at 1000 x 15000) are not made: 92 -> 80 ms, 362 -> 312 ms at 2000 x 30000, the same sums. A ``-0.0`` comes back as ``0.0``, which every comparison and difference of
+    the kernel reads alike, and a subnormal as ``0.0`` (the key packs it so; the columns are scaled to unit spread before the sort). ``None`` when the key
+    fields do not fit 64 bits (the caller sorts as before)."""
+    from ._device_sort_safe import packed_f32_sorted_keys
+
+    got = packed_f32_sorted_keys(cp, xd)
+    if got is None:
+        return None
+    keys, row_bits = got
+    width, rows = int(xd.shape[0]), int(xd.shape[1])
+    xs = cp.empty((width, rows), dtype=cp.float32)
+    ds = cp.empty((width, rows), dtype=d_dev.dtype)
+    _decode_kernel(cp, d_dev.dtype)(keys.reshape(width, rows), d_dev, np.int32(row_bits), xs, ds)
+    return xs, ds
+
+
+_DECODE_KERNELS: dict = {}
+
+
+def _decode_kernel(cp: Any, label_dtype: Any) -> Any:
+    """The elementwise kernel of :func:`_sorted_values_and_labels` for labels of ``label_dtype`` (compiled once per cupy module and label type)."""
+    key = (cp, np.dtype(label_dtype))
+    got = _DECODE_KERNELS.get(key)
+    if got is None:
+        ctype = _C_TYPES[np.dtype(label_dtype)]
+        got = _DECODE_KERNELS[key] = cp.ElementwiseKernel(
+            "uint64 k, raw L d, int32 row_bits",
+            "float32 v, L lab",
+            """
+            const unsigned int b = (unsigned int)((k >> row_bits) & 0xFFFFFFFFULL);  // the order-preserving bits of mlframe_pack_f32_key
+            v = __uint_as_float((b >> 31) ? (b ^ 0x80000000u) : ~b);
+            lab = d[(long long)(k & ((1ULL << row_bits) - 1ULL))];
+            """,
+            "mlframe_ksg_decode_sorted_" + ctype.replace(" ", "_"),
+        )
+    return got
+
+
 def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
     """``(sum psi(m) per column, columns to redo)`` of one ``(rows, width)`` host block scored with columns of type ``real``: uploaded, transposed on the device, sorted and run through the kernel.
 
@@ -154,11 +195,16 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
 
 def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
     """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (single or double precision, consumed): sorted per column, then the kernel; the redo flags as described there."""
-    order = _packed_f32_order(cp, xd) if xd.dtype == np.float32 else None
-    if order is None:
-        order = device_argsort(xd, axis=1)
-    xs = cp.take_along_axis(xd, order, axis=1)  # already C-contiguous (checked directly); the extra ascontiguousarray was a redundant copy
-    ds = d_dev[order]
+    sorted_pair = _sorted_values_and_labels(cp, xd, d_dev) if xd.dtype == np.float32 else None
+    if sorted_pair is not None:
+        xs, ds = sorted_pair
+    else:
+        order = _packed_f32_order(cp, xd) if xd.dtype == np.float32 else None
+        if order is None:
+            order = device_argsort(xd, axis=1)
+        xs = cp.take_along_axis(xd, order, axis=1)  # already C-contiguous (checked directly); the extra ascontiguousarray was a redundant copy
+        ds = d_dev[order]
+        del order
     del xd
     width = xs.shape[0]
     redo = None

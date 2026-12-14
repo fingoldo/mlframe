@@ -240,6 +240,8 @@ def _row_sample_of_columns(raw_X: Any, num_cols: list, step: int, dtype: Any) ->
     if homes and len(found) == len(homes) and all(h[0] is found[0][0] for h in found):
         sub = found[0][0][::step]
         return np.ascontiguousarray(sub[:, np.asarray([h[1] for h in found], dtype=np.intp)].T, dtype=dtype)
+    # bench-attempt-rejected (2026-12-14): one gather of the strided rows of a pandas frame's (K, n) block in place of the stacked slices, 0.076 against 0.080 s at 1000 x 100000 with step 4: a
+    # strided read touches every cache line of the block either way, so the read of the block is the cost
     return np.asarray(np.stack([r[::step] for r in raws]), dtype=dtype)
 
 
