@@ -121,3 +121,30 @@ class TestHappyPathContext:
         ctx = build_raw_redundancy_anchors(**_base_kwargs())
         assert ctx.join_dev(None, None) is None
         assert ctx.join_dev() is None
+
+
+def test_a_string_categorical_raw_keeps_its_level_codes_without_a_failed_up_resolve(caplog):
+    """A string categorical raw (``cat_a`` = 'a_0'...) under an engineered anchor with more levels used to be cast to float for the up-resolve, which raised
+    ``could not convert string to float`` and logged a WARNING on every such fit. Its level codes are already its finest resolution, so they are used as they are."""
+    import logging
+
+    import pandas as pd
+
+    rng = np.random.default_rng(1)
+    n = 300
+    lvl = rng.integers(0, 3, n).astype(np.int64)
+    b = rng.integers(0, 10, n).astype(np.int64)
+    eng = (lvl * 10 + b).astype(np.int64)  # 30 levels, finer than the categorical's 3
+    kw = _base_kwargs(n=n)
+    kw.update(
+        data=np.column_stack([lvl, b, eng]),
+        cols=["cat_a", "b", "sum(cat_a,b)"],
+        raw_name_set={"cat_a", "b"},
+        y_binned=(lvl == 1).astype(np.int64),
+        raw_X=pd.DataFrame({"cat_a": [f"a_{v}" for v in lvl], "b": b.astype(np.float64)}),
+    )
+    ctx = build_raw_redundancy_anchors(**kw)
+    with caplog.at_level(logging.WARNING):
+        codes = np.asarray(ctx.raw_codes("cat_a", 0))
+    assert not [r for r in caplog.records if "up-resolve failed" in r.getMessage()]
+    np.testing.assert_array_equal(codes, lvl)

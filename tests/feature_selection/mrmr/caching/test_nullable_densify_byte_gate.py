@@ -15,7 +15,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters.mrmr import MRMR
 import mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core as _core
-from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._inputs import _crit_np_dtype
+from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._inputs import _crit_np_dtype, _densify_dtype
 
 
 def _nullable_xy(n: int = 400, seed: int = 0):
@@ -66,7 +66,10 @@ def test_eager_and_per_column_densify_paths_select_identically(monkeypatch):
 
 
 def test_nullable_matches_dense_float64_selection():
-    """The whole point of densification: a nullable frame must select the same as its dense twin at the dtype densification produces (the fit's float dtype, float32 by default)."""
+    """The whole point of densification: a nullable frame must select the same as its dense twin at the dtypes densification produces. Those are per column
+    (``_densify_dtype``): a ``Float64`` column keeps double width, the integer and boolean columns take the fit's float dtype (float32 by default). A twin cast
+    wholesale to float32 holds different values in ``a`` and ``b``, which moved a near-tie between two hinge legs of ``b`` and swapped their order."""
     X, y = _nullable_xy()
-    X_dense = X.astype(_crit_np_dtype())
+    X_dense = X.assign(**{c: X[c].astype(_densify_dtype(X[c])) for c in X.columns})
+    assert X_dense["a"].dtype == np.float64 and X_dense["c"].dtype == _crit_np_dtype()
     assert _fit_support(X, y) == _fit_support(X_dense, y)
