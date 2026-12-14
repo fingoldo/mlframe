@@ -28,6 +28,7 @@ import pytest
 from py_ci_shared.code_audit_meta import assert_no_new_code_audit_findings
 
 import mlframe
+from tests.test_meta import _memory_governor as governor
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_code_audit_baseline.json"
@@ -47,9 +48,12 @@ def test_no_new_code_audit_findings(request):
     # Reviewed false positives, accepted in the baseline (the scanner cannot see these raises):
     #   bare_except utils/daemon_task.py -- ``except BaseException`` forwards the exception to the future and re-raises any non-``Exception``, so nothing is swallowed.
     #   unraised_exception_class feature_selection/filters/_linear_cv_loss.py -- ``_DeviceFitFallbackError`` is raised as ``raise fallback_error()`` in _usability_greedy_clf_batched.py via the parameter.
-    assert_no_new_code_audit_findings(
-        root=MLFRAME_DIR,
-        baseline_path=_BASELINE_PATH,
-        exclude_dirs=_EXCLUDE_DIRS,
-        request=request,
-    )
+    try:
+        assert_no_new_code_audit_findings(
+            root=MLFRAME_DIR,
+            baseline_path=_BASELINE_PATH,
+            exclude_dirs=_EXCLUDE_DIRS,
+            request=request,
+        )
+    finally:
+        governor.give_back_heap()

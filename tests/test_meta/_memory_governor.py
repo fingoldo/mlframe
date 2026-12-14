@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import gc
 import os
+import sys
 import time
 from collections.abc import Callable
 from typing import Optional
@@ -84,6 +85,28 @@ def audit_workers_cap() -> Optional[int]:
     if assumed is None:
         return None
     return max(1, (assumed - RESERVE_BYTES) // (2 * 2**30))
+
+
+def give_back_heap() -> None:
+    """Return the memory a heavy test has freed to the operating system.
+
+    A serial code-audit scan leaves about 3 GB of freed heap in the process, resident until something trims it, so every later test of the session runs that much higher.
+    """
+    import ctypes
+    import gc
+
+    release_all()
+    gc.collect()
+    try:
+        if sys.platform == "win32":
+            # Without the argument types the 64-bit process handle is cut to an int and the call does nothing.
+            ctypes.windll.kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            ctypes.windll.psapi.EmptyWorkingSet.argtypes = [ctypes.c_void_p]
+            ctypes.windll.psapi.EmptyWorkingSet(ctypes.windll.kernel32.GetCurrentProcess())
+        else:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # best-effort: no libc / psapi to ask, the memory is then returned when the process exits
+        return
 
 
 def _start_rss() -> int:

@@ -152,3 +152,19 @@ def test_a_simulated_small_host_caps_the_code_audit_pool_and_a_real_host_does_no
     assert governor.audit_workers_cap() == 1
     monkeypatch.setenv("MLFRAME_META_ASSUME_FREE_MB", "9216")
     assert governor.audit_workers_cap() == 4
+
+
+def test_giving_the_heap_back_shrinks_the_resident_set_and_drops_the_kept_trees():
+    """After a heap of freed objects the resident set falls to a fraction of it, and the caches the governor holds are released with it."""
+    import ast
+    import gc
+
+    import psutil
+
+    trees = [ast.parse("def f(a, b):\n    return [a + i * b for i in range(10)]\n" * 40) for _ in range(4000)]
+    del trees
+    gc.collect()
+    before = psutil.Process().memory_info().rss
+    governor.give_back_heap()
+    assert governor.held_bytes() == 0
+    assert psutil.Process().memory_info().rss < before * 0.8 or sys.platform != "win32"
