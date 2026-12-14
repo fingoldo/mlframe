@@ -17,7 +17,7 @@ def _columns() -> list:
 
 
 def test_block_upload_equals_the_column_fill(monkeypatch):
-    """One transfer for the block (two device launches) and the per-column fill give the same C-contiguous matrix; the block path makes a single host-to-device transfer."""
+    """One transfer for the block (two device launches) and the per-column fill (taken when the block does not fit the device room) give the same C-contiguous matrix; the block path makes a single host-to-device transfer."""
     cols = _columns()
     transfers = []
     real = cp.asarray
@@ -31,7 +31,9 @@ def test_block_upload_equals_the_column_fill(monkeypatch):
     monkeypatch.setattr(cp, "asarray", spy)
     block = mod._upload_columns(cp, cols, np.float32)
     assert transfers == [(5, 2000)]
-    monkeypatch.setattr(mod, "_BLOCK_UPLOAD_FRACTION", 0.0)
+    from mlframe.feature_selection.filters import _device_sort_safe
+
+    monkeypatch.setattr(_device_sort_safe, "device_room", lambda _cp: 0)  # the block's two copies do not fit: the column-by-column fill
     transfers.clear()
     filled = mod._upload_columns(cp, cols, np.float32)
     assert len(transfers) == 5

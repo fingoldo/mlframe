@@ -108,3 +108,32 @@ def test_cells_built_inside_the_routing_block_equal_the_separate_build_and_cross
         assert set(sink[col]) == set(cells)
         for name, v in cells.items():
             np.testing.assert_array_equal(sink[col][name], v)
+
+
+def test_routable_columns_of_a_single_block_equal_the_per_column_tests():
+    """The one-pass eligibility of a single float32 block keeps the columns the per-column tests keep (finite, not an integer group key under ``cols_auto``), in the asked order, with
+    their values; a block of another dtype is left to the per-column tests."""
+    from mlframe.feature_selection.filters import _univariate_route_device as rd
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _is_int_as_cat_axis
+
+    rng = np.random.default_rng(7)
+    n = 5000
+    late_nan = rng.standard_normal(n)
+    late_nan[n - 1] = np.nan
+    with_inf = np.round(rng.random(n) * 9)
+    with_inf[9] = np.inf
+    late_frac = np.round(rng.random(n) * 9)
+    late_frac[-1] = 0.5
+    cols = [rng.standard_normal(n), np.round(rng.random(n) * 9), np.round(rng.random(n) * 1000), np.full(n, 1.0), np.round(rng.random(n) * 2), late_nan, with_inf, late_frac]
+    X = pd.DataFrame(np.stack(cols, axis=1).astype(np.float32), columns=[f"c{j}" for j in range(len(cols))])
+    asked = ["c7", "c6", "c5", "c4", "c3", "c2", "c1", "c0"]
+    for auto in (True, False):
+        want = [c for c in asked if np.isfinite(X[c].to_numpy()).all() and not (auto and _is_int_as_cat_axis(X[c].to_numpy()))]
+        found = rd._routable_columns(X, asked, auto)
+        assert found is not None, "a single float32 block was not read in one pass"
+        names, values = found
+        assert names == want, auto
+        for name, v in zip(names, values):
+            np.testing.assert_array_equal(v, X[name].to_numpy())
+    assert "c1" in want and "c1" not in rd._routable_columns(X, asked, True)[0], "the integer group key decides nothing here"
+    assert rd._routable_columns(X.astype(np.float64), asked, True) is None
