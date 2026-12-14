@@ -12,8 +12,10 @@ needs_cuda = pytest.mark.skipif(not cuda_available(), reason="needs a CUDA devic
 
 
 def test_registered_with_four_placements():
-    """The null maxima entry is swept in every placement."""
-    assert K._NULL_SPEC is not None and tuple(K._NULL_SPEC.residencies) == F.SWEEP_PLACEMENTS
+    """The null maxima entry is swept in every placement where cupy imports, and in host/host alone where it does not (macOS, CPU-only installs)."""
+    want = F.SWEEP_PLACEMENTS if F._cupy_usable() else (("host", "host"),)
+    assert len(F.SWEEP_PLACEMENTS) == 4
+    assert K._NULL_SPEC is not None and tuple(K._NULL_SPEC.residencies) == want
 
 
 @needs_cuda

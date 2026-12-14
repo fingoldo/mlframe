@@ -329,8 +329,30 @@ def _quantile_bin_sorted_njit(x: np.ndarray, n_bins: int) -> np.ndarray:
     continuous AND tie-heavy synthetic columns - within noise to a modest ~20%% on this one sort step, accepted for a correctness fix (this function was never a
     documented-arbitrary-tie-order contract; nothing should have depended on quicksort's specific, unspecified tie behaviour)."""
     n = x.shape[0]
-    # NaN is keyed as +inf so it sorts last, as in numpy and cupy; the stable sort keeps NaN rows in row order.
-    sort_idx = np.argsort(np.where(np.isnan(x), np.inf, x), kind="mergesort")
+    # NaN rows go last in row order, as in numpy and cupy. Only the finite rows reach the stable sort: an earlier form keyed NaN as +inf through
+    # np.where and sorted the whole column, which crashed (SIGSEGV/SIGBUS) and misplaced rows on macOS arm64 CI with numba 0.68 on columns with NaN.
+    n_nan = 0
+    for i in range(n):
+        if x[i] != x[i]:
+            n_nan += 1
+    n_fin = n - n_nan
+    fin_idx = np.empty(n_fin, dtype=np.int64)
+    fin_val = np.empty(n_fin, dtype=np.float64)  # Intentional float64: the sort keys are the column's own double values
+    sort_idx = np.empty(n, dtype=np.int64)
+    f = 0
+    q = n_fin
+    for i in range(n):
+        v = x[i]
+        if v != v:
+            sort_idx[q] = i
+            q += 1
+        else:
+            fin_idx[f] = i
+            fin_val[f] = v
+            f += 1
+    order = np.argsort(fin_val, kind="mergesort")
+    for p in range(n_fin):
+        sort_idx[p] = fin_idx[order[p]]
     # Tie rule: a run of equal values is one group and takes the bin of its first sorted position, so no value is split
     # across bins. Every rank binner (CPU njit, CPU sorted reference, GPU) follows this rule.
     bin_of_pos = np.empty(n, dtype=np.int32)
