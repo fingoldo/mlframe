@@ -53,6 +53,10 @@ def test_compacted_pickle_keeps_the_replay_state_and_output_recipes(fitted):
         assert PAYLOAD_STRIPPED_KEY not in r.extra
     assert any(PAYLOAD_STRIPPED_KEY in r.extra for r in restored._produced_recipes_ if r.name not in output)
     assert any(PAYLOAD_STRIPPED_KEY not in r.extra for r in sel._produced_recipes_), "the live estimator must keep its payloads"
+    for key in ("fe_execution_log_", "_fe_rejection_records_", "fe_family_wall_", "signature"):
+        assert repr(getattr(restored, key)) == repr(getattr(sel, key)), key  # repr: NaN fields compare unequal under ==
+    for key in ("fe_rejection_ledger_", "fe_provenance_"):
+        pd.testing.assert_frame_equal(getattr(restored, key), getattr(sel, key))
     pd.testing.assert_frame_equal(restored.transform(X), out)
 
 

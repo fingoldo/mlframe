@@ -8,6 +8,9 @@ Two fitted attributes made the pickle scale with the training rows although ``tr
   its name and kind (``fe_provenance_``, the family counts), but some kinds carry a copy of a training column (``rankgauss`` keeps the whole sorted column). The array
   payload of a dropped recipe is left out of the pickle; the recipes that reach the output (``_engineered_recipes_``) are pickled whole.
 
+The fit's diagnostic logs (execution log, rejection records / ledger, provenance, family wall times) are repetitive dicts and frames: they are pickled as one
+zlib-compressed blob each and restored on load, value for value.
+
 Also, ``sufficient_summary_.residual`` (one float per training row, consumed inside the fit's FE loop) is left out, and the two equal parameter tuples of ``signature`` are
 pickled as one object.
 """
@@ -15,6 +18,7 @@ pickled as one object.
 from __future__ import annotations
 
 import dataclasses
+import pickle  # nosec B403 - re-reads only bytes this module wrote into the estimator's own pickle
 import zlib
 from typing import Any
 
@@ -100,9 +104,46 @@ def _compact_row_sized_extras(state: dict) -> None:
         state["signature"] = (*sig[:-1], sig[-2])
 
 
+#: Read-only fit diagnostics that are stored compressed (each restored on load to an equal object).
+_DIAGNOSTIC_ATTRS = ("fe_execution_log_", "_fe_rejection_records_", "fe_rejection_ledger_", "fe_provenance_", "fe_family_wall_")
+#: A diagnostic smaller than this pickled is kept as is (compression would not pay for the wrapper).
+_PACK_MIN_BYTES = 2048
+
+
+class PackedObject:
+    """One attribute value pickled and zlib-compressed; :meth:`unpack` gives back an equal object."""
+
+    __slots__ = ("blob",)
+
+    def __init__(self, blob: bytes) -> None:
+        self.blob = blob
+
+    def __getstate__(self) -> bytes:
+        return self.blob
+
+    def __setstate__(self, state: bytes) -> None:
+        self.blob = state
+
+    def unpack(self) -> Any:
+        """The original value."""
+        return pickle.loads(zlib.decompress(self.blob))  # nosec B301 - bytes written by compact_pickle_state for this estimator
+
+
+def _pack_diagnostics(state: dict) -> None:
+    """Replace each large diagnostic attribute in ``state`` by its compressed pickle."""
+    for key in _DIAGNOSTIC_ATTRS:
+        val = state.get(key)
+        if val is None or isinstance(val, PackedObject):
+            continue
+        raw = pickle.dumps(val, protocol=pickle.HIGHEST_PROTOCOL)
+        if len(raw) >= _PACK_MIN_BYTES:
+            state[key] = PackedObject(zlib.compress(raw, 6))
+
+
 def compact_pickle_state(state: dict) -> None:
     """Pack the replay codes, strip the payload of dropped produced recipes and leave out row-sized diagnostics in ``state`` (a copy of ``__dict__`` about to be pickled)."""
     _compact_row_sized_extras(state)
+    _pack_diagnostics(state)
     replay = state.get("_stability_replay_state_")
     if isinstance(replay, dict):
         state["_stability_replay_state_"] = _map_replay(replay, _narrow_codes)
@@ -114,7 +155,10 @@ def compact_pickle_state(state: dict) -> None:
 
 
 def restore_pickle_state(state: dict) -> None:
-    """Unpack the replay codes packed by :func:`compact_pickle_state` on load (stripped recipe payloads and the residual stay out)."""
+    """Unpack the replay codes and diagnostics packed by :func:`compact_pickle_state` on load (stripped recipe payloads and the residual stay out)."""
+    for key in _DIAGNOSTIC_ATTRS:
+        if isinstance(state.get(key), PackedObject):
+            state[key] = state[key].unpack()
     replay = state.get("_stability_replay_state_")
     if isinstance(replay, dict):
         state["_stability_replay_state_"] = _map_replay(replay, _widen_codes)
