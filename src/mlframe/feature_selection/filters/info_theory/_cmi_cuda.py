@@ -84,11 +84,14 @@ def _cmi_forder_enabled() -> bool:
     return _os_thr.environ.get("MLFRAME_CMI_FORDER", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
-def _cmi_forder_view(factors_data: np.ndarray) -> np.ndarray:
+def _cmi_forder_view(factors_data: np.ndarray, *, create: bool = True) -> np.ndarray:
     """Return a column-contiguous (F-order) copy of ``factors_data``, cached per fit.
 
     Bit-identical to the input (same values, same shape, same column indexing) but with contiguous column reads for the melt. Returns the input unchanged when
     already F-contiguous, when disabled, when not a 2-D array, or when the copy would exceed ``MLFRAME_CMI_FORDER_MAX_MB``.
+
+    ``create=False``: only an existing copy is returned (else the input): for a caller that reads a column or two of the matrix, where making the copy (21 ms at 30000 x 1119) costs
+    more than the strided reads it saves.
     """
     import weakref
     if not _cmi_forder_enabled():
@@ -104,6 +107,8 @@ def _cmi_forder_view(factors_data: np.ndarray) -> np.ndarray:
         ent = _FORDER_CACHE.get(key)
         if ent is not None and ent[0]() is factors_data:
             return np.asarray(ent[1])
+        if not create:
+            return factors_data
         # Purge entries whose original array has been GC'd (frees their cached F-copy; also clears any recycled-id collision) before inserting the fresh one.
         dead = [k for k, v in _FORDER_CACHE.items() if v[0]() is None]
         for k in dead:
