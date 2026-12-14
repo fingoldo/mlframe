@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 import itertools
 import logging
+import re
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.utils.log_throttle import log_throttle
 
@@ -329,6 +330,28 @@ def ledger_rows(records: Any) -> list:
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
 
 
+_INT_TUPLE_TEXT = re.compile(r"\((-?\d+(?:, -?\d+)*),?\)")
+
+
+def _wanted_int_tuples(wanted: "set[str]") -> "set[tuple] | None":
+    """The tuples of integers whose ``str`` is a wanted text, or ``None`` when some wanted text could be the ``str`` of a plain tuple of other values.
+
+    A text no plain tuple prints is skipped: a tuple of two or more items prints ", " between them, a 1-tuple ends in ",)", the empty one is "()"; ``(c__add__a)`` is none of them.
+    """
+    out = set()
+    for w in wanted:
+        if not w.startswith("(") or (", " not in w and not w.endswith(",)") and w != "()"):
+            continue
+        m = _INT_TUPLE_TEXT.fullmatch(w)
+        if m is None:
+            return None
+        t = tuple(int(v) for v in m.group(1).split(", "))
+        if repr(t) != w:  # the canonical text only ("(01, 2)" is not one)
+            return None
+        out.add(t)
+    return out
+
+
 def last_gate_by_candidate(records: Any, wanted: "set[str] | None" = None) -> "dict[str, str]":
     """``{candidate: last gate that rejected it}`` over ``records``; a :class:`PairRejection` contributes its candidate and gate without writing out the rest of its row.
 
@@ -337,12 +360,21 @@ def last_gate_by_candidate(records: Any, wanted: "set[str] | None" = None) -> "d
     no output name matches."""
     last: "dict[str, str]" = {}
     pairs_wanted = wanted is None or any(w.startswith("(") for w in wanted)
+    # a wanted text that is a printed tuple of integers is matched by the tuple first (a hash lookup), so a pair is formatted only when it can be one: the names of engineered columns
+    # also start with "(" (``(c__add__a)``) and made every pair of the screen formatted; ``None`` when some wanted text could print a tuple of other values (every pair is formatted then)
+    pair_tuples = _wanted_int_tuples(wanted) if wanted is not None and pairs_wanted else None
     for r in records or ():
         if type(r) is PairRejection:
-            if pairs_wanted and r.gate:
-                key = str(r.pair)
+            if pairs_wanted and r[1]:
+                if pair_tuples is not None and type(r[0]) is tuple:  # a plain tuple prints as one of the wanted integer tuples only when it equals it
+                    try:
+                        if r[0] not in pair_tuples:
+                            continue
+                    except TypeError:  # an unhashable item: formatted below
+                        pass
+                key = str(r[0])
                 if wanted is None or key in wanted:
-                    last[key] = str(r.gate)
+                    last[key] = str(r[1])
         elif isinstance(r, dict) and r.get("gate") and r.get("candidate") is not None:
             key = str(r["candidate"])
             if wanted is None or key in wanted:

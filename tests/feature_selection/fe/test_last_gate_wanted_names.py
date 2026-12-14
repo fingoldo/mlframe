@@ -30,3 +30,31 @@ def test_the_restricted_map_equals_the_full_map_on_the_wanted_names():
     for wanted in ({"a__mul__b", "zz"}, {"(0, 1)", "c__div__d"}, set()):
         got = last_gate_by_candidate(records, wanted)
         assert got == {k: v for k, v in full.items() if k in wanted}, (wanted, got)
+
+
+def test_an_engineered_name_in_parentheses_does_not_format_every_pair(monkeypatch):
+    """A wanted engineered name that starts with "(" (``(c__add__a)``) next to a pair's text: the map equals the full map's entries, and only the wanted pair is formatted; a wanted
+    text that could print a tuple of other values (``('x', 'y')``) still finds its entries."""
+    import builtins
+
+    import numpy as np
+
+    from mlframe.feature_selection.filters import _fe_rejection_ledger as led
+
+    est = SimpleNamespace(_fe_rejection_records_=[], fe_rejection_ledger_cap=None)
+    cols = [f"c{i}" for i in range(30)]
+    for i in range(30):
+        for j in range(i + 1, 30):
+            record_pair_rejection(est, (i, j), "pair_floor", 0.01, 0.02, "below floor", 1, cols)
+    record_pair_rejection(est, (np.int64(3), np.int64(4)), "pair_np", 0.0, 0.1, "numpy positions", 1, cols)
+    record_fe_rejection(est, gate="redundancy", candidate="(c__add__a)", operands=(0, 1), operator="add", operand_names="(c, a)", observed=0.9, threshold=0.8, reason="dup", step=2)
+    record_fe_rejection(est, gate="odd", candidate="('x', 'y')", operands=(0, 1), operator="pair", operand_names="(x, y)", observed=0.0, threshold=0.1, reason="text pair", step=2)
+    records = est._fe_rejection_records_
+    full = last_gate_by_candidate(records)
+    for wanted in ({"(c__add__a)", "(2, 7)", "zz"}, {"(c__add__a)", "(3, 4)"}, {"('x', 'y')", "(2, 7)"}, {"(c__add__a)"}, {"(5,)", "()"}):
+        got = last_gate_by_candidate(records, wanted)
+        assert got == {k: v for k, v in full.items() if k in wanted}, (wanted, got)
+    formatted: list = []
+    monkeypatch.setattr(led, "str", lambda v="": (formatted.append(type(v)), builtins.str(v))[1], raising=False)
+    assert last_gate_by_candidate(records, {"(c__add__a)", "(2, 7)"}) == {"(c__add__a)": "redundancy", "(2, 7)": "pair_floor"}
+    assert formatted.count(tuple) == 1, "pairs no wanted name can be were formatted"
