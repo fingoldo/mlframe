@@ -19,7 +19,7 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import logging
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 from numba import get_num_threads
@@ -141,6 +141,56 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     return dropped
 
 
+def removal_losses(columns: np.ndarray, y: np.ndarray, j: int, *, seed: int = 0) -> "tuple[float, float]":
+    """Share of the variance of ``y`` that removing column ``j`` of ``columns`` costs, on the linear and the smooth leg (as ``eliminate`` measures it)."""
+    n = columns.shape[0]
+    folds = np.random.default_rng(seed).permutation(n) % FOLDS
+    y = _standardise(np.asarray(y, dtype=np.float64)[:, None])[:, 0]  # Intentional float64: held-out error statistics of the parsimony pass
+    design = _standardise(columns)
+    smooth = [np.hstack([design[:, [k]], rank_hats(columns[:, k])]) for k in range(columns.shape[1])]
+    variance = max(float(np.var(y)), 1e-300)
+    rest = [k for k in range(columns.shape[1]) if k != j]
+    from ._fe_credit_parsimony_ktc import oof_squared_error_auto
+
+    loss_lin = oof_squared_error_auto(design[:, rest], y, folds).mean() - oof_squared_error_auto(design, y, folds).mean()
+    loss_smooth = oof_squared_error_auto(np.hstack([smooth[k] for k in rest]), y, folds).mean() - oof_squared_error_auto(np.hstack(smooth), y, folds).mean()
+    return float(loss_lin / variance), float(loss_smooth / variance)
+
+
+def raws_orphaned_by_drop(
+    X: Any, labels: list, dropped: "list[int]", columns: "list[np.ndarray]", rows: np.ndarray, target: np.ndarray, floor: float, seed: int, raw_names: "Optional[list[str]]" = None
+) -> "list[str]":
+    """Raw inputs to put back after the elimination: every column of the output that held one was dropped, and the raw itself beside the kept columns is worth at least ``floor`` on both legs.
+
+    The residual rescue prunes a raw operand when engineered columns carry it; this pass then drops those carriers one by one as small next to the credited form, and the input left the
+    selection with no column judging it: on ``y = a**2*b + 0.2*dd`` with outliers ``dd`` went with ``(a__add__dd)``, ``(a__sub__dd)`` and ``rankgauss__dd``. Each carrier mixes ``dd`` with
+    another operand, so each costs less than the raw does: ``dd`` itself beside ``mul(sq0(a),b)`` is 0.16% of the clipped variance, above the floor the residual rescue keeps a raw at (0.1%)."""
+    import pandas as pd
+
+    from ._mrmr_fit_impl._residual_rescue_stage import _raw_sources
+
+    # the fit frame also holds the engineered columns by name: only the caller's input columns are raws
+    raw_set = frozenset(str(c) for c in (X.columns if raw_names is None else raw_names))
+    gone = set(dropped)
+    kept_idx = [k for k in range(len(labels)) if k not in gone]
+    held = frozenset().union(*(_raw_sources(labels[k][1], raw_set) for k in kept_idx))
+    orphans = sorted(frozenset().union(*(_raw_sources(labels[k][1], raw_set) for k in gone)) - held)
+    restored: "list[str]" = []
+    for name in orphans:
+        if name not in X.columns or not pd.api.types.is_numeric_dtype(X[name].dtype):
+            continue
+        # Intentional float64: held-out error statistics of the parsimony pass
+        raw = np.asarray(X[name].to_numpy(), dtype=np.float64)[rows]
+        if not np.isfinite(raw).all():
+            continue
+        matrix = stack_columns([*(columns[k][rows] for k in kept_idx), raw])
+        loss_lin, loss_smooth = removal_losses(matrix, target, matrix.shape[1] - 1, seed=seed)
+        logger.debug("credit parsimony: raw %r, whose carriers were all dropped, is worth %.5f (linear head), %.5f (smooth head) of the variance; the floor is %.5f", name, loss_lin, loss_smooth, floor)
+        if loss_lin >= floor and loss_smooth >= floor:
+            restored.append(name)
+    return restored
+
+
 def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, classes_y: Any, y: Any, verbose: int = 0) -> "tuple[bool, list]":
     """Remove the columns the credited forms make redundant; ``(changed, selected_vars)``. A no-op unless a credit fired in this fit and the target is continuous."""
     import pandas as pd
@@ -195,6 +245,10 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         target = y_cont[rows].astype(np.float64)
         logger.debug("credit parsimony design: %s; removable: %s", [lab[1] for lab in labels], [labels[j][1] for j in removable])
         dropped = eliminate(stack_columns([c[rows] for c in columns]), target, removable, seed=int(getattr(self, "random_seed", 0) or 0))
+        floor = float(getattr(self, "fe_residual_rescue_operand_min_linear_gain", R2_DROP))
+        names_in = getattr(self, "feature_names_in_", None)
+        input_names = [str(c) for c in names_in] if names_in is not None else None
+        restored = raws_orphaned_by_drop(X, labels, dropped, columns, rows, target, floor, int(getattr(self, "random_seed", 0) or 0), input_names) if dropped else []
     except Exception as exc:  # never let the optional pass break a fit
         log_throttle(logger, "credit_parsimony.failed", logging.WARNING, "credit parsimony skipped (%s: %s)", type(exc).__name__, exc)
         return False, selected_vars
@@ -202,16 +256,22 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         return False, selected_vars
     raw_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
     eng_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
+    col_pos = {str(c): i for i, c in enumerate(cols)}
+    restored_idx = [col_pos[name] for name in restored if name in col_pos]
+    if restored:
+        logger.info("MRMR credit parsimony: kept raw column(s) %s, every output column that carried them was dropped and each one alone still explains the target.", restored)
     if verbose:
         logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(raw_to_drop | eng_to_drop))
     keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in eng_to_drop]
     self._engineered_recipes_ = [self._engineered_recipes_[i] for i in keep_pos]
     self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in eng_to_drop]
     new_selected = [v for v in selected_vars if str(cols[int(v)]) not in raw_to_drop]
+    new_selected += [i for i in restored_idx if i not in {int(v) for v in new_selected}]
     # the raw columns the passes before this one re-attached live in ``support_`` only (the list this pass is handed does not hold them): the support is edited, not replaced by that list, or every
     # re-attached raw operand went with the first engineered column dropped here
     current = getattr(self, "support_", None)
     kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in raw_to_drop]
+    kept_support += [i for i in restored_idx if i not in kept_support]
     self.support_ = np.array(kept_support, dtype=np.int64)
     self.n_features_ = len(kept_support) + len(self._engineered_recipes_)
     return True, new_selected

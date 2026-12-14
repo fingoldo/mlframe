@@ -136,6 +136,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 - MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
 - SIR direction features of MRMR no longer mix in noise columns whose loading is estimation noise.
+- MRMR no longer loses a small real input term when the engineered columns that carried it are pruned as redundant with a credited form.
 - MRMR selection depended on free RAM (the low-memory path skipped vetoes) and on `PYTHONHASHSEED`.
 - MRMR's fit cache could return another fit's `support_` after a refit or when a fingerprint could not be computed.
 - GPU unary operators returned inf at 0 (`reciproc`, `invsquared`, `invqubed`, `invcbrt`, `invsqrt`) and 0 for NaN (`sign`, `signed`); device unaries now match the host.
