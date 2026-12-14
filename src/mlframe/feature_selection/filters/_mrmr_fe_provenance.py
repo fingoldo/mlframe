@@ -400,7 +400,7 @@ def _final_feature_order(mrmr_self: Any) -> list[str]:
     return names
 
 
-def _output_membership(mrmr_self: Any) -> "tuple[set | None, dict]":
+def _output_membership(mrmr_self: Any, final_names: "Any" = None) -> "tuple[set | None, dict]":
     """``(names of the fitted output, {candidate: last gate that rejected it})``; ``(None, {})`` when the output names are not available yet.
 
     ``support_rank`` is the position in the greedy screen and says nothing about the finished selection (the residual rescue and the later passes add and remove columns), so the frame also
@@ -413,7 +413,9 @@ def _output_membership(mrmr_self: Any) -> "tuple[set | None, dict]":
         return None, {}
     from ._fe_rejection_ledger import last_gate_by_candidate
 
-    return names, last_gate_by_candidate(getattr(mrmr_self, "_fe_rejection_records_", None))
+    # only the rows that did not reach the output read the map
+    wanted = None if final_names is None else {str(n) for n in final_names} - names
+    return names, last_gate_by_candidate(getattr(mrmr_self, "_fe_rejection_records_", None), wanted)
 
 
 def compute_fe_provenance(mrmr_self: Any) -> pd.DataFrame:
@@ -446,7 +448,7 @@ def compute_fe_provenance(mrmr_self: Any) -> pd.DataFrame:
     _roster_sets = _build_roster_membership_sets(mrmr_self)
     _rank_index = _greedy_rank_index(predictors)
 
-    in_output, last_gate = _output_membership(mrmr_self)
+    in_output, last_gate = _output_membership(mrmr_self, final_names)
     from ._fe_group_counts import fe_step_of
 
     step_of = fe_step_of(mrmr_self)

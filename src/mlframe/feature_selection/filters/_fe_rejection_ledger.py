@@ -329,15 +329,24 @@ def ledger_rows(records: Any) -> list:
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
 
 
-def last_gate_by_candidate(records: Any) -> "dict[str, str]":
-    """``{candidate: last gate that rejected it}`` over ``records``; a :class:`PairRejection` contributes its candidate and gate without writing out the rest of its row."""
+def last_gate_by_candidate(records: Any, wanted: "set[str] | None" = None) -> "dict[str, str]":
+    """``{candidate: last gate that rejected it}`` over ``records``; a :class:`PairRejection` contributes its candidate and gate without writing out the rest of its row.
+
+    ``wanted``: the only candidates the caller will look up (the map then holds no others). A pair rejection's candidate is the text of a tuple of column positions (``"(12, 45)"``), so it is
+    formatted only when a wanted name could be one: formatting every pair of a wide screen (hundreds of thousands) was a second of host time at the end of a 100000 x 1000 fit, for keys
+    no output name matches."""
     last: "dict[str, str]" = {}
+    pairs_wanted = wanted is None or any(w.startswith("(") for w in wanted)
     for r in records or ():
         if type(r) is PairRejection:
-            if r.gate:
-                last[str(r.pair)] = str(r.gate)
+            if pairs_wanted and r.gate:
+                key = str(r.pair)
+                if wanted is None or key in wanted:
+                    last[key] = str(r.gate)
         elif isinstance(r, dict) and r.get("gate") and r.get("candidate") is not None:
-            last[str(r["candidate"])] = str(r["gate"])
+            key = str(r["candidate"])
+            if wanted is None or key in wanted:
+                last[key] = str(r["gate"])
     return last
 
 
