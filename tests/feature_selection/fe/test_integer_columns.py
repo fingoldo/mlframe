@@ -130,9 +130,11 @@ def test_a_single_block_frame_is_checksummed_in_one_pass_with_the_per_column_val
     assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]
     looked_up: list = []
     evaluated: list = []
-    real_get, real_test = pd.DataFrame.__getitem__, ic.is_integer_like_col
+    real_get, real_test, real_batch = pd.DataFrame.__getitem__, ic.is_integer_like_col, ic._integer_like_verdicts
     monkeypatch.setattr(pd.DataFrame, "__getitem__", lambda self, key: (looked_up.append(key), real_get(self, key))[1])
     monkeypatch.setattr(ic, "is_integer_like_col", lambda x: (evaluated.append(1), real_test(x))[1])
+    # a single float block is evaluated in one pass over its missing columns: each column handed to it counts as one evaluation
+    monkeypatch.setattr(ic, "_integer_like_verdicts", lambda M, cols: (evaluated.extend(cols), real_batch(M, cols))[1])
     assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]
     assert not looked_up and not evaluated, "the repeat call did not read the remembered answer from the block checksums"
     sampled = set(np.linspace(0, 4999, num=64).astype(np.int64).tolist())
@@ -140,3 +142,44 @@ def test_a_single_block_frame_is_checksummed_in_one_pass_with_the_per_column_val
     X.iloc[row, 1] = 0.5  # off the fingerprint rows: only the whole-column checksum sees it
     assert ic.eligible_integer_columns(X) == ["a", "b", "c", "e", "f"]  # one noisy value keeps b an integer-like column
     assert len(evaluated) == 1, "only the changed column is evaluated again"
+
+
+def test_a_float_block_is_classified_in_one_pass_with_the_per_column_verdicts(monkeypatch):
+    """The batch verdicts of a float block equal ``is_integer_like_col`` per column (exact, late fractional value, noisy, too noisy, constant, all-NaN, NaN / inf rows, an
+    integer head over a continuous tail, below the minimum of finite rows) for both dtypes, both memory orders and row counts on either side of the decision subsample;
+    ``eligible_integer_columns`` takes that path for a single float block."""
+    rng = np.random.default_rng(11)
+
+    def columns(n):
+        """The eleven test columns at ``n`` rows, side by side."""
+        late = np.round(rng.random(n) * 9)
+        late[n - 5] = 0.5
+        holes = np.round(rng.random(n) * 9)
+        holes[::3] = np.nan
+        head = rng.standard_normal(n)
+        head[:2500] = np.round(head[:2500])
+        with_inf = np.round(rng.random(n) * 9) + rng.normal(0, 0.01, n)
+        with_inf[5] = np.inf
+        return np.stack(
+            [rng.standard_normal(n), np.round(rng.standard_normal(n) * 5), np.round(rng.standard_normal(n) * 5) + rng.normal(0, 0.01, n),
+             np.round(rng.standard_normal(n) * 5) + rng.normal(0, 0.2, n), np.full(n, 3.0), np.full(n, np.nan), late, holes, head, with_inf,
+             np.full(n, 2.0) + rng.normal(0, 0.01, n)],
+            axis=1,
+        )
+
+    for n in (30, 60, 2000, 20000, 20001, 50003):
+        for dt in (np.float32, np.float64):
+            M = columns(n).astype(dt)
+            want = [ic.is_integer_like_col(np.ascontiguousarray(M[:, j])) for j in range(M.shape[1])]
+            for layout in (np.asfortranarray(M), np.ascontiguousarray(M)):
+                assert ic._integer_like_verdicts(layout, list(range(M.shape[1]))) == want, (n, dt, layout.flags.c_contiguous)
+    assert any(want) and not all(want)
+
+    X = pd.DataFrame(columns(5000).astype(np.float32), columns=[f"c{j}" for j in range(11)])
+    want_cols = [c for c in X.columns if ic.is_integer_like_col(np.asarray(X[c]))]
+    per_column: list = []
+    real = ic.is_integer_like_col
+    monkeypatch.setattr(ic, "is_integer_like_col", lambda x: (per_column.append(1), real(x))[1])
+    ic._cache.clear()
+    assert ic.eligible_integer_columns(X) == want_cols
+    assert not per_column, "a single float block took the per-column test instead of the batch verdicts"

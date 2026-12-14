@@ -65,6 +65,58 @@ def is_integer_like_col(x: np.ndarray) -> bool:
     return bool(float(np.mean(np.abs(finite - rounded))) <= NEAR_INT_MEAN_DIST and rounded.max() > rounded.min())
 
 
+@njit(parallel=True, cache=True, nogil=True)
+def _integer_like_verdicts_njit(M, cols, head_rows, step, min_rows, mean_dist, out):  # pragma: no cover - njit
+    """``is_integer_like_col(M[:, cols[t]])`` into ``out[t]`` for a float matrix, one column per thread: the head probe and the full exactness pass of ``is_integer_col``, then the
+    mean distance to the nearest integer and the spread of the rounded values over every ``step``-th row (accumulated in double)."""
+    n = M.shape[0]
+    for t in prange(cols.size):
+        j = cols[t]
+        exact = True
+        for i in range(min(head_rows, n)):
+            v = M[i, j]
+            if np.isfinite(v) and v != np.floor(v):
+                exact = False
+                break
+        if exact:
+            seen = False
+            for i in range(n):
+                v = M[i, j]
+                if np.isfinite(v):
+                    seen = True
+                    if v != np.floor(v):
+                        exact = False
+                        break
+            if exact and seen:
+                out[t] = True
+                continue
+        cnt = 0
+        dist = 0.0
+        lo = np.inf
+        hi = -np.inf
+        for i in range(0, n, step):
+            v = M[i, j]
+            if np.isfinite(v):
+                r = np.rint(v)
+                dist += abs(v - r)
+                cnt += 1
+                lo = min(lo, r)
+                hi = max(hi, r)
+        out[t] = cnt >= min_rows and dist / cnt <= mean_dist and hi > lo
+
+
+def _integer_like_verdicts(M: np.ndarray, cols: "Sequence[int]") -> "list[bool]":
+    """``[is_integer_like_col(M[:, j]) for j in cols]`` for a float32 / double matrix in one parallel pass (0.3 ms of numpy calls per column before, 1000 columns per sweep)."""
+    n = M.shape[0]
+    step = int(np.ceil(n / NEAR_INT_DECISION_ROWS)) if n > NEAR_INT_DECISION_ROWS else 1
+    out = np.zeros(len(cols), dtype=np.bool_)
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    with parallel_kernel_entry():
+        _integer_like_verdicts_njit(M, np.asarray(cols, dtype=np.int64), _EXACT_PROBE_ROWS, step, NEAR_INT_MIN_ROWS, NEAR_INT_MEAN_DIST, out)
+    return [bool(v) for v in out.tolist()]
+
+
 def to_int64(x: Any) -> np.ndarray:
     """The column as int64 codes: floats are ROUNDED to the nearest integer (a noisy integer column), not truncated; exact integers are unchanged."""
     a = np.asarray(x)
@@ -177,6 +229,11 @@ def eligible_integer_columns(X: Any, cols: Optional[Sequence[str]] = None) -> li
                 _cache.popitem(last=False)  # evict-ok: a miss only recomputes the per-column answers, nothing is pending in an evicted entry
         else:
             _cache.move_to_end(key)
+        batch: "dict[str, bool]" = {}
+        if sums is not None and M is not None and M.dtype in (np.float32, np.float64):
+            missing = [c for c in wanted if known.get(c) is None or known[c][0] != sums[c]]
+            if missing:
+                batch = dict(zip(missing, _integer_like_verdicts(M, [pos[c] for c in missing])))
         result = []
         for c in wanted:
             # the frame fingerprint samples 64 rows, so a frame that agrees there but differs elsewhere reaches this entry: the verdict is kept with the checksum of the whole column it was computed on
@@ -188,7 +245,8 @@ def eligible_integer_columns(X: Any, cols: Optional[Sequence[str]] = None) -> li
                 checksum = sums[c]
             hit = known.get(c)
             if hit is None or hit[0] != checksum:
-                hit = known[c] = (checksum, is_integer_like_col(np.asarray(X[c]) if values is None else values))
+                verdict = batch[c] if c in batch else is_integer_like_col(np.asarray(X[c]) if values is None else values)
+                hit = known[c] = (checksum, verdict)
             if hit[1]:
                 result.append(c)
     return result
