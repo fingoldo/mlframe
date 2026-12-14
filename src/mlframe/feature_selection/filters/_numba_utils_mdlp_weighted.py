@@ -15,7 +15,7 @@ import numpy as np
 from numba import njit, prange
 
 from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _unit_permutation_null_njit, _xlogx_count
-from ._numba_utils_cross_module import _analytic_p_value
+from ._numba_utils_gamma import _analytic_p_value
 from ._numba_utils_split_edge import _edge_between
 
 

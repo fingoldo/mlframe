@@ -9,44 +9,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from ._numba_utils_shuffle import shuffle_labels_into
-
-
-@njit(cache=True, nogil=True)
-def _accept_split_serial(
-    x_i: np.ndarray, y_i: np.ndarray, n_classes: int, gain: float, min_split_size: int, n_permutations: int, base_seed: int, alpha: float
-) -> bool:
-    """Per-node permutation test (serial twin of ``_mdlp_permutation_batch_njit``): accept when the observed gain exceeds the
-    ``ceil((1 - alpha) * B) - 1`` order statistic of the null gains, seeded per permutation.
-
-    The draws are ``shuffle_labels_into`` seeded ``base_seed + p``, the same call ``_mdlp_permutation_batch_njit`` makes, so the two stay draw-for-draw identical by construction and no
-    thread-local numba RNG is touched."""
-    ni = x_i.shape[0]
-    q_idx = min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1)
-    q_idx = max(0, q_idx)
-    # gain > sorted_null[q_idx] holds exactly when at most (n_permutations - 1 - q_idx) draws reach the gain, so the scan stops as soon as
-    # that many draws have reached it: the decision is the same as sorting all draws, and each draw is seeded on its own.
-    max_reach = n_permutations - 1 - q_idx
-    reach = 0
-    y_perm = np.empty(ni, dtype=np.int64)
-    for p in range(n_permutations):
-        shuffle_labels_into(y_i, y_perm, base_seed + p)
-        _, g, _, _, _ = _mdlp_best_split_njit(x_i, y_perm, n_classes, min_split_size)
-        if g >= gain:
-            reach += 1
-            if reach > max_reach:
-                return False
-    return True
-
-
-@njit(cache=True, nogil=True)
-def _analytic_p_value(mi: float, n: int, n_classes: int) -> float:
-    """G-test tail of a 2 x n_classes table (df = n_classes - 1), as ``analytic_mi_null`` computes it."""
-    df = n_classes - 1
-    if df <= 0 or n <= 0 or mi <= 0.0:
-        return 1.0
-    p = _gammaincc_nb(0.5 * df, 0.5 * 2.0 * float(n) * mi)
-    return min(1.0, max(0.0, float(p)))
+from ._numba_utils_gamma import _analytic_p_value, _gammaincc_nb  # noqa: F401 -- re-exported: importers and patch targets keep this path
 
 
 @njit(cache=True, nogil=True)
@@ -271,44 +234,6 @@ def _full_conditional_shuffle_ipf(
 
 
 @njit(cache=True, nogil=True)
-def _gammaincc_nb(a: float, x: float) -> float:
-    """Regularised upper incomplete gamma Q(a, x); the chi-square survival is Q(df/2, g/2). Matches scipy to ~3e-14."""
-    if x <= 0.0:
-        return 1.0
-    gln = math.lgamma(a)
-    if x < a + 1.0:
-        ap = a
-        s = 1.0 / a
-        d = s
-        for _ in range(10000):
-            ap += 1.0
-            d *= x / ap
-            s += d
-            if abs(d) < abs(s) * 1e-16:
-                break
-        return 1.0 - s * math.exp(-x + a * math.log(x) - gln)
-    b = x + 1.0 - a
-    c = 1.0 / 1e-300
-    d = 1.0 / b
-    h = d
-    for i in range(1, 10000):
-        an = -i * (i - a)
-        b += 2.0
-        d = an * d + b
-        if abs(d) < 1e-300:
-            d = 1e-300
-        c = b + an / c
-        if abs(c) < 1e-300:
-            c = 1e-300
-        d = 1.0 / d
-        de = d * c
-        h *= de
-        if abs(de - 1.0) < 1e-16:
-            break
-    return math.exp(-x + a * math.log(x) - gln) * h
-
-
-@njit(cache=True, nogil=True)
 def _mdlp_cuts_presorted(
     xs: np.ndarray,
     ys: np.ndarray,
@@ -321,90 +246,9 @@ def _mdlp_cuts_presorted(
     analytic_min_n: int,
     analytic_min_cell: float,
 ) -> np.ndarray:
-    """``mdlp_inner_cuts`` on a column presorted by x: the production default binning (``mdlp_weighted_splits``, duplicates kept as cell weights), not the row-deduplicated
-    search of ``_mdlp_dfs``, so the honest null re-bins every permuted target exactly as the fit's categorisation does."""
+    """``mdlp_inner_cuts`` on a column presorted by x: the production default binning (``mdlp_weighted_splits``, duplicates kept as cell weights), so the honest null re-bins every permuted target exactly as the fit's categorisation does."""
     cuts: np.ndarray = mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
     return cuts
-
-
-@njit(cache=True, nogil=True)
-def _mdlp_dfs(
-    xs: np.ndarray,
-    ys: np.ndarray,
-    n_classes_total: int,
-    min_split_size: int,
-    max_depth: int,
-    alpha: float,
-    n_permutations: int,
-    seed: int,
-    analytic_min_n: int,
-    analytic_min_cell: float,
-    out: np.ndarray,
-    n_out: np.ndarray,
-    root_crit: float = np.nan,
-) -> None:
-    """Validated split search on sorted, deduplicated (x, y), iterative (explicit stack of index ranges): numba cannot cache a recursive function, and every process
-    would otherwise recompile the search. Node decisions are those of the depth-first recursion: a node's permutation seed depends only on the root seed, its depth
-    and its split index, and the child labels are rank-compacted within the node exactly as before.
-
-    ``root_crit`` (finite) replaces the permutation test of the root node by ``best_gain > root_crit``: for a column without tied values the null
-    gain of a random labelling depends only on the labels' class counts, so the caller draws one large null sample for all columns."""
-    n_total = xs.shape[0]
-    cap = 2 * max_depth + 8  # DFS pops one range and pushes two children one level deeper: the stack never holds more than max_depth + 2 ranges
-    st_s = np.empty(cap, dtype=np.int64)
-    st_e = np.empty(cap, dtype=np.int64)
-    st_d = np.empty(cap, dtype=np.int64)
-    top = 0
-    st_s[0] = 0
-    st_e[0] = n_total
-    st_d[0] = 0
-    top = 1
-    while top > 0:
-        top -= 1
-        s = st_s[top]
-        e = st_e[top]
-        depth = st_d[top]
-        x = xs[s:e]
-        n = e - s
-        if n < 2 * min_split_size or depth >= max_depth:
-            continue
-        if n_classes_total == 2:
-            # Two classes: the labels are already 0 / 1, a node holding one class is the split kernel's h_full <= 0 exit, and the kernel counts the candidates the analytic path needs,
-            # so neither the label compaction nor the separate candidate pass is run.
-            y_c = ys[s:e]
-            n_classes_full = 2
-            best_idx, best_gain, _h, _nl, _nr, n_cand_fused = _mdlp_best_split_binary_counted_njit(x, y_c, min_split_size)
-        else:
-            y_c, n_classes_full = _compact_labels(ys[s:e], n_classes_total)
-            if n_classes_full <= 1:
-                continue
-            best_idx, best_gain, _h, _nl, _nr = _mdlp_best_split_njit(x, y_c, n_classes_full, min_split_size)
-            n_cand_fused = -1
-        if best_idx < 0 or best_gain <= 0.0:
-            continue
-        best_split = 0.5 * (x[best_idx] + x[best_idx + 1])
-        node_seed = seed + depth * 7919 + best_idx
-        if n >= analytic_min_n and (float(n) / max(1.0, 2.0 * n_classes_full)) >= analytic_min_cell:
-            n_candidates = n_cand_fused if n_cand_fused >= 0 else _count_candidates_njit(x, y_c, min_split_size)
-            p_value = min(1.0, _analytic_p_value(best_gain, n, n_classes_full) * max(1, n_candidates))
-            accepted = p_value < alpha
-        elif depth == 0 and root_crit == root_crit:
-            accepted = best_gain > root_crit
-        else:
-            accepted = _accept_split_serial(x, y_c, n_classes_full, best_gain, min_split_size, n_permutations, node_seed, alpha)
-        if not accepted:
-            continue
-        out[n_out[0]] = best_split
-        n_out[0] += 1
-        left_end = best_idx + 1
-        st_s[top] = s
-        st_e[top] = s + left_end
-        st_d[top] = depth + 1
-        top += 1
-        st_s[top] = s + left_end
-        st_e[top] = e
-        st_d[top] = depth + 1
-        top += 1
 
 
 @njit(cache=True, nogil=True)
@@ -489,38 +333,6 @@ def corrected_mi_best(
         if corr[t] > best:
             best = corr[t]
     return best
-
-
-@njit(cache=True, nogil=True)
-def _presorted_dedup(xs: np.ndarray, ys: np.ndarray, n_classes_total: int):
-    """``_sorted_dedup`` for a column already sorted by x, ``ys`` the labels in that sorted order. Within each run of equal x the distinct
-    labels are emitted ascending, which is the (x, y) order and duplicate removal of the two stable passes, without sorting: only the
-    labels change between permutations, the order of x does not. Runs are found by comparing neighbours, so nothing per column is stored."""
-    n = xs.shape[0]
-    xd = np.empty(n, dtype=xs.dtype)
-    yd = np.empty(n, dtype=np.int64)
-    seen = np.zeros(n_classes_total, dtype=np.bool_)
-    m = 0
-    a = 0
-    while a < n:
-        e = a + 1
-        while e < n and xs[e] == xs[a]:
-            e += 1
-        if e - a == 1:
-            xd[m] = xs[a]
-            yd[m] = ys[a]
-            m += 1
-        else:
-            for i in range(a, e):
-                seen[ys[i]] = True
-            for c in range(n_classes_total):
-                if seen[c]:
-                    xd[m] = xs[a]
-                    yd[m] = c
-                    m += 1
-                    seen[c] = False
-        a = e
-    return xd[:m], yd[:m]
 
 
 @njit(nogil=True, cache=True)
@@ -914,16 +726,15 @@ def stratified_cmi_null(x: np.ndarray, y: np.ndarray, s: np.ndarray, sources: np
     return out
 
 
-from .supervised_binning import _mdlp_best_split_binary_counted_njit
-from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
+from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit  # noqa: F401 -- re-exported for _mdlp_honest_bycol_hashed_pipeline (njit imports go through the family)
 from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted
 
 # --- Root decision of the MDLP tree for binary labels, read off the int8 label stream (``honest_null_columns_bycol``) -------------------------------------------------------------------
 #
 # A tree is built for every (column, permutation) of the honest null. On a permuted label the root split is almost never accepted, and the general route pays for that decision with a
-# deduplicated copy of the sorted values (8 bytes per row) and labels (8 bytes per row) before it scans them. The decision needs only the labels: the candidate cut points are the class
-# boundaries of the sorted points, and the sorted values enter only through the runs of tied values, which are few and fixed per column. ``root_decision_binary`` rebuilds the deduplicated label
-# stream in an int8 buffer (the working set shrinks from megabytes to the size of an L2 cache) and applies the root test of ``_mdlp_dfs`` to it with the same arithmetic. It answers only when
+# copy of the sorted values (8 bytes per row) and labels (8 bytes per row) before it scans them. The decision needs only the labels: the candidate cut points are the class
+# boundaries of the sorted points, and the sorted values enter only through the runs of tied values, which are few and fixed per column. ``root_decision_binary`` rebuilds the weighted-cell label
+# stream in an int8 buffer (the working set shrinks from megabytes to the size of an L2 cache) and applies the root test of the weighted-cell search to it with the same arithmetic. It answers only when
 # the root is judged by the analytic test; otherwise it returns UNDECIDED and the caller takes the general route, which is also the route for an accepted root (it needs the cut and the children).
 
 

@@ -786,7 +786,6 @@ from ._numba_utils_usability import (  # noqa: F401
 
 # Cross-module @njit helpers hosted in _numba_utils_cross_module.py and _numba_utils_root_decision.py (re-exported so importers keep one path).
 from ._numba_utils_cross_module import (  # noqa: F401
-    _accept_split_serial,
     _analytic_p_value,
     _cmi_from_counts,
     _codes_at_rows,
@@ -799,11 +798,9 @@ from ._numba_utils_cross_module import (  # noqa: F401
     _full_conditional_shuffle_ipf,
     _gammaincc_nb,
     _mdlp_cuts_presorted,
-    _mdlp_dfs,
     _mi_codes,
     _mi_codes_njit,
     _n_unique_codes,
-    _presorted_dedup,
     corrected_mi_best,
     _relevance_mi_1var_fused,
     _supervised_edges,
