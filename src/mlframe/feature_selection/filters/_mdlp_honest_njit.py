@@ -80,15 +80,7 @@ def mdlp_inner_cuts(
 ) -> np.ndarray:
     """Inner cut points of one column against one target (the production ``edges_fayyad_irani`` output, sorted)."""
     sorter = np.argsort(x)
-    xs = x[sorter]
-    ys = y[sorter]
-    xd, yd = _sorted_dedup(xs, ys)
-    # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    out = np.empty(max(1, xd.shape[0]), dtype=np.float64)
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xd, yd, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out)
-    cuts: np.ndarray = out[: n_out[0]].copy()
-    cuts.sort()
+    cuts: np.ndarray = _mdlp_cuts_presorted(x[sorter], y[sorter], n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
     return cuts
 
 

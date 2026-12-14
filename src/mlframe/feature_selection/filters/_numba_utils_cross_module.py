@@ -200,14 +200,9 @@ def _count_candidates_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, min_split
 
 @njit(cache=True, nogil=True)
 def _cuts_tie_free(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, root_crit):
-    """``_mdlp_cuts_presorted`` for a column without tied values: the sorted points are already the deduplicated (x, y) pairs, so nothing is copied, and
-    the cut buffer holds the most cuts a tree of ``max_depth`` can accept instead of one slot per row."""
-    out = np.empty(min(xs.shape[0], (1 << max_depth)) + 1, dtype=np.float64)  # Intentional float64: MDLP cut points at the production binning width
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out, root_crit)
-    cuts = out[: n_out[0]].copy()
-    cuts.sort()
-    return cuts
+    """``_mdlp_cuts_presorted`` for a column without tied values. ``root_crit`` is accepted for the callers' signature and not used: the production weighted-cell search tests every node,
+    the root included, with its own null."""
+    return mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
 
 
 @njit(cache=True, nogil=True)
@@ -326,14 +321,9 @@ def _mdlp_cuts_presorted(
     analytic_min_n: int,
     analytic_min_cell: float,
 ) -> np.ndarray:
-    """``mdlp_inner_cuts`` on a column presorted by x (see ``_presorted_dedup``); same cuts."""
-    xd, yd = _presorted_dedup(xs, ys, n_classes_total)
-    # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    out = np.empty(max(1, xd.shape[0]), dtype=np.float64)
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xd, yd, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out)
-    cuts: np.ndarray = out[: n_out[0]].copy()
-    cuts.sort()
+    """``mdlp_inner_cuts`` on a column presorted by x: the production default binning (``mdlp_weighted_splits``, duplicates kept as cell weights), not the row-deduplicated
+    search of ``_mdlp_dfs``, so the honest null re-bins every permuted target exactly as the fit's categorisation does."""
+    cuts: np.ndarray = mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
     return cuts
 
 
@@ -926,6 +916,7 @@ def stratified_cmi_null(x: np.ndarray, y: np.ndarray, s: np.ndarray, sources: np
 
 from .supervised_binning import _mdlp_best_split_binary_counted_njit
 from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
+from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted
 
 # --- Root decision of the MDLP tree for binary labels, read off the int8 label stream (``honest_null_columns_bycol``) -------------------------------------------------------------------
 #

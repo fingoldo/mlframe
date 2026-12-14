@@ -292,7 +292,7 @@ def honest_null_columns_bycol(
     eval_rows: np.ndarray,
     col_slot: np.ndarray,
     nan_cont: np.ndarray,
-    precheck: bool = True,
+    precheck: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Same result as ``honest_null_columns`` (``(plain, corrected)``, each ``(permutations, k)``), prange over columns.
 
