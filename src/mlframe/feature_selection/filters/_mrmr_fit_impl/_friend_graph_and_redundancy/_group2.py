@@ -7,6 +7,7 @@ Holds passes: hinge-deferred-readd, orth-basis-protection. See the package ``__i
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any
@@ -302,11 +303,58 @@ def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
 _PARALLEL_PROBE_MIN_SOURCES = 4
 
 
-def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal) -> None:
+#: Source columns gathered per column-major block for the probes: the probe of a column of the row-major code matrix reads a cache line per row (7.1 ms at 100000 x 1127 int8 against 0.25 ms on a
+#: column-major copy; 65 sources were 0.75 s of a 1000-column fit). A block of 64 int8 columns at 100000 rows is 6.4 MB.
+_PROBE_BLOCK_SOURCES = 64
+
+
+def _column_block(data: Any, take: list) -> "np.ndarray | None":
+    """The columns ``take`` of the row-major code matrix ``data`` as a column-major copy, ``None`` when ``data`` is not a row-major 2-D array wider than the block (the probes then read it as it is)."""
+    if not isinstance(data, np.ndarray) or data.ndim != 2 or not data.flags.c_contiguous or data.shape[1] <= len(take):
+        return None
+    return np.asfortranarray(data[:, np.asarray(take, dtype=np.intp)])
+
+
+def _probe_on_block(src: str, *, block_index: dict, block: np.ndarray, block_tgt: tuple, block_nbins: np.ndarray, cache: dict) -> bool:
+    """The probe of ``src`` on one column-major block (indices, target and bin counts remapped to the block)."""
+    return _orth_source_is_signal_impl(src, block_index, block, block_tgt, block_nbins, cache)
+
+
+def _probe_sources_on_blocks(sources: list, cols_index: dict, data: Any, target_indices: Any, nbins: Any, cache: dict, pool: Any) -> list:
+    """Probe ``sources`` on column-major blocks of their columns and the target columns (the values do not depend on the layout or on the other columns: the probe reads the source column, the
+    target columns and their bin counts, and its seed is not derived from the column index); the sources left over (no column, or ``data`` not a row-major array) are returned for the plain probe."""
+    known = [s for s in sources if cols_index.get(s) is not None]
+    try:
+        tgt = [int(t) for t in target_indices]
+    except TypeError as exc:  # a single target index or an unusual target spec: the plain probe reads it as given
+        logger.debug("orth probe blocks not used: target indices %r are not a sequence (%s)", target_indices, exc)
+        return list(sources)
+    rest = [s for s in sources if cols_index.get(s) is None]
+    nb = np.asarray(nbins)
+    for b0 in range(0, len(known), _PROBE_BLOCK_SOURCES):
+        chunk = known[b0 : b0 + _PROBE_BLOCK_SOURCES]
+        take = list(dict.fromkeys([int(cols_index[s]) for s in chunk] + tgt))
+        block = _column_block(data, take)
+        if block is None:
+            rest.extend(chunk)
+            continue
+        pos = {c: k for k, c in enumerate(take)}
+        block_index = {s: pos[int(cols_index[s])] for s in chunk}
+        block_tgt = tuple(pos[t] for t in tgt)
+        block_nbins = nb[np.asarray(take, dtype=np.intp)]
+        probe = functools.partial(_probe_on_block, block_index=block_index, block=block, block_tgt=block_tgt, block_nbins=block_nbins, cache=cache)
+        list(pool.map(probe, chunk))
+    return rest
+
+
+def _probe_orth_sources_in_parallel(
+    _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data: Any = None, target_indices: Any = None, nbins: Any = None, cache: "dict | None" = None
+) -> None:
     """Run the significance probe of every source the protection pass below will ask about, on a thread pool, so the pass finds each answer in the probe's own per-source memo.
 
     The sources are the ones of the candidates that reach the probe (not already in the selection); a probe depends only on its source, the frame and the target, so the order it runs in changes no answer. The
     pass asks lazily and stops at the first source of a candidate that is significant, so a source the pass would never have asked about may be probed here; its answer is never read.
+    Given ``data``, ``target_indices``, ``nbins`` and the memo ``cache``, the probes read column-major blocks of the sources (see ``_PROBE_BLOCK_SOURCES``).
     """
     _sources: dict = {}
     for _on in _orth_feats:
@@ -323,7 +371,10 @@ def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=min(8, len(_sources), os.cpu_count() or 2), thread_name_prefix="orth_probe") as pool:
-        list(pool.map(_orth_source_is_signal, _sources))
+        left = list(_sources)
+        if cache is not None and data is not None and target_indices is not None and nbins is not None:
+            left = _probe_sources_on_blocks(left, _cols_index_o, data, target_indices, nbins, cache, pool)
+        list(pool.map(_orth_source_is_signal, left))
 
 
 def _orth_feature_heldout_gate_pass(
@@ -354,7 +405,9 @@ def _orth_feature_heldout_gate_pass(
             """Significance of the raw source column, with the captured frame, target and cache passed explicitly."""
             return _orth_source_is_signal_impl(_src_name, _cols_index_o, data, target_indices, nbins, _orth_sig_cache)
 
-        _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal)
+        _probe_orth_sources_in_parallel(
+            _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data=data, target_indices=target_indices, nbins=nbins, cache=_orth_sig_cache
+        )
         _readd_orth = []
         for _on in _orth_feats:
             _oidx = _cols_index_o.get(_on)

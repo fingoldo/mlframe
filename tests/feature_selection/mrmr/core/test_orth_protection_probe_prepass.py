@@ -65,3 +65,31 @@ def test_the_prepass_probes_each_needed_source_once_and_the_pass_keeps_the_same_
     assert sorted(set(serial_calls)) == sorted(set(pooled_calls)) or set(serial_calls) <= set(pooled_calls)
     assert len(pooled_calls) == len(set(pooled_calls))  # no source is probed twice
     assert {f"s{i}" for i in range(2, 8)} <= set(pooled_calls)
+
+
+def test_block_probes_equal_the_probes_on_the_whole_row_major_matrix(monkeypatch):
+    """The prepass probes column-major blocks of the sources and the target (two blocks here): each source gets the answer the plain probe gives on the whole row-major code matrix, at a size
+    on the analytic null and on the permutation path."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    real = G._orth_source_is_signal_impl
+    for n in (40_000, 3_000):
+        rng = np.random.default_rng(n)
+        p = 90
+        data = rng.integers(0, 6, (n, p)).astype(np.int8)
+        data[:, -1] = ((data[:, 5] + rng.integers(0, 3, n)) > 4).astype(np.int8)  # target: column 5 carries signal
+        nbins = np.full(p, 6, dtype=np.int64)
+        nbins[-1] = 2
+        cols_index = {f"c{j}": j for j in range(p - 1)}
+        sources = [f"c{j}" for j in range(0, p - 1, 1)][:80]
+        want: dict = {}
+        for s in sources:
+            real(s, cols_index, data, (p - 1,), nbins, want)
+        blocks = []
+        monkeypatch.setattr(G, "_column_block", lambda d, take, _f=G._column_block, _seen=blocks: _seen.append(len(take)) or _f(d, take))
+        got: dict = {}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            rest = G._probe_sources_on_blocks([*sources, "missing"], cols_index, data, (p - 1,), nbins, got, pool)
+        assert rest == ["missing"] and blocks == [G._PROBE_BLOCK_SOURCES + 1, len(sources) - G._PROBE_BLOCK_SOURCES + 1]
+        assert got == want and want["c5"] is True
+        monkeypatch.undo()
