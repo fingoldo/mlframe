@@ -370,7 +370,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_sufficient_summary_residual_frac": 0.25,
     "fe_sufficient_summary_maxt_permutations": 25,
     "fe_sufficient_summary_maxt_quantile": 0.95,
-    "fe_sufficient_summary_ridge_alpha": 1e-3,
+    "fe_sufficient_summary_ridge_alpha": 1e-6,
     # CMI-redundancy gate cost guard. Old pickles default to the same 64-candidate cap; it only fires on pools WIDER than the cap (deep-tail low-marginal-MI redundant
     # remaps), so a re-fit of any pickle whose pool was already <= 64 candidates is byte-identical.
     "fe_engineered_cmi_max_candidates": 64,
