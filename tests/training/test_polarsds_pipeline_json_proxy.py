@@ -200,3 +200,20 @@ def test_save_path_falls_back_to_pickle_when_from_json_roundtrip_fails(monkeypat
         "raises was wrapped in the proxy anyway, which produces unreadable "
         "bundles at load time."
     )
+
+
+def test_proxy_loads_through_the_restricted_model_unpickler():
+    """``load_mlframe_model`` reads bundles with ``_SafeUnpickler``; the proxy's module-level reconstructor must pass its allowlist (it was refused, so every saved
+    suite with a polars-ds pipeline failed to load and in-memory / disk predictions could not be compared)."""
+    import io
+
+    import dill
+
+    from mlframe.training.core._setup_helpers import _PolarsDsPipelineJsonProxy
+    from mlframe.training.io import _SafeUnpickler
+
+    df, pipe = _make_pipeline()
+    blob = dill.dumps({"pipeline": _PolarsDsPipelineJsonProxy(pipe)})
+    loaded = _SafeUnpickler(io.BytesIO(blob)).load()
+    assert isinstance(loaded["pipeline"], _PolarsDsPipelineJsonProxy)
+    assert pipe.transform(df).equals(loaded["pipeline"].transform(df))
