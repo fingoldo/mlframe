@@ -157,6 +157,29 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
 )
 
 
+def _in_checked_pairs(arr: np.ndarray, keys2: list, checked_pairs: Any) -> np.ndarray:
+    """``[k in checked_pairs for k in keys2]`` as a boolean array, ``arr`` being the ``(len(keys2), 2)`` int64 array of ``keys2``: the pairs and the checked 2-tuples are compared as integer codes, so
+    the work is one pass over the checked set and one sorted search, not a tuple hash per candidate (0.14 s of the 0.53 s of ``_eligible_pairs`` at 500000 pairs). A checked element that is not a pair of
+    non-negative Python or numpy integers (it could still equal a candidate, ``(1.0, 2) == (1, 2)``) keeps the per-pair membership test."""
+    codes = []
+    for t in checked_pairs:
+        if type(t) is not tuple or len(t) != 2:
+            if isinstance(t, tuple) and len(t) != 2:
+                continue  # never equal to a 2-tuple
+            return np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+        x, y = t
+        if not (isinstance(x, (int, np.integer)) and isinstance(y, (int, np.integer))) or isinstance(x, bool) or isinstance(y, bool) or x < 0 or y < 0:
+            return np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+        codes.append((int(x), int(y)))
+    if not codes or arr.size == 0 or arr.min() < 0:
+        return np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2)) if codes else np.zeros(len(keys2), dtype=bool)
+    chk = np.asarray(codes, dtype=np.int64)
+    width = int(max(arr.max(), chk.max())) + 1
+    if width > (1 << 31):
+        return np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+    return np.isin(arr[:, 0] * width + arr[:, 1], chk[:, 0] * width + chk[:, 1])
+
+
 def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any, with_zero: bool = False) -> tuple:
     """``(pairs, pair MI, sum of operand MIs, MI of operand 0, MI of operand 1)`` of the 2-tuples of ``sorted_pairs`` (in its order) that are not in ``checked_pairs``, have both operands among
     ``numeric_vars`` and a positive sum of operand MIs. The same filter as a per-pair loop, in array form (one pass over 373501 pairs took about 5 s of Python at 500000 x 1000).
@@ -185,7 +208,7 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
     arr = np.fromiter(itertools.chain.from_iterable(keys2), dtype=np.int64, count=2 * len(keys2)).reshape(-1, 2)
     keep = np.ones(len(keys2), dtype=bool)
     if checked_pairs:
-        keep &= ~np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+        keep &= ~_in_checked_pairs(arr, keys2, checked_pairs)
     nums = sorted(int(v) for v in numeric_vars)
     if not nums:
         return empty
