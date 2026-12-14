@@ -12,9 +12,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 
-from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _unit_permutation_null_njit
+from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _unit_permutation_null_njit, _xlogx_count
 from ._numba_utils_cross_module import _analytic_p_value
 from ._numba_utils_split_edge import _edge_between
 
@@ -180,3 +180,93 @@ def mdlp_weighted_cuts_presorted(
     cuts: np.ndarray = out[:n_out].copy()
     cuts.sort()
     return cuts
+
+
+@njit(cache=True, nogil=True)
+def _weighted_root_accepts_one(
+    order_col: np.ndarray, tie_col: np.ndarray, y_b: np.ndarray, total: np.ndarray, min_split_size: int, alpha: float, analytic_min_n: int, analytic_min_cell: float
+) -> bool:
+    """The root verdict of ``mdlp_weighted_cuts_presorted`` for one column (sorted order ``order_col``, ``tie_col[i]`` set when sorted rows ``i`` and ``i + 1`` are equal) under the labels ``y_b``.
+
+    The cells are streamed instead of built: a boundary is scored when the next cell is complete (its smallest label decides whether the boundary is a class boundary), with the left totals of
+    ``_grouped_best_split_njit`` and its arithmetic, so the gain and the candidate count are that kernel's. ``True`` also when the analytic test does not apply: the caller then runs the full search."""
+    n = order_col.shape[0]
+    n_cls_total = total.shape[0]
+    n_cls = 0
+    n_total = 0.0
+    s_full = 0.0
+    for k in range(n_cls_total):
+        if total[k] > 0:
+            n_cls += 1
+        n_total += float(total[k])
+        s_full += _xlogx_count(float(total[k]))
+    if n < 2 * min_split_size or n_cls <= 1:
+        return False
+    h_full = math.log(n_total) - s_full / n_total
+    if h_full <= 0.0:
+        return False
+    left = np.zeros(n_cls_total, dtype=np.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
+    cell = np.zeros(n_cls_total, dtype=np.int64)
+    n_left = 0.0
+    best_gain = -1e300
+    n_cand = 0
+    n_cells = 0
+    hi_prev = -1
+    i = 0
+    while i < n:
+        j = i
+        while True:
+            cell[y_b[order_col[j]]] += 1
+            if j == n - 1 or tie_col[j] == 0:
+                break
+            j += 1
+        lo_cur = -1
+        hi_cur = -1
+        for k in range(n_cls_total):
+            if cell[k] > 0:
+                if lo_cur < 0:
+                    lo_cur = k
+                hi_cur = k
+        if n_cells > 0:
+            n_right = n_total - n_left
+            if n_left >= min_split_size and n_right >= min_split_size and n_left > 0.0 and n_right > 0.0 and hi_prev != lo_cur:
+                n_cand += 1
+                s_left = 0.0
+                s_right = 0.0
+                for k in range(n_cls_total):
+                    s_left += _xlogx_count(left[k])
+                    s_right += _xlogx_count(float(total[k]) - left[k])
+                h_split = (n_left * (math.log(n_left) - s_left / n_left) + n_right * (math.log(n_right) - s_right / n_right)) / n_total
+                gain = h_full - h_split
+                if gain > best_gain:
+                    best_gain = gain
+        for k in range(n_cls_total):
+            left[k] += cell[k]
+            n_left += cell[k]
+            cell[k] = 0
+        hi_prev = hi_cur
+        n_cells += 1
+        i = j + 1
+    if n_cand == 0 or best_gain <= 0.0:
+        return False
+    if not (n_total >= analytic_min_n and (n_total / max(1.0, 2.0 * n_cls)) >= analytic_min_cell):
+        return True
+    p_value = min(1.0, _analytic_p_value(best_gain, int(n_total), n_cls) * max(1, n_cand))
+    return bool(p_value < alpha)
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def weighted_root_accepts(
+    order: np.ndarray, tie: np.ndarray, y_perm: np.ndarray, slots: np.ndarray, n_classes_total: int, min_split_size: int, alpha: float, analytic_min_n: int, analytic_min_cell: float
+) -> np.ndarray:
+    """``(permutations, len(slots))`` root verdicts of the weighted-cell search for the columns ``slots`` of ``order`` / ``tie`` (the device route's sort order and tie flags) under every row of ``y_perm``."""
+    n_perm = y_perm.shape[0]
+    out = np.zeros((n_perm, slots.shape[0]), dtype=np.bool_)
+    total = np.zeros(n_classes_total, dtype=np.int64)
+    for i in range(y_perm.shape[1]):
+        total[y_perm[0, i]] += 1  # every row of ``y_perm`` is a permutation of the same labels
+    for b in prange(n_perm):
+        for t in range(slots.shape[0]):
+            s = slots[t]
+            out[b, t] = _weighted_root_accepts_one(order[s], tie[s], y_perm[b], total, min_split_size, alpha, analytic_min_n, analytic_min_cell)
+    return out

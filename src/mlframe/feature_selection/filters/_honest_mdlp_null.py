@@ -145,9 +145,7 @@ def _bycol_null_block(args: Any, nan_cont: np.ndarray):
         on_device = honest_null_columns_device(*full_args)
         if on_device is not None:
             return on_device
-    # The packed root precheck decides the root on the row-deduplicated label stream with the old shuffle null, not on the weighted cells the production binning tests, so it can reject a
-    # root the fit's categorisation accepts: it stays off unless asked for (MLFRAME_HONEST_ROOT_PRECHECK=1).
-    return honest_null_columns_bycol(*args, nan_cont, os.environ.get("MLFRAME_HONEST_ROOT_PRECHECK", "0") == "1")
+    return honest_null_columns_bycol(*args, nan_cont, os.environ.get("MLFRAME_HONEST_ROOT_PRECHECK", "1") != "0")
 
 
 _PERM_LABELS_BLOCK_BYTES = 256 * 1024 * 1024  # one block of permuted labels when the whole draw is too large to keep

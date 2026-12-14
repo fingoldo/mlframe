@@ -98,3 +98,22 @@ def test_device_pipeline_matches_the_host_kernel_with_nan_rows(n_classes):
     assert len(host) == len(dev) > 0
     for a, b in zip(host, dev):
         assert np.allclose(a, b, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+@pytest.mark.parametrize("precheck", [True, False])
+def test_device_pipeline_matches_the_host_kernel_on_informative_tied_columns(n_classes, precheck):
+    """Tied columns whose root split is accepted under the first permutation (an informative column binned to one decimal): the device route decides their roots on the host weighted cells, and the
+    null MI agrees with the host kernel with and without its packed root precheck."""
+    args = list(_inputs(30000, n_classes, 12, seed=20 + n_classes))
+    raw = args[0]
+    y0 = np.asarray(args[4][0], dtype=np.int64)
+    rng = np.random.default_rng(1)
+    raw[:, 0] = np.round(rng.normal(size=raw.shape[0]) + 0.8 * (y0 == 1), 1)
+    raw[:, 2] = np.round(rng.normal(size=raw.shape[0]) + 0.05 * (y0 == 1), 1)
+    host = honest_null_columns_bycol(*args, np.zeros(raw.shape, dtype=bool), precheck)
+    dev = honest_null_columns_device(*args, np.zeros(raw.shape, dtype=bool))
+    assert dev is not None
+    for a, b in zip(host, dev):
+        assert np.allclose(a, b, rtol=0, atol=1e-12)
+    assert host[0][0, 0] > host[0][1:, 0].max(), "the informative tied column's root must be accepted under the first permutation"

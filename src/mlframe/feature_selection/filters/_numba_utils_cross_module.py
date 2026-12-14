@@ -305,7 +305,7 @@ def _gammaincc_nb(a: float, x: float) -> float:
         h *= de
         if abs(de - 1.0) < 1e-16:
             break
-    return math.exp(-x + a * math.log(x) - gln)
+    return math.exp(-x + a * math.log(x) - gln) * h
 
 
 @njit(cache=True, nogil=True)

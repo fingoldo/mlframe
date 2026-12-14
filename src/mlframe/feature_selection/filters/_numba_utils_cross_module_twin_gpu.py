@@ -57,7 +57,7 @@ __device__ {REAL} gammaincc_dev({REAL} a, {REAL} x)
         h *= de;
         if (fabs(de - ({REAL})1) < ({REAL})1e-16) break;
     }
-    return exp(-x + a * log(x) - gln);
+    return exp(-x + a * log(x) - gln) * h;
 }
 
 // The G-test tail of a 2 x K table (df = K - 1), as _analytic_p_value: 1 when df <= 0, n <= 0 or mi <= 0; the result is clipped to [0, 1].

@@ -55,10 +55,11 @@ def column_tie_runs(xsrt: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
 
 @njit(cache=True, nogil=True)
 def _dedup_binary_stream(ys: np.ndarray, run_start: np.ndarray, run_end: np.ndarray, yd: np.ndarray, forb: np.ndarray) -> "tuple[int, int]":
-    """Write the labels of the deduplicated points into ``yd`` and return ``(points, forbidden)``.
+    """Write the weighted-cell label stream into ``yd`` and return ``(points, forbidden)``.
 
-    Within a run of tied values the distinct labels are emitted ascending, as ``_presorted_dedup`` does. ``forb[:forbidden]`` holds the stream positions ``i`` whose boundary to ``i + 1`` lies inside
-    a run (the ``0`` and ``1`` point of one value): equal values never bound a candidate cut."""
+    The stream is the expanded data sorted by ``(x, y)``, as the production weighted-cell search (``mdlp_weighted_splits``) scans it: every row is kept and a run of tied values emits all its zeros, then
+    all its ones, so ``points`` is the row count and the cell boundaries carry the cell's largest and the next cell's smallest label. ``forb[:forbidden]`` holds the one boundary inside a run where the
+    label changes (the last ``0`` and the first ``1`` of one value): equal values never bound a candidate cut, and every other boundary inside a run joins equal labels."""
     m = 0
     nf = 0
     p = 0
@@ -71,15 +72,14 @@ def _dedup_binary_stream(ys: np.ndarray, run_start: np.ndarray, run_end: np.ndar
         for i in range(a, e):
             ones += ys[i]
         zeros = (e - a) - ones
-        if zeros > 0:
-            yd[m] = 0
-            m += 1
+        yd[m : m + zeros] = 0
+        m += zeros
         if ones > 0:
             if zeros > 0:
                 forb[nf] = m - 1
                 nf += 1
-            yd[m] = 1
-            m += 1
+            yd[m : m + ones] = 1
+            m += ones
         p = e
     n = ys.shape[0]
     yd[m : m + (n - p)] = ys[p:n]
@@ -181,7 +181,7 @@ def root_decision_binary(
     analytic_min_n: int,
     analytic_min_cell: float,
 ) -> int:
-    """Whether the root split of the sorted column with 0/1 labels ``ys`` is accepted, as ``_mdlp_dfs`` decides it: ACCEPTED, REJECTED, or UNDECIDED when the root is not judged by the analytic test.
+    """Whether the root split of the sorted column with 0/1 labels ``ys`` is accepted, as the weighted-cell search (``mdlp_weighted_splits``) decides it: ACCEPTED, REJECTED, or UNDECIDED when the root is not judged by the analytic test.
 
     ``yd`` (int8, ``len(ys)``) and ``forb`` (int64, one slot per tie run) are scratch buffers. The root is accepted when p(best gain) * n_cand < alpha, i.e. when some candidate's gain exceeds the
     threshold g*; only the positions whose bound reaches g* get the exact gain."""
@@ -329,8 +329,8 @@ def _copy_bits(src: np.ndarray, start: int, stop: int, dst: np.ndarray, offset: 
 
 @njit(cache=True, nogil=True)
 def dedup_label_bits(raw_bits: np.ndarray, n: int, run_start: np.ndarray, run_end: np.ndarray, out_bits: np.ndarray, forb: np.ndarray) -> "tuple[int, int]":
-    """The deduplicated stream (see ``_dedup_binary_stream``) of the packed stream ``raw_bits`` of length ``n``, packed into ``out_bits`` (overwritten): rows outside tie runs are copied, a run of tied values
-    emits its distinct labels ascending. Returns ``(points, forbidden)``; ``forb[:forbidden]`` are the stream positions whose boundary to the next point lies inside a run.
+    """The weighted-cell stream (see ``_dedup_binary_stream``) of the packed stream ``raw_bits`` of length ``n``, packed into ``out_bits`` (overwritten): rows outside tie runs are copied, a run of tied values
+    emits all its zeros then all its ones. Returns ``(points, forbidden)`` (``points == n``); ``forb[:forbidden]`` are the in-run positions where the label changes from 0 to 1.
     """
     for w in range(out_bits.shape[0]):
         out_bits[w] = np.uint64(0)
@@ -345,14 +345,14 @@ def dedup_label_bits(raw_bits: np.ndarray, n: int, run_start: np.ndarray, run_en
         for i in range(a, e):
             ones += int((raw_bits[i >> 6] >> np.uint64(i & 63)) & np.uint64(1))
         zeros = (e - a) - ones
-        if zeros > 0:
-            m += 1  # a 0 point: the bit stays zero
+        m += zeros  # the zeros of the run: their bits stay zero
         if ones > 0:
             if zeros > 0:
                 forb[nf] = m - 1
                 nf += 1
-            out_bits[m >> 6] |= np.uint64(1) << np.uint64(m & 63)
-            m += 1
+            for _ in range(ones):
+                out_bits[m >> 6] |= np.uint64(1) << np.uint64(m & 63)
+                m += 1
         p = e
     m = _copy_bits(raw_bits, p, n, out_bits, m)
     return m, nf
@@ -403,7 +403,7 @@ def _candidate_count_bits(bits: np.ndarray, forb: np.ndarray, n_forb: int, lo: i
 
 @njit(cache=True, nogil=True)
 def root_decision_packed(bits: np.ndarray, m: int, forb: np.ndarray, n_forb: int, min_split_size: int, alpha: float, analytic_min_n: int, analytic_min_cell: float) -> int:
-    """``root_decision_binary`` for the packed deduplicated stream ``bits`` of ``m`` points (see ``dedup_label_bits``): the same verdict.
+    """``root_decision_binary`` for the packed weighted-cell stream ``bits`` of ``m`` points (see ``dedup_label_bits``): the same verdict.
 
     The candidate count is a popcount of the label changes. The scan for a position whose bound reaches the acceptance threshold skips every word of 64 positions that cannot reach it: from the
     value ``d`` at the start of the word, ``|d|`` moves by at most ``max(n_1, n_0)`` per position, so the word is skipped when even that largest value stays below the smallest threshold in the word.
