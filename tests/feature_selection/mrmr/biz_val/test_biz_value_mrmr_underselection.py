@@ -50,6 +50,52 @@ def _support_names(m):
     return [ni[i] if i < len(ni) else f"idx{i}" for i in np.asarray(m.support_).ravel()]
 
 
+#: Largest held-out AUC shortfall of the selected output against the core raw columns. Measured on seed 0 (5-fold CV, n=3000, the fit whose raw support is
+#: empty): selected 0.8805 logreg / 0.8917 hgb against core 0.7736 / 0.8918, so the worst measured shortfall is 0.0001; 0.02 is the tolerance.
+HELD_OUT_AUC_TOLERANCE = 0.02
+
+
+def _held_out_aucs(Z, y):
+    """5-fold CV ROC AUC of a scaled logistic regression and a histogram gradient boosting on ``Z``."""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    from threadpoolctl import threadpool_limits
+
+    cv = StratifiedKFold(5, shuffle=True, random_state=0)
+    models = {"logreg": make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000)), "hgb": HistGradientBoostingClassifier(random_state=0)}
+    # one OpenMP thread: after the fit's numba / OpenMP pools the multi-threaded histogram builder stalled for over 40 minutes on a 3000 x 45 matrix (seconds single-threaded)
+    with threadpool_limits(limits=1):
+        return {name: float(np.mean(cross_val_score(model, Z, y, cv=cv, scoring="roc_auc"))) for name, model in models.items()}
+
+
+@pytest.fixture(scope="module", params=COLLAPSE_SEEDS, ids=str)
+def mega_fit(request):
+    """One all-FE-on fit per seed, shared by every composite test of the seed (the fit is minutes long; four tests refitting it each went past the CI budget)."""
+    from types import SimpleNamespace
+
+    X, y = _build_mega(request.param)
+    return SimpleNamespace(seed=request.param, X=X, y=y, m=_make_mega_mrmr(random_seed=request.param).fit(X, y))
+
+
+def _assert_engineered_output_carries_the_signal(m, X, y, seed):
+    """An empty raw support is a valid outcome when the engineered output carries the signal: every raw column was judged redundant given the engineered
+    columns (``_redundancy_emptied_raw_``), so the top-1-raw fallback is skipped on purpose. The contract is then the held-out value of what the selector
+    returns: the output must predict at least as well as the core raw columns (``group_id``, ``x1``, ``x2``, ``x3``, ``cat_a``), on a linear and a tree model."""
+    import pandas as pd
+
+    y = np.asarray(y)
+    selected = _held_out_aucs(_l101._to_numeric_matrix(m.transform(X)), y)
+    core = _held_out_aucs(_l101._to_numeric_matrix(X[["group_id", "x1", "x2", "x3"]].assign(cat_a=pd.factorize(X["cat_a"])[0])), y)
+    for model in ("logreg", "hgb"):
+        assert (
+            selected[model] >= core[model] - HELD_OUT_AUC_TOLERANCE
+        ), f"seed={seed}: empty raw support and the engineered output predicts worse than the core raws on {model}: {selected[model]:.4f} vs {core[model]:.4f}"
+
+
 def _sources(names):
     """Raw source token of each selected column (``x1__He2`` -> ``x1``; raw ``x1`` -> ``x1``)."""
     return {str(n).split("__", 1)[0] for n in names}
@@ -80,20 +126,23 @@ def test_core_screen_selects_signal_with_fe_off(seed):
     assert sum(s in names for s in ("x1", "x2", "x3")) >= 2, f"seed={seed}: FE-off core screen missed signal: {names}"
 
 
-@pytest.mark.parametrize("seed", COLLAPSE_SEEDS)
-def test_composite_fe_support_is_never_empty(seed):
-    """Fix A1/A2: a feature selector must never return EMPTY support when signal is recoverable."""
-    X, y = _build_mega(seed)
-    m = _make_mega_mrmr(random_seed=seed).fit(X, y)
+def test_composite_fe_support_is_never_empty(mega_fit):
+    """Fix A1/A2: a feature selector must never return an output without the recoverable signal.
+
+    Either the raw support is non-empty, or it was emptied because the engineered columns subsume every raw column (``_redundancy_emptied_raw_``); then the
+    fallback is skipped on purpose, and the output must hold the signal on held-out data (seed 0: AUC 0.8805 / 0.8917 against 0.7736 / 0.8918 for the core raws)."""
+    seed, X, y, m = mega_fit.seed, mega_fit.X, mega_fit.y, mega_fit.m
     n_raw = len(np.asarray(m.support_).ravel())
+    if n_raw == 0 and getattr(m, "_redundancy_emptied_raw_", False) and len(m.get_feature_names_out()) > 0:
+        _assert_engineered_output_carries_the_signal(m, X, y, seed)
+        return
     assert n_raw >= 1, (
         f"seed={seed}: composite all-FE-on returned EMPTY raw support despite recoverable signal "
         f"(oracle x1/x2/x3 AUC ~0.77); the top-1-raw fallback must fire when 0 raw features are selected."
     )
 
 
-@pytest.mark.parametrize("seed", COLLAPSE_SEEDS)
-def test_composite_fe_retains_strongest_signal(seed):
+def test_composite_fe_retains_strongest_signal(mega_fit):
     """Fix B (IMPLEMENTED 2026-06-16): the strongest raw signal x1 must survive composite FE -- as raw x1 or an x1-derived column.
 
     FIXED by the raw-feature floor-drop protection (``_fit_impl_core`` near the hinge/orth protection blocks):
@@ -139,8 +188,7 @@ def test_composite_fe_retains_strongest_signal(seed):
     Whoever picks this up next has a much narrower, well-evidenced lead than the original FWER-null story:
     find why a within-process warmup doesn't survive pytest's fixture teardown/autouse chain for this cache (start with tests/conftest.py's RNG-reseed and any
     GPU-context-reset autouse fixtures), rather than re-investigating core MRMR selection logic, which is very likely NOT the culprit at this point."""
-    X, y = _build_mega(seed)
-    m = _make_mega_mrmr(random_seed=seed).fit(X, y)
+    seed, m = mega_fit.seed, mega_fit.m
     names = _support_names(m)
     x1_kept = "x1" in _sources(names)
     if not x1_kept:
@@ -153,11 +201,9 @@ def test_composite_fe_retains_strongest_signal(seed):
     assert x1_kept, f"seed={seed}: x1 absent from support={names}"
 
 
-@pytest.mark.parametrize("seed", COLLAPSE_SEEDS)
-def test_composite_fe_no_highcard_noise_over_signal(seed):
+def test_composite_fe_no_highcard_noise_over_signal(mega_fit):
     """Fix B: the 50-level pure-noise categorical cat_b must not be selected while real signal x1 is absent."""
-    X, y = _build_mega(seed)
-    m = _make_mega_mrmr(random_seed=seed).fit(X, y)
+    seed, m = mega_fit.seed, mega_fit.m
     names = _support_names(m)
     srcs = _sources(names)
     assert "cat_b" not in srcs or "x1" in srcs, (
@@ -166,15 +212,17 @@ def test_composite_fe_no_highcard_noise_over_signal(seed):
     )
 
 
-@pytest.mark.parametrize("seed", COLLAPSE_SEEDS)
-def test_composite_fe_fallback_rescues_real_signal_not_pure_noise(seed):
+def test_composite_fe_fallback_rescues_real_signal_not_pure_noise(mega_fit):
     """Index-space fix: the empty-support fallback ranks raw features by ``cached_MIs``, which is keyed in COLS-SPACE (categorize_dataset reorders columns when
     categoricals exist), NOT in ``feature_names_in_`` space. Pre-fix the fallback read ``cached_MIs[(input_idx,)]`` directly, mis-aligning every column once the
     screen reordered, so it rescued a pure-noise positive leg (``num_pos_a``, raw MI ~0) whose slot happened to carry a strong signal's MI. Pin that the rescued
     support carries genuine signal (one of the planted ``x*`` legs / group / cat effects) and never the known pure-noise legs while a real signal is absent."""
-    X, y = _build_mega(seed)
-    m = _make_mega_mrmr(random_seed=seed).fit(X, y)
+    seed, X, y, m = mega_fit.seed, mega_fit.X, mega_fit.y, mega_fit.m
     srcs = _sources(_support_names(m))
+    if not srcs and getattr(m, "_redundancy_emptied_raw_", False) and len(m.get_feature_names_out()) > 0:
+        # no fallback ran: the engineered output subsumes the raws, and its held-out value is the contract (see ``_assert_engineered_output_carries_the_signal``)
+        _assert_engineered_output_carries_the_signal(m, X, y, seed)
+        return
     real_signal = {"x1", "x2", "x3", "group_id", "cat_a"}
     pure_noise = {"num_pos_a", "num_pos_b", "num_heavy"}
     assert srcs & real_signal, f"seed={seed}: support carries no planted signal at all: {sorted(srcs)}"
@@ -184,6 +232,16 @@ def test_composite_fe_fallback_rescues_real_signal_not_pure_noise(seed):
             f"seed={seed}: pure-noise leg(s) {sorted(leaked_noise)} rescued while no real signal present "
             f"-- the cols-space index translation in the fallback regressed. support_sources={sorted(srcs)}"
         )
+
+
+def test_fallback_fires_when_no_column_carries_signal():
+    """The other side of the empty-support contract: on a target permuted away from every column of the mega fixture, nothing carries signal, so no
+    engineered column may stand in for the raw support and the top-1-raw fallback must fire (an output of only noise compounds would skip it)."""
+    X, y = _build_mega(0)
+    y_noise = np.random.default_rng(12345).permutation(np.asarray(y))
+    m = _make_mega_mrmr(random_seed=0).fit(X, y_noise)
+    assert not getattr(m, "_redundancy_emptied_raw_", False), f"raw support emptied as redundant with noise compounds: {list(m.get_feature_names_out())}"
+    assert len(np.asarray(m.support_).ravel()) >= 1 and m.fallback_used_, f"fallback did not fire on a pure-noise target: {list(m.get_feature_names_out())}"
 
 
 @pytest.mark.parametrize("seed", [0, 13])
