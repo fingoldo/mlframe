@@ -133,6 +133,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- Plug-in mutual information on a column with missing values no longer crashes the process (segfault / access violation) on a fresh numba cache.
 - MRMR selection depended on free RAM (the low-memory path skipped vetoes) and on `PYTHONHASHSEED`.
 - MRMR's fit cache could return another fit's `support_` after a refit or when a fingerprint could not be computed.
 - GPU unary operators returned inf at 0 (`reciproc`, `invsquared`, `invqubed`, `invcbrt`, `invsqrt`) and 0 for NaN (`sign`, `signed`); device unaries now match the host.

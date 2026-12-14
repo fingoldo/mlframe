@@ -227,7 +227,13 @@ def plugin_mi_classif_batch_edge_njit(X_cols: np.ndarray, y: np.ndarray, n_bins:
     return out
 
 
-@njit(cache=True, fastmath=True, nogil=True)
+# fastmath without ``nnan``/``ninf`` for every kernel that calls the rank binners: their ``x != x`` NaN tests must survive, and a ``fastmath=True`` caller
+# compiles the callee in its own fast-math context, where the NaN test folds to False, NaN rows get out-of-range bin codes and the histogram write lands
+# out of bounds (an access violation on Windows, SIGSEGV on macOS arm64, from a fresh cache whenever the caller compiles before the binner).
+_NAN_SAFE_FASTMATH = {"nsz", "arcp", "contract", "afn", "reassoc"}
+
+
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, nogil=True)
 def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
     """Plug-in MI estimator for continuous x (1-D double) and discrete y (1-D int64). Returns MI in nats. ~50x faster than sklearn for n<=10k, single-thread."""
     # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
@@ -273,7 +279,7 @@ def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> f
         mi = 0.0
     return mi
 
-@njit(cache=True, fastmath=True, nogil=True)
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, nogil=True)
 def _plugin_mi_regression_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
     """Plug-in MI for continuous x (1-D) and continuous y (1-D). Bin both into n_bins equi-frequency bins, then plug-in estimator."""
     # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a

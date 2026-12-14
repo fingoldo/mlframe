@@ -37,7 +37,7 @@ from typing import Any, Callable, cast
 import numpy as np
 from .._fe_usability_signal import _crit_np_dtype
 
-from mlframe.feature_selection.filters._numba_utils import _quantile_bin_njit
+from mlframe.feature_selection.filters._numba_utils import _NAN_SAFE_FASTMATH, _quantile_bin_njit
 from mlframe.feature_selection.filters._safe_scale import _REL_TOL, guarded_scale
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -72,7 +72,7 @@ except ImportError:
 # A separate "mi_estimator='ksg'" path keeps sklearn KSG as the reference; both paths reach equivalent best coefficients on the 12-regime sweep.
 
 
-@njit(cache=True, fastmath=True, parallel=True, nogil=True)
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, parallel=True, nogil=True)
 def _plugin_mi_classif_batch_njit(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """Plug-in MI of each column of X_cols (continuous) with discrete y. Parallel over columns; for k~3 (one per binary func)
     parallelism is shallow but still saves ~2x over sequential."""
@@ -105,7 +105,7 @@ def _plugin_mi_classif_batch_njit(X_cols: np.ndarray, y: np.ndarray, n_bins: int
     return out
 
 
-@njit(cache=True, fastmath=True, parallel=True, nogil=True)
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, parallel=True, nogil=True)
 def _plugin_mi_classif_batch_rows_njit(X_rows: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """ROW-major twin of ``_plugin_mi_classif_batch_njit``: takes (k, n) with each candidate column stored as a CONTIGUOUS row, so the per-column ``.copy()`` the (n,
     k) form needs before numba argsort disappears entirely. Bit-identical MI (same values, same contiguous argsort). Built for _eval_coef_pair_batch, which now
@@ -185,7 +185,7 @@ def _plugin_mi_classif_cuda(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> f
 # Env-var ``MLFRAME_MI_BACKEND`` (``njit`` / ``cuda``) still force-overrides regardless of cache.
 
 
-@njit(cache=True, fastmath=True, parallel=True, nogil=True)
+@njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, parallel=True, nogil=True)
 def _plugin_mi_regression_batch_njit(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """Plug-in MI of each column of X_cols (continuous) with continuous y."""
     k = X_cols.shape[1]
