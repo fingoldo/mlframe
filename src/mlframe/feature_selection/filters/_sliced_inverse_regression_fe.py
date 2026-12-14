@@ -294,6 +294,45 @@ def _beats_additive_fit(X: "pd.DataFrame", y: np.ndarray, enc_df: "pd.DataFrame"
     return kept
 
 
+def _fit_and_gate(X, cols, y, n_slices, n_directions, top_k, mi_gate, mi_gate_top_k, reject_sink) -> "tuple[pd.DataFrame, dict, list[str]]":
+    """SIR directions over ``cols`` and the ones that pass the local MI gate and beat the additive fit of their sources: ``(enc_df, payload, winners)``."""
+    enc_df, payload = generate_sir_direction_features(X, cols, y, n_slices=n_slices, n_directions=n_directions)
+    if enc_df.empty or not payload:
+        return enc_df, payload, []
+    winners = list(enc_df.columns)
+    if mi_gate:
+        from ._unified_fe_gate import local_mi_gate
+
+        _gate_top_k = int(mi_gate_top_k) if mi_gate_top_k is not None and mi_gate_top_k > 0 else int(top_k)
+        winners = local_mi_gate(enc_df, y, raw_X=X, top_k=_gate_top_k, reject_sink=reject_sink)
+    else:
+        winners = winners[: int(top_k)]
+    if winners:
+        winners = _beats_additive_fit(X, y, enc_df, payload, winners, reject_sink)
+    return enc_df, payload, winners
+
+
+_LOADING_NOISE_SE = 3.0  # a source is kept when its standardised loading exceeds this many null standard errors (1/sqrt(n)) in some winning direction
+
+
+def _sources_with_real_loadings(X: "pd.DataFrame", payload: dict, winners: "list[str]") -> "list[str]":
+    """Source columns whose standardised loading (direction coefficient times the column's spread, the direction scaled to unit norm) exceeds
+    ``_LOADING_NOISE_SE / sqrt(n)`` in at least one winning direction. Under no association a unit-norm loading has a standard error of about ``1/sqrt(n)``
+    (larger for a weak direction, which only keeps more), so a pure-noise source lands below the bar: on five signals and three noise columns at n=2500 the
+    noise loadings were 0.009-0.023 against a bar of 0.06 and the weakest signal's 0.29."""
+    cols = list(payload["cols"])
+    v = np.asarray(payload["v"], dtype=np.float64)  # Intentional float64: loadings statistic
+    sd = X[cols].to_numpy(dtype=np.float64).std(axis=0)  # Intentional float64: loadings statistic
+    n = len(X)
+    keep = np.zeros(len(cols), dtype=bool)
+    for name in winners:
+        w = v[:, int(name.rsplit("dir", 1)[-1])] * sd
+        norm = float(np.linalg.norm(w))
+        if norm > 0.0:
+            keep |= np.abs(w) / norm > _LOADING_NOISE_SE / np.sqrt(max(n, 1))
+    return [c for c, k in zip(cols, keep) if k]
+
+
 def hybrid_sir_direction_fe(
     X: "pd.DataFrame",
     y: np.ndarray,
@@ -333,20 +372,13 @@ def hybrid_sir_direction_fe(
     if len(num_cols) < 1 or y is None:
         return X, [], [], pd.DataFrame()
 
-    enc_df, payload = generate_sir_direction_features(X, num_cols, y, n_slices=n_slices, n_directions=n_directions)
-    if enc_df.empty or not payload:
-        return X, [], [], pd.DataFrame()
-
-    winners = list(enc_df.columns)
-    if mi_gate:
-        from ._unified_fe_gate import local_mi_gate
-
-        _gate_top_k = int(mi_gate_top_k) if mi_gate_top_k is not None and mi_gate_top_k > 0 else int(top_k)
-        winners = local_mi_gate(enc_df, y, raw_X=X, top_k=_gate_top_k, reject_sink=reject_sink)
-    else:
-        winners = winners[: int(top_k)]
+    enc_df, payload, winners = _fit_and_gate(X, num_cols, y, n_slices, n_directions, top_k, mi_gate, mi_gate_top_k, reject_sink)
     if winners:
-        winners = _beats_additive_fit(X, y, enc_df, payload, winners, reject_sink)
+        # The pool is the top raw-MI columns, so it carries noise columns whenever fewer real ones exist; their loadings are estimation noise. Refit on the sources
+        # whose loading clears that noise so the direction does not carry (and is not named after) columns it does not use.
+        kept_cols = _sources_with_real_loadings(X, payload, winners)
+        if 0 < len(kept_cols) < len(payload["cols"]):
+            enc_df, payload, winners = _fit_and_gate(X, kept_cols, y, n_slices, n_directions, top_k, mi_gate, mi_gate_top_k, reject_sink)
     if not winners:
         return X, [], [], pd.DataFrame()
 

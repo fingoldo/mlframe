@@ -38,8 +38,9 @@ def _referenced_columns(mrmr) -> set:
         for tok in _IDENT.findall(str(nm)):
             referenced.add(tok)
             # ``_IDENT`` can't see the ``__`` FE-suffix boundary (``_`` is a word char), so ``b__He1_He1`` matches as one token -- also credit the source-column prefix.
+            # A pair column ``(b__mul__a)`` names both operands: credit every ``__``-separated part, not just the prefix.
             if "__" in tok:
-                referenced.add(tok.split("__", 1)[0])
+                referenced.update(part for part in tok.split("__") if part)
     return referenced
 
 
@@ -210,7 +211,13 @@ class TestMRMRFeatureEngineering:
         #   (4c) the c/d half is the CLEAN log(c)*sin(d) (no warp), and (4d) the a/b half is NOT log-wrapped
         #        (the a**2/b term must stay magnitude-carrying, not collapsed to log(a**2/b)).
         assert "log(c)" in compound and "sin(d)" in compound, f"c/d half is not the clean log(c)*sin(d): {compound}"
-        assert "sqr(a)" in compound, f"a/b half is not the clean a**2 term: {compound}"
+        #   The a/b half may be spelled several ways that are the same function on b > 0 (``div(sqr(a),b)``, ``div(abs(b),invsquared((a__div__b)))`` = |b|*b**2/a**2...
+        #   inverted = a**2/b); the winner among exact equals is a tie-break, so check the VALUE: the compound must be the clean additive signal up to sign and scale.
+        _out = mrmr.transform(df)
+        _vals = np.asarray(_out[compound] if hasattr(_out, "columns") else _out[:, names.index(compound)], dtype=np.float64)
+        _clean = a**2 / b + np.log(c) * np.sin(d)
+        _r = abs(float(np.corrcoef(_vals, _clean)[0, 1]))
+        assert _r > 0.999, f"compound is not the clean a**2/b + log(c)*sin(d) signal (|corr|={_r:.5f}): {compound}"
         for _bad in ("log(div", "log(mul", "log(neg", "log(sub", "log(add"):
             assert _bad not in compound, f"a/b half is log-distorted ({_bad}...): {compound}"
 
