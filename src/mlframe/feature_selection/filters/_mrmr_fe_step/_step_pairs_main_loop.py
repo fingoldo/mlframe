@@ -147,7 +147,7 @@ def _score_pairs_from_prepass(
     """:func:`_score_pairs_main_loop` over the pre-pass's own walk: the eligible pairs come with their pair MI, their sum of operand MIs and their gate state in scan order, and the pairs with a
     zero sum of operand MIs with their scan positions, so the per-pair filter (length, checked set, numeric operands), the two marginal-MI lookups and the gate-cache lookup the loop repeated
     are gone. The two kinds are merged by scan position: the same decisions in the same order, the same usage counts, records and prevalence-failed entries."""
-    # bench-attempt-rejected (2026-12-11, 100000 x 1000 fit, 347000 eligible + 160000 zero-marginal pairs): a mask form took 2.48 s in the fit against this
+    # bench-attempt-rejected (100000 x 1000 fit, 347000 eligible + 160000 zero-marginal pairs): a mask form took 2.48 s in the fit against this
     #   loop's 2.01 s, and tied with it (1.5 s each) on a synthetic walk of the same size. It decided the branches over the gate arrays resolve_pair_gates_batch
     #   computes before zipping them to tuples, walked only the admitted pairs, and built the rejection rows in one pass merged by scan position. The floor is
     #   the ~500000 PairRejection records the ledger keeps (cap 500000): one Python tuple each, in either form.
