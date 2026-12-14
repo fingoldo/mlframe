@@ -51,18 +51,44 @@ _POOL_LIMIT_LOCK = threading.Lock()
 # ``fe_gpu_has_vram_cushion`` short-circuits to ``False`` WITHOUT even probing ``memGetInfo`` - the pool cannot usefully free up faster than that window, so
 # skipping straight to the host fallback for every candidate in the cooldown is strictly cheaper than re-probing (and re-attempting) each one. Monotonic, not
 # wall-clock, so a clock step cannot extend or shorten the window. A miss (no active cooldown) costs one lock-free float read.
+#
+# An ``OutOfMemoryError`` that hits the limit of a stage slot's private pool says that slot is full, not the device: it arms a cooldown for the threads that allocate
+# from that pool only. A cooldown for every thread there sent the other stages' device work to the host for 2 s at a time while the card had room (the slow mode of
+# the 100000x1000 fit: rank binning in one slot ran out of its share six times and the cushion checks of the other stages declined for the whole stage).
 _OOM_COOLDOWN_S = 2.0
-_last_oom_at: float = float("-inf")
+_DEVICE_SCOPE = "device"
+_last_oom_at: "dict[Any, float]" = {}
 _oom_lock = threading.Lock()
+
+
+def _oom_scope(exc: "BaseException | None") -> Any:
+    """``id`` of the stage slot pool whose own limit ``exc`` hit, ``_DEVICE_SCOPE`` for any other failure (a device-wide out-of-memory, a refusal, no exception)."""
+    if exc is None or "limit set to" not in str(exc):
+        return _DEVICE_SCOPE
+    try:
+        import cupy as cp
+
+        if not isinstance(exc, cp.cuda.memory.OutOfMemoryError):
+            return _DEVICE_SCOPE
+        pool = current_memory_pool(cp)
+        from ._fe_device_scheduler import _SLOT_POOLS, _SLOT_POOLS_LOCK
+
+        with _SLOT_POOLS_LOCK:
+            in_slot = any(p is pool for p in _SLOT_POOLS.values())
+        return id(pool) if in_slot else _DEVICE_SCOPE
+    except Exception as scope_exc:  # an unreadable pool keeps the device-wide cooldown, the stricter answer
+        logger.debug("note_gpu_oom: pool of the failure unreadable (%s); device-wide cooldown", scope_exc)
+        return _DEVICE_SCOPE
 
 
 def note_gpu_oom() -> None:
     """Record that a GPU allocation just failed (an ``OutOfMemoryError`` or a cushion refusal): for the next ``MLFRAME_FE_GPU_OOM_COOLDOWN_S`` seconds (default 2.0),
     ``fe_gpu_has_vram_cushion`` declines immediately without probing the device, so other call sites stop paying for a doomed allocation attempt the moment any ONE
-    of them has already discovered the pool is tight."""
-    global _last_oom_at
+    of them has already discovered the pool is tight. Called from an ``except`` block, the exception being handled sets the scope: one that hit a stage slot pool's
+    own limit arms the cooldown of that pool's threads only."""
+    key = _oom_scope(sys.exc_info()[1])
     with _oom_lock:
-        _last_oom_at = time.monotonic()
+        _last_oom_at[key] = time.monotonic()
 
 
 def _in_oom_cooldown() -> bool:
@@ -75,7 +101,17 @@ def _in_oom_cooldown() -> bool:
     if cooldown <= 0.0:
         return False
     with _oom_lock:
-        last = _last_oom_at
+        last = _last_oom_at.get(_DEVICE_SCOPE, float("-inf"))
+        slot_noted = len(_last_oom_at) > (1 if _DEVICE_SCOPE in _last_oom_at else 0)
+    if slot_noted:
+        try:
+            import cupy as cp
+
+            pool_key = id(current_memory_pool(cp))
+            with _oom_lock:
+                last = max(last, _last_oom_at.get(pool_key, float("-inf")))
+        except Exception as exc:  # no readable pool: only the device-wide cooldown applies
+            logger.debug("_in_oom_cooldown: calling thread's pool unreadable (%s)", exc)
     return (time.monotonic() - last) < cooldown
 
 
@@ -416,9 +452,8 @@ def _reset_fe_gpu_pool_limit_flag() -> None:
 
 def _reset_gpu_oom_cooldown() -> None:
     """Test hook: clear the GPU11-13 OOM cooldown so one test's decline cannot bleed into another's."""
-    global _last_oom_at
     with _oom_lock:
-        _last_oom_at = float("-inf")
+        _last_oom_at.clear()
 
 
 def fe_gpu_bytes_above_cushion() -> "int | None":
