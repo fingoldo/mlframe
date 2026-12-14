@@ -149,6 +149,7 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
     _prescan_budget_bytes,
     _host_free_bytes_safe,
     _collect_prescan_pair_keys,
+    pair_key_table,
     _dominant_pair_by_linear_corr,
     _maybe_relax_prevalence_for_tail_concentrated_pool,
     _get_col_codes_i64,
@@ -180,32 +181,19 @@ def _in_checked_pairs(arr: np.ndarray, keys2: list, checked_pairs: Any) -> np.nd
     return np.isin(arr[:, 0] * width + arr[:, 1], chk[:, 0] * width + chk[:, 1])
 
 
-def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any, with_zero: bool = False) -> tuple:
+def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any, with_zero: bool = False, pair_table: Any = None) -> tuple:
     """``(pairs, pair MI, sum of operand MIs, MI of operand 0, MI of operand 1)`` of the 2-tuples of ``sorted_pairs`` (in its order) that are not in ``checked_pairs``, have both operands among
     ``numeric_vars`` and a positive sum of operand MIs. The same filter as a per-pair loop, in array form (one pass over 373501 pairs took about 5 s of Python at 500000 x 1000).
 
     ``with_zero``: also return ``(scan positions of those pairs, [(scan position, pair, pair MI) of the pairs that pass every filter but have a sum of operand MIs <= 0])``, the positions counting
-    the 2-tuples of ``sorted_pairs`` in order, so a caller can walk both kinds in scan order (see :func:`_score_pairs_from_prepass`)."""
+    the 2-tuples of ``sorted_pairs`` in order, so a caller can walk both kinds in scan order (see :func:`_score_pairs_from_prepass`). ``pair_table``: :func:`pair_key_table` of ``sorted_pairs`` when the caller
+    has it."""
     empty: tuple = ([], [], [], [], [], [], []) if with_zero else ([], [], [], [], [])
-    keys = list(sorted_pairs)
-    if not keys:
+    if pair_table is None:
+        pair_table = pair_key_table(sorted_pairs)
+    if pair_table is None:
         return empty
-    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
-    pick = np.flatnonzero(lens == 2)
-    if pick.size == 0:
-        return empty
-    if pick.size != len(keys):
-        _pick = pick.tolist()
-        keys2 = [keys[i] for i in _pick]
-        _all_vals = list(
-            sorted_pairs.values()
-        )  # positional, in key order: a list index per pair instead of a dict lookup per pair (0.30 -> 0.05 s for 500000 pairs); same values, so the same array dtype
-        vals = np.array([_all_vals[i] for i in _pick])
-    else:
-        keys2 = keys
-        vals = np.array(list(sorted_pairs.values()))
-    # one C pass over the flattened 2-tuples (``np.array`` of a list of tuples took 0.32 s for 500000 pairs, this 0.14 s)
-    arr = np.fromiter(itertools.chain.from_iterable(keys2), dtype=np.int64, count=2 * len(keys2)).reshape(-1, 2)
+    keys2, arr, vals = pair_table
     keep = np.ones(len(keys2), dtype=bool)
     if checked_pairs:
         keep &= ~_in_checked_pairs(arr, keys2, checked_pairs)
@@ -229,12 +217,14 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
         np.flatnonzero(keep & (ies <= 0)).tolist() if with_zero else []
     )  # a NaN sum is neither: the per-pair loop finds no gate state for it and skips it
     keep &= positive
-    idx = np.flatnonzero(keep).tolist()
-    out = [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
+    idx_arr = np.flatnonzero(keep)
+    idx = idx_arr.tolist()
+    # the kept keys by the mask in one C pass (a list index per pair was 0.26 s with the lists below at 500000 pairs)
+    out = list(itertools.compress(keys2, keep.tolist())), vals[idx_arr].tolist(), ies[idx_arr].tolist(), m0[idx_arr].tolist(), m1[idx_arr].tolist()
     if not with_zero:
         return out
-    _vals_list = vals.tolist()
-    return (*out, idx, [(i, keys2[i], _vals_list[i]) for i in zero_idx])
+    # only the zero-sum pairs' values as Python numbers (the list of every value was 0.27 s at 500000 pairs)
+    return (*out, idx, [(i, keys2[i], v) for i, v in zip(zero_idx, vals[np.asarray(zero_idx, dtype=np.int64)].tolist())])
 
 
 @fe_timed("stage:pair_prepass")
@@ -251,6 +241,7 @@ def _prepass_gate_and_usability_candidates(
     gate_kwargs,
     sorted_pairs=None,
     prepass_out=None,
+    pair_table=None,
 ):
     """Walk every 2-tuple candidate pair ONCE (side-effect-free: no ``vars_usage_counter`` / rejection-ledger
     writes) to (a) resolve + cache the prevalence/maxT/synergy gate state every pair needs - see
@@ -277,7 +268,7 @@ def _prepass_gate_and_usability_candidates(
     from ._pair_admission_batch import batched_asymmetric_relax_verdicts
 
     # one pass over the candidate pairs collects the eligible ones with their joint MI, the sum and the pair of operand MIs; the gate state of all of them is then resolved in array form
-    _eligible, _e_pmi, _e_ies, _e_s0, _e_s1, _e_pos, _zero = _eligible_pairs(sorted_pairs, cached_MIs, checked_pairs, numeric_vars_to_consider, with_zero=True)
+    _eligible, _e_pmi, _e_ies, _e_s0, _e_s1, _e_pos, _zero = _eligible_pairs(sorted_pairs, cached_MIs, checked_pairs, numeric_vars_to_consider, with_zero=True, pair_table=pair_table)
     _relax = batched_asymmetric_relax_verdicts(gate_kwargs["self"], _eligible, gate_kwargs.get("_synergy_added_idx"), data, gate_kwargs["classes_y"])
     from ._pair_gate_batch import resolve_pair_gates_batch
 
@@ -518,6 +509,12 @@ def _pair_gate_setup(
     _sorted_pairs = sort_dict_by_value(cached_MIs)
     # See _maybe_relax_prevalence_for_tail_concentrated_pool's docstring for the full rationale (moved out
     # of this function to keep score_prospective_pairs' own cyclomatic complexity manageable).
+    # the 2-tuple keys of the sorted view parsed once for the prescan and the eligible-pair filter below (each parsed them: 0.2 s apiece at 500000 pairs); a view they cannot parse leaves
+    # each to its own parse and its own failure handling
+    try:
+        _pair_table = pair_key_table(_sorted_pairs)
+    except (TypeError, ValueError, OverflowError):
+        _pair_table = None
     fe_min_pair_mi_prevalence = _maybe_relax_prevalence_for_tail_concentrated_pool(
         self=self,
         cached_MIs=cached_MIs,
@@ -528,6 +525,7 @@ def _pair_gate_setup(
         fe_min_pair_mi_prevalence=fe_min_pair_mi_prevalence,
         cached_operand=_cached_operand,
         sorted_pairs=_sorted_pairs,
+        pair_table=_pair_table,
     )
 
     # BATCHED USABILITY-ADMISSION PRE-PASS. Restores the previously-dead-but-now-fixed ``_admit_via_usability`` gate (see its own comment below) at PRODUCTION scale:
@@ -576,6 +574,7 @@ def _pair_gate_setup(
         gate_kwargs=_gate_kwargs,
         sorted_pairs=_sorted_pairs,
         prepass_out=_prepass,
+        pair_table=_pair_table,
     )
     _usability_verdict: dict = {}
     if _need_usability:
