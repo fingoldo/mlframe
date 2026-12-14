@@ -82,7 +82,9 @@ def serve(
             _store(tkey, codes, table)
         return table, backend
     s_codes, s_values, s_backend = stored["codes"], stored["values"], stored["backend"]
-    pos = np.searchsorted(s_codes, codes)
+    from ._fast_host_ops import searchsorted_left_many
+
+    pos = searchsorted_left_many(s_codes, codes)  # sorted queries, one walk of the stored codes (np.searchsorted: 0.27 s at 330868 into 513591)
     pos[pos >= s_codes.shape[0]] = 0
     hit = s_codes[pos] == codes
     if bool(hit.all()):
