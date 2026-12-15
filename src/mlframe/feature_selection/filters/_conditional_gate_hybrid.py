@@ -114,10 +114,7 @@ def hybrid_row_argmax_fe_with_recipes(
 
     Returns ``(appended_names, recipes)`` - the materialised columns are NOT concatenated here (the MRMR caller appends them under
     its own RAM-safe path); each recipe replays the exact argmax column from X alone, leak-free."""
-    if cols is None:
-        elig = [c for c in X.columns if _cgf._is_argmax_eligible(np.asarray(X[c]))]
-    else:
-        elig = [c for c in cols if c in X.columns and _cgf._is_argmax_eligible(np.asarray(X[c]))]
+    elig = _cgf._argmax_eligible_columns(X, cols)
 
     p = len(elig)
     if p > int(max_cols):
@@ -164,10 +161,7 @@ def hybrid_conditional_gate_fe_with_recipes(
 
     Returns ``(appended_names, recipes)`` - the materialised columns are NOT concatenated here (the MRMR caller appends them under
     its own RAM-safe path); each recipe replays the exact gate column from X + the frozen tau alone, leak-free."""
-    if cols is None:
-        elig = [c for c in X.columns if _cgf._is_argmax_eligible(np.asarray(X[c]))]
-    else:
-        elig = [c for c in cols if c in X.columns and _cgf._is_argmax_eligible(np.asarray(X[c]))]
+    elig = _cgf._argmax_eligible_columns(X, cols)
 
     p = len(elig)
     if p > int(max_cols):

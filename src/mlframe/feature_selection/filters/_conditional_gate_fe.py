@@ -415,6 +415,22 @@ def _is_argmax_eligible(x: np.ndarray) -> bool:
     # and NaN columns slipped through, producing NaN taus / first-NaN argmax codes / constant gate features.)
     return bool(a.size == 0 or np.isfinite(a).all())
 
+def _argmax_eligible_columns(X: Any, cols: "Sequence[Any] | None" = None) -> list:
+    """The columns of ``X`` (``cols`` when given, those present, in their order) that pass :func:`_is_argmax_eligible`. A pandas frame held as one int / float block is tested in one
+    parallel pass over the block (``finite_columns``) instead of a column lookup and a boolean temporary per column; any other frame is tested column by column."""
+    names = list(X.columns) if cols is None else [c for c in cols if c in X.columns]
+    from ._mrmr_fingerprints import _single_block_matrix
+
+    M = _single_block_matrix(X)
+    if M is None or M.dtype.kind not in "iuf":  # booleans are not numbers to _is_argmax_eligible
+        return [c for c in names if _is_argmax_eligible(np.asarray(X[c]))]
+    from ._fast_host_ops import finite_columns
+
+    ok = finite_columns(M)
+    pos = {c: j for j, c in enumerate(X.columns)}
+    return [c for c in names if ok[pos[c]]]
+
+
 @dataclass(frozen=True)
 class ArgmaxHit:
     """One row-argmax candidate: a column triple, its argmax-code MI, the HARDENED best-existing-op floor on the triple, the
@@ -474,11 +490,11 @@ def cheap_row_argmax_scan(
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
-        cols = [c for c in X.columns if _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X)
     elif _cols_prefiltered:
         cols = [c for c in cols if c in X.columns]
     else:
-        cols = [c for c in cols if c in X.columns and _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X, cols)
     # Canonicalize the eligible-column order so the budgeted triple enumeration below scans the SAME triples regardless of the caller's input column order; without this a reversed-column frame walks a different ``max_triples`` prefix and synthesizes different argmax features, making the downstream selection column-order dependent.
     cols = sorted(cols, key=lambda c: str(c))
     # The triple budget keeps the first ``max_triples`` triples of this order, so the order decides which columns can form a triple at all:
@@ -837,11 +853,11 @@ def cheap_conditional_gate_scan(
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
-        cols = [c for c in X.columns if _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X)
     elif _cols_prefiltered:
         cols = [c for c in cols if c in X.columns]
     else:
-        cols = [c for c in cols if c in X.columns and _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X, cols)
     cols = list(cols)
     # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap `_y_encoding.py` exists to prevent, and every sibling
     # FE family already routes through it: on a regression target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
