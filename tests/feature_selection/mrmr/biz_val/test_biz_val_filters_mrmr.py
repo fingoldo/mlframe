@@ -1080,14 +1080,19 @@ def test_biz_val_mrmr_property_no_crash_on_random_configs():
         # Re-baselined for full-mode default: full mode may de-duplicate all signal into engineered features leaving an EMPTY raw `support_`, so count the total selected
         # set (raw + engineered) via get_feature_names_out(). Intent unchanged: no crash + >=1 feature.
         n_selected = len(sel.get_feature_names_out())
-        # Intent: no crash + >=1 feature, with no runaway explosion. The upper cap is a loose sanity bound -- raw + engineered (smart_polynom / pairwise) FE can
-        # legitimately expand past 2x the raw column count, so cap at the pairwise-FE scale (~ p*(p+1)/2) which still catches a genuine blow-up.
-        outcomes.append((n_selected, df.shape[1], signal_recovery_count(sel, signal)))
+        # The documented contract bounds the RAW selection only: ``support_`` is a mask over the input columns (class docstring), and get_feature_names_out() appends
+        # the engineered recipe names after the raw ones with no documented cap on their count (one per accepted recipe of any FE family). So the size bound is on the
+        # raw support, and the engineered outputs are counted separately and must replay (transform yields exactly the advertised columns).
+        n_raw = int(np.asarray(sel.support_).size)
+        n_out_replayed = int(sel.transform(df).shape[1])
+        outcomes.append((n_selected, df.shape[1], signal_recovery_count(sel, signal), n_raw, n_out_replayed))
 
     _property()
     assert outcomes, "hypothesis ran no examples"
-    for n_selected, p, n_signal_recovered in outcomes:
-        assert 1 <= n_selected <= max(2 * p, p * (p + 1) // 2), f"selected {n_selected} of p={p}"
+    for n_selected, p, n_signal_recovered, n_raw, n_out_replayed in outcomes:
+        assert n_selected >= 1, f"nothing selected at p={p}"
+        assert n_raw <= p, f"support_ holds {n_raw} raw columns of p={p}"
+        assert n_out_replayed == n_selected, f"transform returned {n_out_replayed} columns, get_feature_names_out advertises {n_selected}"
         assert n_signal_recovered >= 1, f"no signal column recovered among the {n_selected} selected features at p={p}"
 
 

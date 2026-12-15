@@ -246,6 +246,7 @@ _TRIPLET_CMI_COLS = [
     "conditional_mi",
     "null_conditional_mi",
     "cmi_gain",
+    "leg_gain",
 ]
 _TRIPLET_SCORE_EMPTY_COLS = [
     "engineered_col",
@@ -387,6 +388,45 @@ def _null_quantile_or_bound(x_d, y_d, s_d, strata, cmi: float, n_perm: int, quan
     return float(np.quantile(np.concatenate(parts), quantile))
 
 
+#: Shuffles of one leg per check in :func:`_weakest_leg_gain`, and the family-wise level of the check (Bonferroni over the legs and candidates checked).
+LEG_NULL_SHUFFLES = 49
+LEG_NULL_ALPHA = 0.05
+
+
+def _weakest_leg_gain(X: pd.DataFrame, legs: Sequence[str], eng_name: str, y_codes: np.ndarray, max_degree: int, basis: str, nbins: int, seed: int, n_tests: int = 3) -> float:
+    """The smallest, over the three legs, of ``CMI(triplet; y | product of the other two legs)`` minus ``mean + z sd`` of the same statistic with that leg shuffled
+    (its values and NaN positions moved together) and the triplet rebuilt; ``z = isf(LEG_NULL_ALPHA / n_tests)``, ``n_tests`` the legs times the candidates checked.
+
+    Positive only when every leg adds information beyond its sub-pair. A noise leg on a genuine pair (``n1*s0*s1`` on a target of s0 and s1) fails, also when
+    missing values let the triplet re-encode the pair more finely than the pair's own bins (the shuffled-leg null carries the same artefact); a 3-way XOR
+    (``y = sign(a*b*c)``) passes, because every sub-pair product is independent of y there and the shuffled leg destroys the signal.
+    """
+    triplet = (str(legs[0]), str(legs[1]), str(legs[2]))
+    eng = generate_triplet_cross_basis_features(X, [triplet], max_degree=max_degree, basis=basis)
+    if eng_name not in eng.columns:
+        return float("nan")
+    eng_codes = _quantile_codes(eng[eng_name].to_numpy(dtype=_crit_np_dtype()), nbins)
+    rng = np.random.default_rng([int(seed), zlib.crc32(str(eng_name).encode())])
+    from scipy.stats import norm
+
+    z = float(norm.isf(LEG_NULL_ALPHA / max(1, int(n_tests))))
+    worst = float("inf")
+    for leg in legs:
+        o1, o2 = [other for other in legs if other != leg][:2]
+        pair_codes = _quantile_codes(X[o1].to_numpy(dtype=_crit_np_dtype()) * X[o2].to_numpy(dtype=_crit_np_dtype()), nbins)
+        observed = _stratified_cmi(eng_codes, y_codes, pair_codes)
+        Xs = X[list(legs)].copy()
+        null = np.empty(LEG_NULL_SHUFFLES, dtype=_crit_np_dtype())
+        for b in range(LEG_NULL_SHUFFLES):
+            Xs[leg] = X[leg].to_numpy()[rng.permutation(len(X))]
+            shuffled = generate_triplet_cross_basis_features(Xs, [triplet], max_degree=max_degree, basis=basis)
+            null[b] = _stratified_cmi(_quantile_codes(shuffled[eng_name].to_numpy(dtype=_crit_np_dtype()), nbins), y_codes, pair_codes)
+        worst = min(worst, observed - (float(null.mean()) + z * float(null.std(ddof=1))))
+        if worst <= 0:
+            break
+    return worst
+
+
 def score_triplet_cross_basis_by_cmi(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -446,6 +486,7 @@ def score_triplet_cross_basis_by_cmi(
                 "conditional_mi": cmi,
                 "null_conditional_mi": null_q,
                 "cmi_gain": cmi - null_q,
+                "leg_gain": float("nan"),
             }
         )
     df = pd.DataFrame(rows, columns=_TRIPLET_CMI_COLS)
@@ -814,7 +855,17 @@ def _triplet_stage(X, y, X_aug_uni, uni_scores, seed_sources, explicit_triplets,
 
     raw_X_seed = X[seed_sources]
     triplet_scores = score_triplet_cross_basis_by_cmi(raw_X_seed, triplet_eng, y, nbins=nbins)
-    winners = triplet_scores[triplet_scores["cmi_gain"] > 0].head(int(top_triplet_count))
+    # A triplet must beat its strongest leg's null AND every leg must add information over the product of the other two (``leg_gain``, checked only for the
+    # candidates that pass the first test): a noise leg on a genuine pair no longer passes.
+    passing = triplet_scores[triplet_scores["cmi_gain"] > 0]
+    if not passing.empty:
+        y_codes = np.asarray(coerce_y_classif(y))
+        leg_gain = {
+            str(r.engineered_col): _weakest_leg_gain(X, (r.source_col_i, r.source_col_j, r.source_col_k), str(r.engineered_col), y_codes, triplet_max_degree, basis, nbins, 0, 3 * len(passing))
+            for r in passing.itertuples()
+        }
+        triplet_scores = triplet_scores.assign(leg_gain=triplet_scores["engineered_col"].map(leg_gain))
+    winners = triplet_scores[(triplet_scores["cmi_gain"] > 0) & (triplet_scores["leg_gain"] > 0)].head(int(top_triplet_count))
     keep_triplet = list(winners["engineered_col"])
     if keep_triplet:
         X_aug = pd.concat([X_aug_uni, triplet_eng[keep_triplet]], axis=1)
