@@ -297,6 +297,8 @@ _RECIPES: dict = {
     "_pair_usability_fused.py::_SRC": _pair_usability_variants,
     "discretization/_partition_codes_gpu.py::_CODES_SRC": lambda s: [(t, s.replace("CODE_T", t), ()) for t in ("signed char", "short", "int", "long long")],
     "_quantile_codes_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{TAG}": "f32" if r == "float" else "f64"}), ()) for r in _REAL_TYPES],
+    "_gpu_resident_basis_kernel_src.py::_ROBUST_SCALE_COMBINE_SRC": lambda s: [(f"{r} STAT={t}", _fill(s, **{"{REAL}": r, "{ACC}": "double", "{STAT}": t}), ()) for r in _REAL_TYPES for t in _REAL_TYPES],
+    "_gpu_resident_basis_kernel_src.py::_HEAVY_TAIL_STATS_TILED_SRC": lambda s: [(f"{r} STAT={t}", _fill(s, **{"{REAL}": r, "{ACC}": "double", "{STAT}": t}), ()) for r in _REAL_TYPES for t in _REAL_TYPES],
     "_quantile_codes_gpu.py::_EDGES_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{TAG}": "f32" if r == "float" else "f64"}), ()) for r in _REAL_TYPES],
     "discretization/_discretization_cuda.py::_SEARCHSORTED_RIGHT_2D_TEMPLATE": lambda s: [
         (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "{EDGE}": "double"}), ()) for r in _REAL_TYPES

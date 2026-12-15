@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from ._kernel_types import render
+from ._kernel_types import ctype_of, render
 
 _ABS_CORR_SRC = render(r"""
 #define REAL_T {REAL}
@@ -97,19 +97,24 @@ def kernel_clenshaw_fwd_rcp(cp: Any, real: Any, acc: Any = None) -> Any:
     and of the register-pressure registry."""
     return cp.RawKernel(_src_acc(_basis()._CLENSHAW_FWD_RCP_SRC, real, acc), "clenshaw_basis_fwd_rcp")
 
-def kernel_robust_scale(cp: Any, real: Any) -> Any:
-    """``robust_scale_combine`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._ROBUST_SCALE_COMBINE_SRC, real), "robust_scale_combine")
+def _src_stat(source: str, real: Any, stat: Any) -> str:
+    """``source`` with ``{REAL}`` from ``real`` and ``{STAT}``, the type of the per-column statistics it reads, from ``stat`` (default ``real``)."""
+    return _src(source, real).replace("{STAT}", ctype_of(real if stat is None else stat))
 
 
-def kernel_heavy_tail(cp: Any, real: Any) -> Any:
-    """``heavy_tail_stats_tiled`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real), "heavy_tail_stats_tiled")
+def kernel_robust_scale(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``robust_scale_combine`` for values of dtype ``real`` reading statistics of dtype ``stat`` (default ``real``); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._ROBUST_SCALE_COMBINE_SRC, real, stat), "robust_scale_combine")
 
 
-def kernel_heavy_tail_finish(cp: Any, real: Any) -> Any:
-    """``heavy_tail_finish`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real), "heavy_tail_finish")
+def kernel_heavy_tail(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``heavy_tail_stats_tiled`` for values of dtype ``real`` and medians of dtype ``stat`` (default ``real``); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real, stat), "heavy_tail_stats_tiled")
+
+
+def kernel_heavy_tail_finish(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``heavy_tail_finish`` for values of dtype ``real`` (``stat`` only fills the shared module source); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real, stat), "heavy_tail_finish")
 
 
 def kernel_preprocess(cp: Any, real: Any) -> Any:

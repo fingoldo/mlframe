@@ -114,13 +114,14 @@ void clenshaw_basis_fwd_rcp(const {REAL}* __restrict__ Z, const int* __restrict_
 
 
 _ROBUST_SCALE_COMBINE_SRC = render(r"""
+// The statistics come in at {STAT}, the type the quantile select wrote; each is narrowed to {REAL} first, as the cast to the value type did before the launch.
 extern "C" __global__
-void robust_scale_combine(const {REAL}* __restrict__ mad, const {REAL}* __restrict__ q25,
-                          const {REAL}* __restrict__ q75, const int K, {REAL}* __restrict__ out) {
+void robust_scale_combine(const {STAT}* __restrict__ mad, const {STAT}* __restrict__ q25,
+                          const {STAT}* __restrict__ q75, const int K, {REAL}* __restrict__ out) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= K) return;
-    {ACC} sc = 1.4826 * mad[i];
-    {ACC} iqr = (q75[i] - q25[i]) / 1.349;
+    {ACC} sc = 1.4826 * ({REAL})mad[i];
+    {ACC} iqr = (({REAL})q75[i] - ({REAL})q25[i]) / 1.349;
     out[i] = sc > 1e-12 ? sc : (iqr > 1e-12 ? iqr : 0.0);
 }
 """)
@@ -128,7 +129,7 @@ void robust_scale_combine(const {REAL}* __restrict__ mad, const {REAL}* __restri
 
 _HEAVY_TAIL_STATS_TILED_SRC = render(r"""
 extern "C" __global__
-void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {REAL}* __restrict__ med,
+void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {STAT}* __restrict__ med,
                             const {REAL}* __restrict__ scale, const {ACC} outerK,
                             const long long n, const int K,
                             long long* __restrict__ part_n, {ACC}* __restrict__ part_b, {ACC}* __restrict__ part_o) {
@@ -141,7 +142,7 @@ void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {REAL}* __restri
     const int tx = threadIdx.x, ty = threadIdx.y;
     const int col = blockIdx.x * 32 + tx;
     const bool ok = col < K;
-    {ACC} mc = ok ? ({ACC})med[col] : 0.0;
+    {ACC} mc = ok ? ({ACC})({REAL})med[col] : 0.0;  // the median comes in at {STAT}, narrowed to {REAL} as the cast before the launch did
     {ACC} sc = ok ? ({ACC})scale[col] : 0.0;
     {ACC} thr = outerK * sc;
     long long nloc = 0;

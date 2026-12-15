@@ -311,13 +311,16 @@ def _gpu_evaluate_basis_column(cp, x, basis, degree, *, robust_axis: bool):
 _ROBUST_SCALE_COMBINE_KERNELS: dict = {}
 
 
-def _get_robust_scale_combine_kernel(cp, real_t: str = "double"):
-    """Lazily compile-and-cache the ``robust_scale_combine`` RawKernel for the element type ``real_t`` (fuses the MAD/IQR-fallback/degenerate combine into one launch)."""
+def _get_robust_scale_combine_kernel(cp, real_t: str = "double", stat: Any = None):
+    """Lazily compile-and-cache the ``robust_scale_combine`` RawKernel for the element type ``real_t`` and statistics of dtype ``stat`` (default the element type); it fuses the MAD / IQR-fallback /
+    degenerate combine into one launch."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
+    key = (real_t, np.dtype(real if stat is None else stat))
     with _KERNEL_CACHE_LOCK:
-        kern = _ROBUST_SCALE_COMBINE_KERNELS.get(real_t)
+        kern = _ROBUST_SCALE_COMBINE_KERNELS.get(key)
         if kern is None:
-            kern = _basis_factories().kernel_robust_scale(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
-            _ROBUST_SCALE_COMBINE_KERNELS[real_t] = kern
+            kern = _basis_factories().kernel_robust_scale(cp, real, key[1])
+            _ROBUST_SCALE_COMBINE_KERNELS[key] = kern
     return kern
 
 
@@ -356,13 +359,12 @@ def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
     try:
         K = int(mad.shape[0])
         out = cp.empty(K, dtype=crit_float_dtype())
-        combine = _get_robust_scale_combine_kernel(cp, "float" if out.dtype == cp.float32 else "double")
+        # The statistics are read at the type the quantile select wrote them (one type for the three, else the crit dtype) and narrowed to the crit dtype in the kernel:
+        # the values the casts before the launch gave, without their three launches.
+        stat = mad.dtype if mad.dtype == q25.dtype == q75.dtype and has_ctype(mad.dtype) else out.dtype
+        mad_c, q25_c, q75_c = (cp.ascontiguousarray(a.astype(stat, copy=False)) for a in (mad, q25, q75))
+        combine = _get_robust_scale_combine_kernel(cp, "float" if out.dtype == cp.float32 else "double", stat)
         threads = block_size_for(combine, work_items=K)
-        # The kernel's element type follows the buffers actually launched (cast to the crit dtype), not the dtype ``mad`` arrived in:
-        # a float64 ``mad`` under a float32 crit dtype would otherwise read the float32 vectors as doubles.
-        mad_c = cp.ascontiguousarray(mad.astype(crit_float_dtype(), copy=False))
-        q25_c = cp.ascontiguousarray(q25.astype(crit_float_dtype(), copy=False))
-        q75_c = cp.ascontiguousarray(q75.astype(crit_float_dtype(), copy=False))
         combine(((K + threads - 1) // threads,), (threads,), (mad_c, q25_c, q75_c, np.int32(K), out))
         return out
     except Exception as e:
@@ -386,14 +388,17 @@ def _gpu_robust_lo_hi_batched(cp, M, med, scale):
 _HEAVY_TAIL_STATS_TILED_KERNELS: dict = {}
 
 
-def _get_heavy_tail_stats_tiled_kernel(cp, real_t: str = "double"):
-    """The tiled ``heavy_tail_stats`` and ``heavy_tail_finish`` RawKernels for the element type ``real_t`` (one module per type, cached under the kernel lock)."""
+def _get_heavy_tail_stats_tiled_kernel(cp, real_t: str = "double", stat: Any = None):
+    """The tiled ``heavy_tail_stats`` and ``heavy_tail_finish`` RawKernels for the element type ``real_t`` and medians of dtype ``stat`` (default the element type); one module per pair, cached
+    under the kernel lock."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
+    key = (real_t, np.dtype(real if stat is None else stat))
     with _KERNEL_CACHE_LOCK:
-        kern = _HEAVY_TAIL_STATS_TILED_KERNELS.get(real_t)
+        kern = _HEAVY_TAIL_STATS_TILED_KERNELS.get(key)
         if kern is None:
             f = _basis_factories()
-            kern = (f.kernel_heavy_tail(cp, np.float32 if real_t == "float" else np.float64), f.kernel_heavy_tail_finish(cp, np.float32 if real_t == "float" else np.float64))  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
-            _HEAVY_TAIL_STATS_TILED_KERNELS[real_t] = kern
+            kern = (f.kernel_heavy_tail(cp, real, key[1]), f.kernel_heavy_tail_finish(cp, real, key[1]))
+            _HEAVY_TAIL_STATS_TILED_KERNELS[key] = kern
     return kern
 
 
@@ -401,7 +406,7 @@ def _launch_heavy_tail(cp, Mc, med_c, scale_c, n: int, K: int, out_v, shares: "i
     """Write the per-column heavy-tail verdicts (int8) of the contiguous (n, K) matrix ``Mc`` into ``out_v``: the tiled stats kernel over ``shares`` row shares (default: enough for about eight blocks per
     SM) and the finishing kernel that combines the partials."""
     real_t = "float" if Mc.dtype == cp.float32 else "double"
-    heavy, finish = _get_heavy_tail_stats_tiled_kernel(cp, real_t)
+    heavy, finish = _get_heavy_tail_stats_tiled_kernel(cp, real_t, med_c.dtype)
     col_blocks = (K + 31) // 32
     if shares is None:
         sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
@@ -436,7 +441,9 @@ def _detect_heavy_tail_batched(cp, M):
         Mc = cp.ascontiguousarray(M.astype(crit_float_dtype(), copy=False))
         K = int(Mc.shape[1])
         out_v = cp.empty(K, dtype=cp.int8)
-        _launch_heavy_tail(cp, Mc, cp.ascontiguousarray(med.astype(crit_float_dtype(), copy=False)), cp.ascontiguousarray(scale.astype(crit_float_dtype(), copy=False)), n, K, out_v)
+        # the median is read at the type the quantile select wrote it and narrowed in the kernel (one cast launch less); the scale is the combine's crit-dtype output
+        med_c = cp.ascontiguousarray(med if has_ctype(med.dtype) else med.astype(crit_float_dtype()))
+        _launch_heavy_tail(cp, Mc, med_c, cp.ascontiguousarray(scale.astype(crit_float_dtype(), copy=False)), n, K, out_v)
         return out_v.astype(cp.bool_)
     except Exception as e:
         import logging
