@@ -102,8 +102,8 @@ def _stacked_numpy_observed(probes: list, y: np.ndarray) -> "list[np.ndarray]":
 
 @pytest.mark.parametrize("route", ["host", pytest.param("device", marks=pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device"))])
 def test_the_observed_deviances_of_the_fused_kernel_equal_the_stacked_numpy_fit(route, monkeypatch):
-    """``_observed_lrt`` runs the observed classes through the fused logit kernel (or its njit twin) one probe at a time; every probe's deviances equal the numpy stacked fit it replaced, and the route
-    asked for is the one that ran."""
+    """``_observed_lrt`` runs the observed classes through the fused logit kernel (every device-routed probe in one grouped launch) or its njit twin (one probe at a time); every probe's deviances
+    equal the numpy stacked fit it replaced, and the route asked for is the one that ran."""
     X, y = _table(3)
     probes = [ucl._probe_logit_credit(X[:, j], [X[:, k] for k in range(X.shape[1]) if k != j], y, candidate_forms(X[:, j]), 0.01, j) for j in range(X.shape[1])]
     assert probes and all(p.z.shape[1] > 1 for p in probes)
@@ -113,14 +113,14 @@ def test_the_observed_deviances_of_the_fused_kernel_equal_the_stacked_numpy_fit(
         cp = ucl._device_module()
         assert cp is not None, "a usable CUDA device was found, so the device module must load"
         monkeypatch.setattr(ucl, "backend_choice", lambda *a, **k: "cuda")
-        real_device = ucl.try_loglik_device
-        monkeypatch.setattr(ucl, "try_loglik_device", lambda *a, **k: (ran.append("device"), real_device(*a, **k))[1])
+        real_device = ucl.try_loglik_device_grouped
+        monkeypatch.setattr(ucl, "try_loglik_device_grouped", lambda *a, **k: (ran.append("device"), real_device(*a, **k))[1])
     else:
         real_host = ucl.loglik_host
         monkeypatch.setattr(ucl, "loglik_host", lambda *a, **k: (ran.append("host"), real_host(*a, **k))[1])
     got = ucl._observed_lrt(probes, y, cp)
     want = _stacked_numpy_observed(probes, y)
-    assert ran == [route] * len(probes)
+    assert ran == ([route] * len(probes) if route == "host" else ["device"])  # the device-routed probes share one launch
     assert len(got) == len(want) == len(probes)
     diffs = [float(np.max(np.abs(g - w) / np.maximum(np.abs(w), 1.0))) for g, w in zip(got, want)]
     assert max(diffs) < 1e-8, diffs

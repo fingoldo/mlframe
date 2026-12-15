@@ -40,19 +40,19 @@ def test_mono_key_equals_the_chain_and_keeps_the_order():
 
 
 def test_distinct_walk_builds_its_keys_with_the_kernel(monkeypatch):
-    """The device walk asks for the one-launch key kernel for every column block it scores, and its MI equals the host walk's."""
+    """The device walk builds its packed sort keys with the one-launch kernel for every column block it scores, and its MI equals the host walk's."""
     from mlframe.feature_selection.filters import _bootstrap_rank_mi_gpu as g
     from mlframe.feature_selection.filters import _bootstrap_rank_mi_njit as H
 
     calls = []
-    real = g._mono_key_kernel
+    real = g._pack_key_kernel
 
     def spy(cp_mod):
         """Count the key-kernel fetches."""
         calls.append(1)
         return real(cp_mod)
 
-    monkeypatch.setattr(g, "_mono_key_kernel", spy)
+    monkeypatch.setattr(g, "_pack_key_kernel", spy)
     rng = np.random.default_rng(10)
     n = 2000
     arr = rng.standard_normal((n, 6)).astype(np.float32)
@@ -65,3 +65,30 @@ def test_distinct_walk_builds_its_keys_with_the_kernel(monkeypatch):
     assert done.all()
     host_mi, _ok = H.bootstrap_rank_mi(arr, y, reps, 8, try_tied_device=False)
     np.testing.assert_allclose(mi, host_mi, rtol=0, atol=1e-12)
+
+
+def test_packed_sort_equals_the_chain():
+    """The packed key built and unpacked in one launch each gives the row order and tie flags of the shift / or chain, on a block with ties and signed zeros."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters._bootstrap_rank_mi_gpu import _sorted_block_packed
+    from mlframe.feature_selection.filters._device_sort_safe import device_sort
+
+    rng = np.random.default_rng(12)
+    width, n = 9, 3001
+    host = np.round(rng.standard_normal((width, n)), 2).astype(np.float32)  # many ties
+    host[2, ::7] = -0.0
+    host[2, 1::7] = 0.0
+    xd = cp.asarray(host)
+    ord32, tie = _sorted_block_packed(cp, xd, width, n)
+    row_bits = max(1, (n - 1).bit_length())
+    mono = _chain(cp, xd)
+    key = (cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (mono << np.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]
+    srt = device_sort(key.ravel())
+    want_ord = (srt & np.uint64((1 << row_bits) - 1)).astype(cp.int32).reshape(width, n)
+    upper = srt >> np.uint64(row_bits)
+    want_tie = cp.zeros(width * n, dtype=cp.uint8)
+    want_tie[:-1] = (upper[1:] == upper[:-1]).astype(cp.uint8)
+    np.testing.assert_array_equal(cp.asnumpy(ord32), cp.asnumpy(want_ord))
+    np.testing.assert_array_equal(cp.asnumpy(tie), cp.asnumpy(want_tie.reshape(width, n)))
+    assert int(tie.sum()) > 0

@@ -109,6 +109,44 @@ extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ or
 
 _MODULE = RawModuleCache(_SRC)
 _MONO_KEY = None
+_PACK_KEY = None
+_UNPACK_KEY = None
+
+
+def _pack_key_kernel(cp):
+    """The elementwise kernel ``(width, n) float32 -> uint64``: value ``i`` (column ``i / n``, row ``i % n``) as ``column << (32 + row_bits) | mono << row_bits | row``, ``mono`` the
+    order-preserving key of :func:`_mono_key_kernel`. The shifts and ors of the cupy chain it replaces, in one launch."""
+    global _PACK_KEY
+    if _PACK_KEY is None:
+        _PACK_KEY = cp.ElementwiseKernel(
+            "raw float32 x, int64 n, int32 row_bits",
+            "uint64 key",
+            """
+            const unsigned long long col = (unsigned long long)(i / n), row = (unsigned long long)(i % n);
+            const unsigned int bits = __float_as_uint(x[i] + 0.0f);
+            const unsigned long long mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            key = (col << (32 + row_bits)) | (mono << row_bits) | row;
+            """,
+            "mlframe_bootstrap_pack_key",
+        )
+    return _PACK_KEY
+
+
+def _unpack_key_kernel(cp):
+    """The elementwise kernel over the sorted packed keys: the row of each (its low ``row_bits``) and whether the next key holds the same column and value (a tie; the last key has none)."""
+    global _UNPACK_KEY
+    if _UNPACK_KEY is None:
+        _UNPACK_KEY = cp.ElementwiseKernel(
+            "raw uint64 srt, int32 row_bits, int64 total",
+            "int32 ord, uint8 tie",
+            """
+            const unsigned long long s = srt[i];
+            ord = (int)(s & ((1ull << row_bits) - 1ull));
+            tie = (i + 1 < total) ? (unsigned char)((srt[i + 1] >> row_bits) == (s >> row_bits)) : (unsigned char)0;
+            """,
+            "mlframe_bootstrap_unpack_key",
+        )
+    return _UNPACK_KEY
 
 
 def _mono_key_kernel(cp):
@@ -161,9 +199,9 @@ def _ties_on_device() -> bool:
     return os.environ.get("MLFRAME_BOOTSTRAP_RANK_TIES_DEVICE", "1").strip().lower() in ("1", "true", "on", "yes")
 
 
-def _sorted_block_packed(cp, mono, width: int, n: int):
-    """``(ord32, tie)`` of a block of ``width`` columns of ``n`` rows (``mono`` the order-preserving 32-bit keys, as uint64) from ONE plain sort of packed 64-bit keys, or ``None`` when the column index, the value
-    key and the row index do not fit 64 bits together (the caller then argsorts).
+def _sorted_block_packed(cp, xd, width: int, n: int):
+    """``(ord32, tie)`` of a block ``xd`` of ``width`` float32 columns of ``n`` rows (column-major) from ONE plain sort of packed 64-bit keys, or ``None`` when the column index, the value key and the row
+    index do not fit 64 bits together (the caller then argsorts).
 
     The key is ``column | value key | row``: sorting it orders every column's rows by value with the row index in the low bits, so the permutation is read off the sorted keys, and the tie flags
     (a row equal to the next sorted row) come from the bits above the row index. ``argsort`` of the (column | value) keys needed a sort by key with values plus two gathers of the keys by the permutation;
@@ -173,14 +211,15 @@ def _sorted_block_packed(cp, mono, width: int, n: int):
     col_bits = max(1, (int(width) - 1).bit_length())
     if 32 + row_bits + col_bits > 64:
         return None
-    key = (cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (mono << np.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]
-    srt = device_sort(key.ravel())
+    total = int(width) * int(n)
+    key = cp.empty(total, dtype=cp.uint64)
+    _pack_key_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key)  # one launch for the column, value-key and row fields
+    srt = device_sort(key)
     del key
-    ord32 = (srt & np.uint64((1 << row_bits) - 1)).astype(cp.int32).reshape(width, n)
-    upper = srt >> np.uint64(row_bits)
-    tie = cp.zeros(width * n, dtype=cp.uint8)
-    tie[:-1] = (upper[1:] == upper[:-1]).astype(cp.uint8)
-    return ord32, tie.reshape(width, n)
+    ord32 = cp.empty(total, dtype=cp.int32)
+    tie = cp.empty(total, dtype=cp.uint8)
+    _unpack_key_kernel(cp)(srt, np.int32(row_bits), np.int64(total), ord32, tie)  # one launch for the rows and the tie flags
+    return ord32.reshape(width, n), tie.reshape(width, n)
 
 
 @oom_resilient
@@ -215,12 +254,11 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
             xd = _transpose_to_cm(upload_block(cp, arr, c0, c1))
             finite = cp.isfinite(xd).all(axis=1)  # adding 0.0 below changes no value's finiteness
-            mono = _mono_key_kernel(cp)(xd)
-            packed = _sorted_block_packed(cp, mono, width, n)
+            packed = _sorted_block_packed(cp, xd, width, n)
             if packed is not None:
                 ord32, tie = packed
-                del mono
             else:
+                mono = _mono_key_kernel(cp)(xd)
                 keys = ((cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32)) | mono).ravel()
                 del mono
                 order = device_argsort(keys)

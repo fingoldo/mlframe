@@ -35,7 +35,7 @@ _FUSED_SRC = render(r"""
 extern "C" __global__
 void analytic_obs_mi_bins_i8(const signed char* __restrict__ codes, const int* __restrict__ y, const long long n, const int K,
                              const int Kx, const int Ky, const int tile, const {ACC} inv_n,
-                             {ACC}* __restrict__ mi_out, int* __restrict__ bins_out,
+                             {ACC}* __restrict__ mi_out, {ACC}* __restrict__ bins_out,
                              const long long rows_per_split, int* __restrict__ hist_out) {
     extern __shared__ int sh[];                       // (tile, Kx*Ky) joint histograms
     const int M = Kx * Ky;
@@ -98,13 +98,13 @@ void analytic_obs_mi_bins_i8(const signed char* __restrict__ codes, const int* _
             }
         }
         mi_out[col] = mi > 0.0 ? mi : 0.0;
-        bins_out[col] = occupied;
+        bins_out[col] = ({ACC})occupied;  // a small count, exact in the MI's type: it shares the MI's buffer and its one read
     }
 }
 
 // The statistic of the split mode: one thread per column over its global count table, the loops and the order of ``analytic_obs_mi_bins_i8``.
 extern "C" __global__
-void analytic_mi_from_hist(const int* __restrict__ hist, const int K, const int Kx, const int Ky, const {ACC} inv_n, {ACC}* __restrict__ mi_out, int* __restrict__ bins_out) {
+void analytic_mi_from_hist(const int* __restrict__ hist, const int K, const int Kx, const int Ky, const {ACC} inv_n, {ACC}* __restrict__ mi_out, {ACC}* __restrict__ bins_out) {
     const int col = blockIdx.x * blockDim.x + threadIdx.x;
     if (col >= K) return;
     const int* h = hist + col;  // cell-major table: cell s of this column is h[s * K]
@@ -127,7 +127,7 @@ void analytic_mi_from_hist(const int* __restrict__ hist, const int K, const int 
         }
     }
     mi_out[col] = mi > 0.0 ? mi : 0.0;
-    bins_out[col] = occupied;
+    bins_out[col] = ({ACC})occupied;  // a small count, exact in the MI's type: it shares the MI's buffer and its one read
 }
 """)
 
@@ -287,8 +287,9 @@ def _fused_observed_mi_and_bins(device_codes: Any, yc: np.ndarray, ky: int, code
     from mlframe.feature_selection.filters._fe_resident_operands import resident_operand
 
     y32 = resident_operand(yc.astype(np.int32), "analytic_gate_y32", dtype=np.int32).ravel()
-    mi = cp.empty(k_total, dtype=cp.float64)  # Intentional float64: MI statistic output compared at full precision
-    bins = cp.empty(k_total, dtype=cp.int32)
+    # Intentional float64: MI statistic output compared at full precision; the bin counts follow it in the same buffer (small integers, exact)
+    both_dev = cp.empty(2 * k_total, dtype=cp.float64)
+    mi, bins = both_dev[:k_total], both_dev[k_total:]
     blocks = (k_total + tile - 1) // tile
     splits = _row_splits(cp, blocks, n)
     inv_n = np.float64(1.0 / float(max(1, n)))  # Intentional float64: the CUDA kernel signature declares the reciprocal in the accumulator type
@@ -310,8 +311,8 @@ def _fused_observed_mi_and_bins(device_codes: Any, yc: np.ndarray, ky: int, code
 
         fin_threads = block_size_for(_finish_kernel(), work_items=k_total)
         _finish_kernel()(((k_total + fin_threads - 1) // fin_threads,), (fin_threads,), (hist, np.int32(k_total), np.int32(kx), np.int32(ky_eff), inv_n, mi, bins))
-    # one device-to-host copy for both outputs (each blocking read is a round trip of a few hundred microseconds on WDDM, and this runs once per pair); bin counts are exact in double
-    both = cp.concatenate([mi, bins.astype(cp.float64)]).get()  # Intentional float64: bins are small integers, exact in double; one buffer with the MI values
+    # one device-to-host copy for both outputs (each blocking read is a round trip of a few hundred microseconds on WDDM, and this runs once per pair); the kernels wrote both into one buffer
+    both = both_dev.get()
     return np.asarray(both[:k_total], dtype=np.float64), both[k_total:].astype(np.int64)  # Intentional float64: MI statistic output compared at full precision
 
 

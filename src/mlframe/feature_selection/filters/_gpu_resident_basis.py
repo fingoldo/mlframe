@@ -440,11 +440,11 @@ def _detect_heavy_tail_batched(cp, M):
     try:
         Mc = cp.ascontiguousarray(M.astype(crit_float_dtype(), copy=False))
         K = int(Mc.shape[1])
-        out_v = cp.empty(K, dtype=cp.int8)
+        out_v = cp.empty(K, dtype=cp.bool_)  # the finishing kernel writes 0 / 1 bytes: the bool verdicts as they are, no cast launch
         # the median is read at the type the quantile select wrote it and narrowed in the kernel (one cast launch less); the scale is the combine's crit-dtype output
         med_c = cp.ascontiguousarray(med if has_ctype(med.dtype) else med.astype(crit_float_dtype()))
         _launch_heavy_tail(cp, Mc, med_c, cp.ascontiguousarray(scale.astype(crit_float_dtype(), copy=False)), n, K, out_v)
-        return out_v.astype(cp.bool_)
+        return out_v
     except Exception as e:
         import logging
         log_throttle(logging.getLogger(__name__), "gpu_resident_basis.robust_axis_kernel", logging.WARNING,
