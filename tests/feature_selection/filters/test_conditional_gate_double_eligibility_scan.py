@@ -153,3 +153,26 @@ def test_block_eligibility_equals_the_per_column_predicate(dtype):
     assert _argmax_eligible_columns(B) == [c for c in B.columns if _is_argmax_eligible(np.asarray(B[c]))] == []
     mixed = X.assign(extra=np.arange(500, dtype=np.int32))
     assert _argmax_eligible_columns(mixed) == [c for c in mixed.columns if _is_argmax_eligible(np.asarray(mixed[c]))]
+
+
+def test_raw_columns_matrix_of_a_single_block_equals_the_stack_of_its_columns():
+    """The gate's raw matrix gathered from a single float32 block equals ``stack_columns`` of the column views (values, dtype, C order), in the asked column order; a block of
+    another dtype and a several-block frame take the stack."""
+    from mlframe.feature_selection.filters._conditional_gate_fe import _raw_columns_matrix
+    from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+    from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+
+    rng = np.random.default_rng(5)
+    dt = np.dtype(_crit_np_dtype())
+    names = [f"c{j}" for j in range(40)]
+    order = sorted(names)  # c0, c1, c10, ...: not the block order, as the gate sorts them
+    for X in (
+        pd.DataFrame(rng.standard_normal((30000, 40)).astype(dt), columns=names),
+        pd.DataFrame(rng.standard_normal((30000, 40)), columns=names),
+        pd.DataFrame(rng.standard_normal((30000, 40)).astype(dt), columns=names).assign(extra=np.arange(30000)),
+    ):
+        arrs = [np.asarray(X[c], dtype=dt) for c in order]
+        got = _raw_columns_matrix(X, order, arrs)
+        want = stack_columns(arrs)
+        assert got.dtype == want.dtype == dt and got.flags.c_contiguous and got.shape == (30000, 40)
+        np.testing.assert_array_equal(got, want)

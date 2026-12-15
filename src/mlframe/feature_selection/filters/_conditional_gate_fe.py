@@ -415,6 +415,21 @@ def _is_argmax_eligible(x: np.ndarray) -> bool:
     # and NaN columns slipped through, producing NaN taus / first-NaN argmax codes / constant gate features.)
     return bool(a.size == 0 or np.isfinite(a).all())
 
+def _raw_columns_matrix(X: Any, cols: "Sequence[Any]", arrs: "Sequence[np.ndarray]") -> np.ndarray:
+    """``stack_columns(arrs)``, ``arrs`` being ``np.asarray(X[c], dtype=_crit_np_dtype())`` of each of ``cols``: their C-contiguous ``(n, k)`` matrix. A pandas frame held as one
+    block of that dtype is gathered from the block on all cores (``take_columns``) instead of a pandas lookup per column and a transposing stack (0.4 s at 100000 x 1000)."""
+    from ._mrmr_fingerprints import _single_block_matrix
+
+    dt = np.dtype(_crit_np_dtype())
+    M = _single_block_matrix(X)
+    if M is not None and M.dtype == dt:
+        from ._fast_host_ops import take_columns
+
+        pos = {c: j for j, c in enumerate(X.columns)}
+        return np.ascontiguousarray(take_columns(M, np.asarray([pos[c] for c in cols], dtype=np.int64)))
+    return stack_columns(list(arrs))
+
+
 def _argmax_eligible_columns(X: Any, cols: "Sequence[Any] | None" = None) -> list:
     """The columns of ``X`` (``cols`` when given, those present, in their order) that pass :func:`_is_argmax_eligible`. A pandas frame held as one int / float block is tested in one
     parallel pass over the block (``finite_columns``) instead of a column lookup and a boolean temporary per column; any other frame is tested column by column."""
@@ -605,8 +620,8 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     cols = sorted(cols, key=lambda c: str(c))
     if not cols:
         return [], []
-    arrs = [np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols]
-    mat = stack_columns(arrs)
+    arrs = [np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols]  # views of the frame's columns, read by the gate sweep below
+    mat = _raw_columns_matrix(X, cols, arrs)
     # Class-B :311 collapse: this ``mat`` is the FIT-CONSTANT raw column_stack of the (sorted) candidate columns - a pure relevance baseline re-scored across the fit.
     # Under STRICT-residency it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311; ride the resident-operand
     # cache so it uploads ONCE. Same (rank|edge) resident estimator the host STRICT path uses -> byte-identical
