@@ -179,15 +179,17 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
         )  # launch-ok: 128 threads scan 16 bins each, the block is fixed by the kernel
         return bins, left
 
-    h1 = cp.zeros((cb, 2048), dtype=cp.uint32)
+    # the three histograms are views of one zeroed buffer: one memset instead of three (they are all alive until the last select anyway)
+    hbuf = cp.zeros(cb * 2048 + cb * T * (2048 + 1024), dtype=cp.uint32)
+    h1 = hbuf[: cb * 2048].reshape(cb, 2048)
     hist1((min(64, (n + t1 - 1) // t1), cb), (t1,), (v_dev, np.int64(n), h1))
     bin1, r1 = select(h1, cp.ascontiguousarray(cp.broadcast_to(w[None, :], (cb, T))), True, 2048)  # (cb, T): first bin whose running count passes the rank
 
-    h2 = cp.zeros((cb, T, 2048), dtype=cp.uint32)
+    h2 = hbuf[cb * 2048 : cb * 2048 + cb * T * 2048].reshape(cb, T, 2048)
     hist2((min(64, (n + t2 - 1) // t2), cb), (t2,), (v_dev, np.int64(n), bin1, np.int32(T), h2))
     bin2, r2 = select(h2, r1, False, 2048)
 
-    h3 = cp.zeros((cb, T, 1024), dtype=cp.uint32)
+    h3 = hbuf[cb * 2048 + cb * T * 2048 :].reshape(cb, T, 1024)
     hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), bin1, bin2, np.int32(T), h3))
     bin3, _ = select(h3, r2, False, 1024)
 

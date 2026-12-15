@@ -655,9 +655,15 @@ def cmi_device_argmax(mi_d: Any) -> tuple[int, float]:
 
 
 def _device_code_matrix(cp: Any, x_cols: Any) -> Any:
-    """The ``(n, K)`` C-contiguous device matrix of the candidate codes: a byte matrix stays bytes (the histogram kernels read it with an eighth of the traffic), anything else is int64."""
+    """The ``(n, K)`` C-contiguous device matrix of the candidate codes: a byte matrix stays bytes (the histogram kernels read it with an eighth of the traffic), anything else is int64.
+
+    A signed byte matrix is read as unsigned bytes through a view: the codes are non-negative, so they are the same numbers, and a negative code (a -1 sentinel) reads as 128 or above, which the
+    range guard rejects as it rejects the negative int64 (``batched_cmi_gpu`` caps the guard's width at 128 for such a matrix)."""
     if isinstance(x_cols, cp.ndarray):
-        X = x_cols if x_cols.dtype == cp.uint8 else x_cols.astype(cp.int64, copy=False)
+        if x_cols.dtype == cp.int8:
+            X = x_cols.view(cp.uint8)
+        else:
+            X = x_cols if x_cols.dtype == cp.uint8 else x_cols.astype(cp.int64, copy=False)
     else:
         host = np.ascontiguousarray(x_cols)
         # codes in 0..255 (bin codes) cross the bus as bytes, an eighth of the int64 form, and stay bytes on the device like a resident byte matrix
@@ -719,7 +725,8 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
     # SELECTION-IDENTICAL: the extra trailing bins are always empty -> 0 count -> 0 entropy contribution, and the occupied-cell df (k_x) is counted separately (nnz),
     # unchanged. kx/ky<=0 -> the original .max() sync (unknown-cardinality callers).
     Kx = int(kx) if kx and kx > 0 else (int(X.max()) + 1 if X.size else 1)
-    _assert_codes_in_range(X, Kx, "batched_cmi_gpu X codes", codes_trusted)
+    signed_bytes = getattr(x_cols, "dtype", None) == np.int8 and isinstance(x_cols, cp.ndarray)  # read through an unsigned view: a code of 128 or above was negative
+    _assert_codes_in_range(X, min(Kx, 128) if signed_bytes else Kx, "batched_cmi_gpu X codes", codes_trusted)
 
     if z is None or (hasattr(z, "size") and (z.size if isinstance(z, cp.ndarray) else size_of(z)) == 0):
         # Marginal MI(x_k; y), MM-corrected:  H(x)+H(y)-H(x,y) - (k_x+k_y-k_xy-1)/2n

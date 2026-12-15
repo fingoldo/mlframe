@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 cp = pytest.importorskip("cupy")
-from mlframe.feature_selection.filters import _fe_batched_mi, _fe_cmi_redundancy_gate as G, _mi_greedy_cmi_fe
+from mlframe.feature_selection.filters import _fe_batched_mi, _fe_cmi_redundancy_gate as G, _mi_greedy_cmi_fe_steps
 
 pytestmark = pytest.mark.gpu
 
@@ -20,7 +20,7 @@ def _capture(monkeypatch, g, names):
         seen.append(x_cols)
         raise RuntimeError("stop after capture")
 
-    monkeypatch.setattr(_mi_greedy_cmi_fe, "_cmi_gpu_enabled", lambda **k: True)
+    monkeypatch.setattr(_mi_greedy_cmi_fe_steps, "_cmi_gpu_enabled", lambda **k: True)  # the round consults the definition in the steps module
     monkeypatch.setattr(_fe_batched_mi, "batched_cmi_gpu", fake)
     G._gate_round_batched(g, names, None, 0.95)
     return seen[0]
@@ -53,7 +53,7 @@ def test_the_whole_round_runs_on_the_device_without_dropping_to_empty_tables(mon
     y = rng.integers(0, 2, n).astype(np.int64)
     dev = {nm: cp.asarray(v) for nm, v in host.items()}
     g = SimpleNamespace(y_dense=y, n_rows=n, cand_bins=host, cand_bins_dev=dev)
-    monkeypatch.setattr(_mi_greedy_cmi_fe, "_cmi_gpu_enabled", lambda **kw: True)
+    monkeypatch.setattr(_mi_greedy_cmi_fe_steps, "_cmi_gpu_enabled", lambda **kw: True)  # the round consults the definition in the steps module
     records = []
 
     class _Catch(logging.Handler):

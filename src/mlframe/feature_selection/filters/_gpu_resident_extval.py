@@ -129,7 +129,9 @@ def _codes_of(cp, out_dev, nbins: int, cd: np.dtype) -> Any:
     """The device codes of the candidate columns ``out_dev`` in ``cd`` (the finite binner, or the NaN-aware one when a column holds a NaN), or ``None`` when a column needs the host binner."""
     from ._gpu_resident_discretize import _gpu_resident_discretize_codes  # same binner as gpu_discretize_codes_host
 
-    if bool(cp.isfinite(out_dev).all()):
+    from ._device_finite import all_finite
+
+    if bool(all_finite(cp, out_dev)):  # one reduction launch
         codes_dev = _gpu_resident_discretize_codes(out_dev, int(nbins))
     else:
         # The host binner takes the quantile edges over the non-NaN rows of a column; the finite-path device binner takes them over all rows (NaN sorted last), which turns upper edges NaN and gives a different contingency

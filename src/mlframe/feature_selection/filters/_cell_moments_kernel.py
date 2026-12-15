@@ -178,6 +178,46 @@ extern "C" __global__ void fold_cell_centred(const long long* codes, const doubl
 }
 """
 
+# The second pass with the means formed in the kernel: every block divides the sums by the counts of the first pass into a shared table (the division ``s1 / max(cnt, 1)`` the host
+# chain made with two launches, the same IEEE operation, so the same bits) and reads its means from there; block 0 also writes them out for the caller. Needs ``4 * nf * nc`` shared doubles.
+_FOLDS_PASS2_MEAN_SRC = r"""
+// dtype-ok: Intentional float64, reviewed 2026-11-05: per-cell moments are double atomic accumulators whose results are compared with thresholds; the host passes double explicitly.
+extern "C" __global__ void fold_cell_centred_mean(const long long* codes, const double* v, const double* fin, const long long* fold, const double* cnt, const double* s1, long long n, int nc, int nf,
+                                                   double* mean_out, double* cm2_out, double* cm3_out, double* cm4_out) {
+    extern __shared__ double sh[];
+    const int t = nf * nc;
+    double* mean = sh + 3 * t;
+    for (int i = threadIdx.x; i < 3 * t; i += blockDim.x) sh[i] = 0.0;
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        const double m = s1[i] / fmax(cnt[i], 1.0);
+        mean[i] = m;
+        if (blockIdx.x == 0) mean_out[i] = m;
+    }
+    __syncthreads();
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        int c = (int)codes[i];
+        int fi = (int)fold[i];
+        double wi = fin[i];
+        double vi = v[i];
+        for (int f = 0; f < nf; ++f) {
+            if (f != fi) {
+                double d = vi - mean[f * nc + c];
+                double d2 = d * d;
+                atomicAdd(&sh[f * nc + c], d2 * wi);
+                atomicAdd(&sh[t + f * nc + c], d2 * d * wi);
+                atomicAdd(&sh[2 * t + f * nc + c], d2 * d2 * wi);
+            }
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        atomicAdd(&cm2_out[i], sh[i]);
+        atomicAdd(&cm3_out[i], sh[t + i]);
+        atomicAdd(&cm4_out[i], sh[2 * t + i]);
+    }
+}
+"""
+_FOLD_MEAN_KERNEL: Any = None
 _FOLD_KERNELS: Optional[tuple] = None
 _FOLD_UNAVAILABLE = False
 _SHARED_DOUBLES = 6144  # 48 KB of shared memory per block
@@ -200,6 +240,21 @@ def _fold_kernels(cp) -> Optional[tuple]:
         _FOLD_KERNELS = None
         log_throttle(logger, "cell_moments.fold_kernels", logging.WARNING, "cell moments: the all-folds kernels failed to build (%s: %s), the per-fold form is used for this call", type(exc).__name__, exc)
     return _FOLD_KERNELS
+
+
+def _fold_mean_kernel(cp) -> Any:
+    """``fold_cell_centred_mean`` compiled once, or ``None`` when it does not build (the caller then forms the means on the host side and runs ``fold_cell_centred``)."""
+    global _FOLD_MEAN_KERNEL
+    if _FOLD_MEAN_KERNEL is None:
+        try:
+            k = cp.RawKernel(_FOLDS_PASS2_MEAN_SRC, "fold_cell_centred_mean")
+            k.compile()
+            _FOLD_MEAN_KERNEL = k
+        except Exception as exc:
+            log_throttle(logger, "cell_moments.fold_mean_kernel", logging.WARNING, "cell moments: the in-kernel means pass failed to build (%s: %s); the two-launch means are used", type(exc).__name__, exc)
+            return None
+    return _FOLD_MEAN_KERNEL
+
 
 def fold_cell_moments(cp: ModuleType, codes_g: Any, v_safe: Any, finite_f: Any, fold_g: Any, n_folds: int, n_cells: int) -> Optional[tuple]:
     """``(cnt, mean, cm2, cm3, cm4)`` as ``(n_folds, n_cells)`` tables: row ``f`` holds the moments of the TRAIN rows of fold ``f`` (every finite row whose fold is not ``f``).
@@ -232,6 +287,11 @@ def fold_cell_moments(cp: ModuleType, codes_g: Any, v_safe: Any, finite_f: Any, 
     tables = cp.zeros((5, nf, nc), dtype=cp.float64)  # Intentional float64: double* atomic accumulators
     cnt, s1, cm2, cm3, cm4 = tables[0], tables[1], tables[2], tables[3], tables[4]
     k1((blocks,), (threads,), (codes, v_safe, finite_f, folds, cp.int64(n), cp.int32(nc), cp.int32(nf), cnt, s1), shared_mem=2 * nf * nc * 8)
+    k2m = _fold_mean_kernel(cp) if 4 * nf * nc <= _SHARED_DOUBLES else None
+    if k2m is not None:
+        mean = cp.empty((nf, nc), dtype=cp.float64)  # Intentional float64: the means of the double sums
+        k2m((blocks,), (threads,), (codes, v_safe, finite_f, folds, cnt, s1, cp.int64(n), cp.int32(nc), cp.int32(nf), mean, cm2, cm3, cm4), shared_mem=4 * nf * nc * 8)
+        return cnt, mean, cm2, cm3, cm4
     mean = s1 / cp.maximum(cnt, 1.0)
     k2((blocks,), (threads,), (codes, v_safe, finite_f, folds, mean, cp.int64(n), cp.int32(nc), cp.int32(nf), cm2, cm3, cm4), shared_mem=3 * nf * nc * 8)
     return cnt, mean, cm2, cm3, cm4

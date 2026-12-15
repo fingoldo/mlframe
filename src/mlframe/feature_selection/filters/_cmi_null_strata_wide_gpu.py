@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from ._cmi_null_strata_gpu import partials_sum
 from ._kernel_types import render
 
 #: Rows of a stratum up to which a thread sorts it itself; the key array of a thread is this long.
@@ -151,8 +152,6 @@ def wide_joint_entropy(cp: Any, xs: Any, ys: Any, starts: Any, kx: int, ky: int,
     h_part = cp.empty((P, blocks), dtype=cp.float64)
     k_part = cp.empty((P, blocks), dtype=cp.int32)
     kernel_short(cp)((blocks, P), (_THREADS,), (xs, ys, starts, np.int32(S), np.int32(n), np.int32(ky), ent, h_part, k_part))  # launch-ok: 128 threads each own a stratum
-    h = h_part.sum(axis=1)
-    k = k_part.sum(axis=1, dtype=cp.int64)
     which = _long_strata(cp, starts)
     n_long = int(which.shape[0])
     if n_long:
@@ -160,6 +159,5 @@ def wide_joint_entropy(cp: Any, xs: Any, ys: Any, starts: Any, kx: int, ky: int,
         h_long = cp.empty((P, n_long), dtype=cp.float64)  # Intentional float64: double entropy partials
         k_long = cp.empty((P, n_long), dtype=cp.int32)
         kernel_long(cp)((n_long, P), (_THREADS,), (xs, ys, starts, which, np.int32(n), np.int32(ky), np.int32(cells), ent, h_long, k_long), shared_mem=cells * 4)  # launch-ok: one block per long stratum
-        h = h + h_long.sum(axis=1)
-        k = k + k_long.sum(axis=1, dtype=cp.int64)
-    return h, k
+        return partials_sum(cp, h_part, k_part, h_long, k_long)
+    return partials_sum(cp, h_part, k_part)

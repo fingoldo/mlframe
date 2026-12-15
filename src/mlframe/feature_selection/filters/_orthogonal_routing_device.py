@@ -53,8 +53,8 @@ def _resolve_pending_blocks(cp: Any, pending: list, use_corr: bool, candidate_ba
         return
     deg_index = {int(d): i for i, d in enumerate(degrees)}
     widths = [int(item[4].shape[0]) for item in pending]
-    parts = [cp.concatenate([item[4].astype(cp.float64), cp.asarray(item[5], dtype=cp.float64)] + ([cp.asarray(item[6], dtype=cp.float64)] if use_corr else [])) for item in pending]  # Intentional float64: flags, MI and scores ride one double buffer
-    flat = cp.asnumpy(cp.concatenate(parts))  # ONE read for every block and basis of the call
+    pieces = [p for item in pending for p in (item[4], item[5]) + ((item[6],) if use_corr else ())]
+    flat = cp.asnumpy(cp.concatenate([cp.asarray(p, dtype=cp.float64) for p in pieces]))  # Intentional float64: flags, MI and scores ride one double buffer; ONE concatenate and ONE read for every block and basis of the call
     offset = 0
     stride = 3 if use_corr else 2
     for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):

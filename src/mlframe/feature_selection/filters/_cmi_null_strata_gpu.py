@@ -117,8 +117,52 @@ void strata_xy_entropy_rows(const unsigned char* __restrict__ xs, const unsigned
     if (tid == 0) { h_out[(long long)p * gridDim.x + blockIdx.x] = red_h[0]; k_out[(long long)p * gridDim.x + blockIdx.x] = red_k[0]; }
 }
 """
+_SRC_FINISH = r"""
+// One warp per row p: the lanes stride over the row's block partials (coalesced), a shuffle tree adds them up. The second set (the wide route's long strata) is summed the same way and
+// added last, so the total is (sum of the first) + (sum of the second), the order the two separate reductions gave.
+extern "C" __global__
+void strata_partials_sum(const {ACC}* __restrict__ h1, const int* __restrict__ k1, const int b1, const {ACC}* __restrict__ h2, const int* __restrict__ k2, const int b2, const int P,
+                         {ACC}* __restrict__ h, long long* __restrict__ k) {
+    const int lane = threadIdx.x & 31;
+    const int p = blockIdx.x * (blockDim.x >> 5) + (threadIdx.x >> 5);
+    if (p >= P) return;
+    {ACC} s1 = 0, s2 = 0;
+    long long c = 0;
+    for (int b = lane; b < b1; b += 32) { s1 += h1[(long long)p * b1 + b]; c += k1[(long long)p * b1 + b]; }
+    for (int b = lane; b < b2; b += 32) { s2 += h2[(long long)p * b2 + b]; c += k2[(long long)p * b2 + b]; }
+    for (int o = 16; o > 0; o >>= 1) {
+        s1 += __shfl_down_sync(0xffffffffu, s1, o);
+        s2 += __shfl_down_sync(0xffffffffu, s2, o);
+        c += __shfl_down_sync(0xffffffffu, c, o);
+    }
+    if (lane == 0) { h[p] = s1 + s2; k[p] = c; }
+}
+"""
+_FINISH_WARPS = 8  # rows per block of the finishing kernel
 _MODULES: dict = {}
 _LOCK = threading.Lock()
+
+
+def kernel_finish(cp: Any) -> Any:
+    """``strata_partials_sum`` compiled once per process."""
+    with _LOCK:
+        mod = _MODULES.get("finish64")
+        if mod is None:
+            mod = _MODULES["finish64"] = cp.RawModule(code=render(_SRC_FINISH, acc=np.float64))  # Intentional float64: the entropy sums are the statistic compared with a threshold
+        return mod.get_function("strata_partials_sum")
+
+
+def partials_sum(cp: Any, h_part: Any, k_part: Any, h_more: Any = None, k_more: Any = None) -> "tuple[Any, Any]":
+    """``(h (P,) double, k (P,) int64)``: the row sums of the ``(P, blocks)`` partials ``h_part`` / ``k_part`` plus, when given, those of ``h_more`` / ``k_more``, in one launch
+    (two to four reductions and an add before)."""
+    P, b1 = int(h_part.shape[0]), int(h_part.shape[1])
+    b2 = 0 if h_more is None else int(h_more.shape[1])
+    h = cp.empty(P, dtype=cp.float64)  # Intentional float64: the entropy sums are the statistic compared with a threshold
+    k = cp.empty(P, dtype=cp.int64)
+    if P:
+        h2, k2 = (h_part, k_part) if h_more is None else (h_more, k_more)
+        kernel_finish(cp)(((P + _FINISH_WARPS - 1) // _FINISH_WARPS,), (32 * _FINISH_WARPS,), (h_part, k_part, np.int32(b1), h2, k2, np.int32(b2), np.int32(P), h, k))  # launch-ok: one warp per row, 8 rows a block
+    return h, k
 
 
 def kernel(cp: Any, real: Any = None) -> Any:
@@ -181,7 +225,7 @@ def strata_joint_entropy(cp: Any, xs: Any, ys: Any, starts: Any, kx: int, ky: in
         kernel(cp)((blocks, P), (_THREADS,), (xs, ys, starts, np.int32(S), np.int32(n), np.int32(ky), np.int32(cells), ent, h_part, k_part), shared_mem=smem)  # launch-ok: each of the 128 threads owns one stratum's private histogram, and the tree reduction is sized for 128 threads
     if blocks == 1:
         return h_part[:, 0], k_part[:, 0].astype(cp.int64)  # one block holds every stratum: its partial is the total (a view, no reduction launch)
-    return h_part.sum(axis=1), k_part.sum(axis=1, dtype=cp.int64)
+    return partials_sum(cp, h_part, k_part)
 
 
 # H(z), H(y, z) and their occupied-cell counts depend only on the support and the target (not on the candidate), and a gate round calls the null for every candidate with the
