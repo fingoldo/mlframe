@@ -37,6 +37,8 @@ import logging
 import os
 
 import numpy as np
+
+from ._numba_utils_shuffle import null_rng
 from numba import njit, prange
 
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
@@ -232,7 +234,7 @@ def pooled_pair_ii_null_floor(
     if int(y0.min()) < 0 or int(y0.max()) >= k_y:
         raise ValueError(f"pooled_pair_ii_null_floor: target codes in [{int(y0.min())}, {int(y0.max())}] outside [0, {k_y})")
 
-    rng = np.random.default_rng(random_seed)
+    rng = null_rng(random_seed)
     y_perm = y0.copy()
     # Intentional float64: permutation-null maxima accumulator compared against the f64 observed value.
     maxes = np.empty(int(n_permutations), dtype=np.float64)
