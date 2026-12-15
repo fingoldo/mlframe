@@ -19,6 +19,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from mlframe.utils.union_find import find_root
+
 from ._fe_credit_parsimony import rank_hats
 from ._unary_credit_folds_gpu import folds_device_chosen
 from ._unary_credit_stats import (
@@ -513,18 +515,11 @@ def merge_product_components(
         return [tuple(pq) for pq in accepted]
     parent = {k: k for pq in accepted for k in pq}
 
-    def root(k: int) -> int:
-        """Union-find root of column ``k``."""
-        while parent[k] != k:
-            parent[k] = parent[parent[k]]
-            k = parent[k]
-        return k
-
     for i, j in accepted:
-        parent[root(i)] = root(j)
+        parent[find_root(parent, i)] = find_root(parent, j)
     groups: "dict[int, list[int]]" = {}
     for k in parent:
-        groups.setdefault(root(k), []).append(k)
+        groups.setdefault(find_root(parent, k), []).append(k)
     big = [sorted(g) for g in groups.values() if len(g) >= 3]
     if not big:
         return [tuple(pq) for pq in accepted]

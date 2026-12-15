@@ -20,8 +20,10 @@ def bic_forward_columns(Zs: np.ndarray, yc: np.ndarray) -> np.ndarray:
     n, k = Zs.shape
     if k <= 1 or n <= 2:
         return np.arange(k)
+    # Intentional float64: orthogonalisation and the SSE of the BIC step lose the small residuals of a float32 design
     resid = np.array(yc, dtype=np.float64)
-    basis = np.array(Zs, dtype=np.float64)  # columns orthogonalised in place against the kept set
+    # Intentional float64: the same reason; the columns are orthogonalised in place against the kept set
+    basis = np.array(Zs, dtype=np.float64)
     col_ss = np.einsum("ij,ij->j", basis, basis)
     tol = 1e-10 * float(np.max(col_ss)) if col_ss.size else 0.0
     kept: list[int] = []

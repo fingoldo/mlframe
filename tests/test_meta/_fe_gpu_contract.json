@@ -104,6 +104,7 @@
     "_fe_retention_subsumption",
     "_fe_stability_vote",
     "_fe_sufficient_summary",
+    "_fe_sufficient_summary_design",
     "_fe_sufficient_summary_pairs",
     "_fe_sufficient_summary_twin_gpu",
     "_fe_synergy_exhaustive",

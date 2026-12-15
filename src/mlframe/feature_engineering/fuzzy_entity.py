@@ -13,6 +13,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from mlframe.utils.union_find import find_root
+
 
 def _cluster_fuzzy_keys(group_ids: np.ndarray, max_distance: int, block_prefix_len: int) -> np.ndarray:
     """Union-find near-duplicate clustering of string keys, blocked by shared prefix to stay sub-quadratic.
@@ -33,13 +35,6 @@ def _cluster_fuzzy_keys(group_ids: np.ndarray, max_distance: int, block_prefix_l
 
     parent = {k: k for k in unique_keys}
 
-    def find(k: str) -> str:
-        """Return the canonical cluster representative for key k, path-compressing along the way."""
-        while parent[k] != k:
-            parent[k] = parent[parent[k]]
-            k = parent[k]
-        return k
-
     blocks: dict[str, list[str]] = {}
     for k in unique_keys:
         blocks.setdefault(k[:block_prefix_len], []).append(k)
@@ -50,11 +45,11 @@ def _cluster_fuzzy_keys(group_ids: np.ndarray, max_distance: int, block_prefix_l
             for j in range(i + 1, len(block_keys)):
                 b = block_keys[j]
                 if Levenshtein.distance(a, b, score_cutoff=max_distance) <= max_distance:
-                    ra, rb = find(a), find(b)
+                    ra, rb = find_root(parent, a), find_root(parent, b)
                     if ra != rb:
                         parent[ra] = rb
 
-    cluster_of = {k: find(k) for k in unique_keys}
+    cluster_of = {k: find_root(parent, k) for k in unique_keys}
     return np.array([cluster_of[k] for k in str_keys], dtype=object)
 
 
