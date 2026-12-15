@@ -43,6 +43,7 @@ from ._screening_tiny_shared import (
 )
 from ._fold_refit import refit_transform_on_fold
 from ._lgb_shared_fold import fit_on_rows, fit_on_shared_fold, lgb_params
+from ._row_gather_cache import gathered_rows
 from ._ridge_shared_fold import fit_ridge_on_shared_fold
 from mlframe.training.composite.transforms.shared import call_transform
 from mlframe.utils.array_shape import shape_of
@@ -258,7 +259,8 @@ def _build_yscale_population(
         pop_mask = finite_y
         y_pop = np.asarray(y_train, dtype=np.float64)[pop_mask]
         base_pop = np.asarray(base_train, dtype=np.float64)[pop_mask]
-        x_pop = x_train_matrix[pop_mask]
+        # One shared gather per (matrix, mask): specs on the same base with the same finite-y rows then reuse each other's masked-fold datasets.
+        x_pop = gathered_rows(x_train_matrix, pop_mask) if isinstance(x_train_matrix, np.ndarray) else x_train_matrix[pop_mask]
         valid_pop = np.asarray(valid, dtype=bool)[pop_mask]
         if int(valid_pop.sum()) < cv_folds * 10:
             return None
