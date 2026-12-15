@@ -130,7 +130,7 @@ class MRMRParams(BaseModel):
     fe_sufficient_summary_residual_frac: float = 0.25
     fe_sufficient_summary_maxt_permutations: int = 25
     fe_sufficient_summary_maxt_quantile: float = 0.95
-    fe_sufficient_summary_ridge_alpha: float = 1e-6
+    fe_sufficient_summary_ridge_alpha: float = 1e-06
     fe_auto_escalation_enable: bool = True
     fe_escalation_max_pairs: int = 8
     fe_escalation_min_rows: int = 500
