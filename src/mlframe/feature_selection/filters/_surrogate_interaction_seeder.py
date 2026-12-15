@@ -27,6 +27,8 @@ from typing import Sequence
 
 import numpy as np
 
+from ._numba_utils_shuffle import null_rng
+
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -97,7 +99,7 @@ def _fit_surrogate_and_oof(
         return None, float("nan")
 
     n = disc_X.shape[0]
-    rng = np.random.default_rng(random_seed)
+    rng = null_rng(random_seed)
     yv = np.asarray(y).copy()
     if shuffle_y:
         rng.shuffle(yv)
