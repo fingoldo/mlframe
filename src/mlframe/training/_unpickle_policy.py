@@ -83,6 +83,10 @@ _SAFE_FUNCTIONS: frozenset[tuple[str, str]] = frozenset({
     ("torch._utils", "_rebuild_qtensor"),
     ("torch._utils", "_rebuild_meta_tensor_no_storage"),
     ("torch._C", "_nn._parse_to"),
+    # Module-level __reduce__ reconstructor of _PolarsDsPipelineJsonProxy (a function, so the class-only mlframe prefix refused it and every saved suite with a
+    # polars-ds pipeline failed to load); listed at its defining module and at the _setup_helpers re-export older bundles name.
+    ("mlframe.training.core._setup_helpers_pipeline_cache", "_polars_ds_pipeline_from_json"),
+    ("mlframe.training.core._setup_helpers", "_polars_ds_pipeline_from_json"),
 })
 
 # Modules of pure metric/scoring callables that fitted estimators store as attributes (early-stopping / eval metric slots); any function there may resolve.

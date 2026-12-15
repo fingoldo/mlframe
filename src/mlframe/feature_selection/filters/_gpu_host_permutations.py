@@ -12,6 +12,7 @@ from collections import OrderedDict
 import numpy as np
 from numba import njit, prange
 from typing import Any
+from mlframe._numba_lcg import umuladd
 
 HOST_PERM_BUDGET_BYTES = 256 * 1024 * 1024
 # The permutation stream is a pure function of (target codes, seed, first permutation, count), and a fit asks for the same batches of the same target
@@ -32,11 +33,11 @@ def _lcg_permuted_y_batch_kernel(classes_y: np.ndarray, base_seed: np.uint64, fi
     n = classes_y.shape[0]
     out = np.empty((count, n), dtype=np.int32)
     for b in prange(count):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(first_perm + b + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(first_perm + b + 1))
         for i in range(n):
             out[b, i] = classes_y[i]
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = out[b, j]
             out[b, j] = out[b, k]

@@ -19,6 +19,7 @@ import numpy as np
 from numba import njit, prange
 
 from .info_theory import merge_vars
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -252,9 +253,9 @@ def _group_aware_shuffle(
         if group_y[g] < 0:
             group_y[g] = classes_y_safe[i]
     # Shuffle the group_y array
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for i in range(n_groups - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = int(state >> np.uint64(33)) % (i + 1)
         tmp = group_y[i]
         group_y[i] = group_y[j]

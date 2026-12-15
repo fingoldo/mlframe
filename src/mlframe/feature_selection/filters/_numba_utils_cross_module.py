@@ -10,6 +10,7 @@ import numpy as np
 from numba import njit, prange
 
 from ._numba_utils_gamma import _analytic_p_value, _gammaincc_nb  # noqa: F401 -- re-exported: importers and patch targets keep this path
+from mlframe._numba_lcg import umuladd
 
 
 @njit(cache=True, nogil=True)
@@ -121,7 +122,7 @@ def _conditional_shuffle_within_strata(
     ``base_seed`` and never touches numpy's process-global RNG.
     """
     n = len(classes_y)
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     # For each Y class, gather positions and Fisher-Yates within the slice.
     for c in range(n_y_classes):
         # Collect indices manually (numba doesn't support boolean masks for in-place writes the same way numpy does).
@@ -133,7 +134,7 @@ def _conditional_shuffle_within_strata(
                 pos_count += 1
         # Fisher-Yates shuffle within the stratum
         for idx in range(pos_count - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (idx + 1)
             a = positions[idx]
             b = positions[j]
@@ -211,7 +212,7 @@ def _full_conditional_shuffle_ipf(
     ``base_seed`` and never touches numpy's process-global RNG.
     """
     n = len(classes_y)
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for cx1 in range(n_x1_classes):
         for cy in range(n_y_classes):
             # Gather indices in this (X1, Y) stratum
@@ -223,7 +224,7 @@ def _full_conditional_shuffle_ipf(
                     pos_count += 1
             # Fisher-Yates within stratum
             for idx in range(pos_count - 1, 0, -1):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 j = int(state >> np.uint64(33)) % (idx + 1)
                 a = positions[idx]
                 b = positions[j]

@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.conftest import is_fast_mode
+from tests.conftest import is_fast_mode, skip_scale_test_under_numba_disabled_jit
 
 from .shared import SimpleFeaturesAndTargetsExtractor
 
@@ -84,6 +84,9 @@ def _run_suite(df: pd.DataFrame, *, tmp):
     return meta
 
 
+# Full suite run with MRMR feature engineering: interpreted (nightly NUMBA_DISABLE_JIT=1) it ran past an hour locally, beyond the shard's 1800 s timeout,
+# whose kill crashes the xdist worker (INTERNALERROR); see skip_scale_test_under_numba_disabled_jit in tests/conftest.py.
+@skip_scale_test_under_numba_disabled_jit
 @pytest.mark.timeout(900)
 def test_tvt_2026_05_21_incident_protective_layers_compose(tmp_path):
     """Regression test for the 2026-05-21 incident: AR(1)/MD-monotonic topology no longer breaks the TVT protective layers when composed."""

@@ -76,3 +76,28 @@ def test_oom_resilient_reruns_an_entry_that_swallows_the_error_into_its_host_fal
     seen.clear()
     assert entry(10) is None and len(seen) == 3
     assert R.room_scale() == 1.0
+
+def test_nested_oom_resilient_entries_do_not_multiply_the_attempts(monkeypatch):
+    """A device step nested in a resilient entry makes one attempt per outer attempt: a persistent out-of-memory costs the outer loop's three attempts, not inner x outer (12 before)."""
+    from mlframe.feature_selection.filters import _oom_retry as R
+
+    monkeypatch.setattr(R, "_WAITS", (0.0, 0.0, 0.0))
+    device_runs = []
+
+    @R.oom_resilient
+    def inner():
+        """Device step with no host path of its own: the out-of-memory escapes."""
+        device_runs.append(1)
+        raise cp.cuda.memory.OutOfMemoryError(1, 1)
+
+    @R.oom_resilient
+    def outer():
+        """Entry point whose fallback re-raises while an attempt is left, else answers from the host."""
+        try:
+            return inner()
+        except cp.cuda.memory.OutOfMemoryError as exc:
+            R.reraise_oom(exc)
+            return "host"
+
+    assert outer() == "host"
+    assert len(device_runs) == 3, f"{len(device_runs)} device runs; the nested retry loop multiplied the attempts"
