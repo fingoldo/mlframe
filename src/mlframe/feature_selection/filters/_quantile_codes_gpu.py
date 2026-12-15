@@ -190,9 +190,39 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
     hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), bin1, bin2, np.int32(T), h3))
     bin3, _ = select(h3, r2, False, 1024)
 
+    if _join_fused_on():
+        return _join_kernel(cp)(bin1, bin2, bin3)  # one launch: the three digits joined and mapped back from the sortable key to the float
     key = (bin1.astype(cp.uint32) << 21) | (bin2.astype(cp.uint32) << 10) | bin3.astype(cp.uint32)
     bits = cp.where((key >> 31) != 0, key ^ cp.uint32(0x80000000), ~key)
     return bits.view(cp.float32)
+
+
+_JOIN: Any = None
+
+
+def _join_fused_on() -> bool:
+    """Whether the radix digits are joined into the float order statistic by one kernel (default) or by the reference cast / shift / or / where chain (``MLFRAME_RADIX_JOIN_FUSED=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_RADIX_JOIN_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _join_kernel(cp: Any) -> Any:
+    """The elementwise kernel ``(bin1, bin2, bin3) -> float32``: the 11 / 11 / 10-bit digits form the sortable key, whose top bit says whether the float was non-negative (flip the sign bit
+    back) or negative (invert every bit back); the bits are the float. The same integer operations as the reference chain, in one launch instead of about twelve."""
+    global _JOIN
+    if _JOIN is None:
+        _JOIN = cp.ElementwiseKernel(
+            "int32 b1, int32 b2, int32 b3",
+            "float32 out",
+            """
+            const unsigned int key = ((unsigned int)b1 << 21) | ((unsigned int)b2 << 10) | (unsigned int)b3;
+            const unsigned int bits = (key >> 31) != 0u ? (key ^ 0x80000000u) : ~key;
+            out = __uint_as_float(bits);
+            """,
+            "radix_join_f32",
+        )
+    return _JOIN
 
 
 @njit(cache=True, parallel=True, nogil=True)

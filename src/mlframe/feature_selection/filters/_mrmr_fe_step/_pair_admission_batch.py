@@ -80,6 +80,13 @@ def _block_verdicts(
     return np.asarray(cmi, dtype=np.float64), floor, mean  # Intentional float64: statistic vectors
 
 
+def _column_bounds_on() -> bool:
+    """Whether the code bounds of the blocks come from per-column min / max of the columns they use (default) or from a min and a max per block (``MLFRAME_PAIR_BOUNDS_PER_COLUMN=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_PAIR_BOUNDS_PER_COLUMN", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, blocks: list) -> list:
     """``[(cmi, floor, null_mean), ...]`` for ``blocks = [(support column, candidate columns, seeds), ...]``: the CMI and the cardinalities of EVERY block in one device workload and one read
     (``batched_cmi_groups_gpu``), then the analytic null of each block and the per-pair null only where it does not apply, as :func:`_block_verdicts` does for one block. The code bounds of
@@ -95,10 +102,26 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
             supports[z_col] = _support_column(data_dev, z_col)
     mats = [data_dev[:, cols] for _z, cols, _s in blocks]
     keys = list(supports)
-    bounds = cp.asnumpy(
-        cp.stack([m.min() for m in mats] + [m.max() for m in mats] + [supports[k].min() for k in keys] + [supports[k].max() for k in keys]).astype(cp.int64)
-    )
     nb, nk = len(mats), len(keys)
+    if _column_bounds_on():
+        # the bounds of every block and support from the per-column min and max of the columns they use: one gather and two reductions, where a min and a max per block and per
+        # support were 2 * (blocks + supports) reductions (a block's bound is the bound of its columns' bounds, the same integers)
+        union = sorted({int(c) for _z, cols, _s in blocks for c in cols} | {int(k) for k in keys})
+        pos = {c: i for i, c in enumerate(union)}
+        sub = data_dev[:, union]
+        lo_hi = cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)])).astype(np.int64)
+        lo, hi = lo_hi[0], lo_hi[1]
+        bounds = np.array(
+            [lo[[pos[int(c)] for c in cols]].min() for _z, cols, _s in blocks]
+            + [hi[[pos[int(c)] for c in cols]].max() for _z, cols, _s in blocks]
+            + [lo[pos[int(k)]] for k in keys]
+            + [hi[pos[int(k)]] for k in keys],
+            dtype=np.int64,
+        )
+    else:
+        bounds = cp.asnumpy(
+            cp.stack([m.min() for m in mats] + [m.max() for m in mats] + [supports[k].min() for k in keys] + [supports[k].max() for k in keys]).astype(cp.int64)
+        )
     if int(bounds[:nb].min()) < 0 or int(bounds[2 * nb : 2 * nb + nk].min()) < 0:
         return [_block_verdicts(data_dev, data_host, cols, y, z_col, supports[z_col], seeds) for z_col, cols, seeds in blocks]
     kx, ky = int(bounds[nb : 2 * nb].max()) + 1, int(y.max()) + 1

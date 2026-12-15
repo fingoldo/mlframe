@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import logging
+import threading
 from typing import Any
 
 import numpy as np
@@ -333,6 +334,74 @@ def _params_by_degree(cp: Any, quant: Any, second: Any, degs: "list[int]") -> An
     return cp.stack([firsts, seconds, zeros, zeros], axis=2).reshape(len(degs) * k, 4)
 
 
+def _params_fused_on() -> bool:
+    """Whether the cell tables come from the one-launch builder :func:`_build_cells` (default) or the stack / concatenate / fill form (``MLFRAME_NONPOLY_PARAMS_FUSED=0``, the reference)."""
+    import os
+
+    return os.environ.get("MLFRAME_NONPOLY_PARAMS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+_SCALE_MODE = {"rbf": 0, "sigmoid": 1, "fourier": 2, "pade": 2}
+_BUILD_CELLS: Any = None
+_DEGREE_TABLES: dict = {}
+_DEGREE_TABLES_LOCK = threading.Lock()
+
+
+def _build_cells_kernel(cp: Any) -> Any:
+    """The elementwise kernel that writes, per cell ``c`` (degree-major, columns inside a degree), the parameter row ``[p0, p1, scale, 0]`` and the column / degree / kind tables of
+    ``nonpoly_cells``; ``p0`` is ``p0src[(d - 1) * K + col]`` for the centre bases (the quantile rows) and ``p0src[col]`` otherwise, and the scale is the one of :func:`_fill_cell_scale`."""
+    global _BUILD_CELLS
+    if _BUILD_CELLS is None:
+        _BUILD_CELLS = cp.ElementwiseKernel(
+            # Intentional float64: the cell parameters are double, as the cells kernel reads them
+            "raw float64 p0src, raw float64 second, raw int32 degs, int32 K, int32 per_degree, int32 kind, int32 scale_mode",
+            # Intentional float64: the cell parameter rows are double
+            "raw float64 par, raw int32 cell_col, raw int32 cell_deg, raw int32 cell_kind",
+            """
+            const int col = (int)(i % K);
+            const int d = degs[i / K];
+            const double p0 = per_degree ? p0src[(long long)(d - 1) * K + col] : p0src[col];
+            const double p1 = second[col];
+            double sc;
+            if (scale_mode == 0) sc = sqrt(p1);
+            else if (scale_mode == 1) sc = p1;
+            else sc = p1 > 0.0 ? 1.0 / p1 : 0.0;
+            par[4 * i] = p0; par[4 * i + 1] = p1; par[4 * i + 2] = sc; par[4 * i + 3] = 0.0;
+            cell_col[i] = col; cell_deg[i] = d; cell_kind[i] = kind;
+            """,
+            "nonpoly_build_cells",
+        )
+    return _BUILD_CELLS
+
+
+def _degree_table(cp: Any, degs: "list[int]") -> Any:
+    """The device int32 array of ``degs``, uploaded once per device and degree list (a routing sweep asks the same few lists thousands of times)."""
+    key = (int(cp.cuda.Device().id), tuple(degs))
+    with _DEGREE_TABLES_LOCK:
+        got = _DEGREE_TABLES.get(key)
+        if got is None:
+            if len(_DEGREE_TABLES) >= 64:
+                _DEGREE_TABLES.pop(next(iter(_DEGREE_TABLES)))  # evict-ok: a miss re-uploads a handful of ints
+            got = cp.asarray(np.asarray(degs, dtype=np.int32))
+            _DEGREE_TABLES[key] = got
+    return got
+
+
+def _build_cells(cp: Any, basis: str, degs: "list[int]", K: int, p0src: Any, second: Any, per_degree: bool) -> tuple:
+    """``(par (C, 4), cell_col, cell_deg, cell_kind)`` for ``C = K * len(degs)`` cells in one launch, in place of the stack, tile, concatenate, fill and scale launches of the reference build."""
+    f64 = cp.float64  # Intentional float64: the cell parameters are double
+    C = int(K) * len(degs)
+    par = cp.empty((C, 4), dtype=f64)
+    cell_col = cp.empty(C, dtype=cp.int32)
+    cell_deg = cp.empty(C, dtype=cp.int32)
+    cell_kind = cp.empty(C, dtype=cp.int32)
+    _build_cells_kernel(cp)(
+        cp.ascontiguousarray(p0src, dtype=f64), cp.ascontiguousarray(second, dtype=f64), _degree_table(cp, degs), np.int32(K), np.int32(1 if per_degree else 0),
+        np.int32(_KIND[basis]), np.int32(_SCALE_MODE[basis]), par, cell_col, cell_deg, cell_kind, size=C,
+    )
+    return par, cell_col, cell_deg, cell_kind
+
+
 def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with_params: bool = False) -> "tuple | None":
     """``(cells (n, C), [(column, degree)] * C)`` of the non-polynomial ``basis`` for the finite ``(n, K)`` device matrix ``M``, or ``None`` when no degree has a cell.
 
@@ -352,6 +421,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     cols_of_cell: list = []
     deg_of_cell: list = []
     par_blocks: list = []
+    fused = _params_fused_on()
     if basis == "fourier":
         _mean, _std, mn, mx = _col_moments(cp, Mc)
         lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the double copy
@@ -359,7 +429,10 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
         p0, p1 = lo, cp.where(degenerate, 0.0, span)
         stats = (lo, p1, degenerate)
-        if _params_loop_forced():
+        fused_src = (p0, p1, False)
+        if fused:
+            pass
+        elif _params_loop_forced():
             par_blocks.extend(cp.stack([p0, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
         else:
             par_blocks.append(_params_repeated(cp, p0, p1, len(degs)))
@@ -368,7 +441,10 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
         p1 = cp.where(degenerate, 0.0, std)
         stats = (mean, p1, degenerate)
-        if _params_loop_forced():
+        fused_src = (mean, p1, False)
+        if fused:
+            pass
+        elif _params_loop_forced():
             par_blocks.extend(cp.stack([mean, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
         else:
             par_blocks.append(_params_repeated(cp, mean, p1, len(degs)))
@@ -386,20 +462,26 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
             iqr = cp.maximum(quant[8] - quant[0], 1e-12)
             second = 4.0 / (iqr / 9.0)
         stats = (quant, bandwidth if basis == "rbf" else second, None)
-        if _params_loop_forced():
+        fused_src = (quant, second, True)
+        if fused:
+            pass
+        elif _params_loop_forced():
             par_blocks.extend(cp.stack([quant[d - 1], second, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for d in degs)
         else:
             par_blocks.append(_params_by_degree(cp, quant, second, degs))
     cols_of_cell.extend(np.arange(K, dtype=np.int32) for _d in degs)
     deg_of_cell.extend(np.full(K, d, dtype=np.int32) for d in degs)
-    cell_col = cp.asarray(np.concatenate(cols_of_cell))
-    cell_deg = cp.asarray(np.concatenate(deg_of_cell))
-    cell_kind = cp.full(cell_col.shape, _KIND[basis], dtype=cp.int32)
-    par = cp.ascontiguousarray(cp.concatenate(par_blocks, axis=0), dtype=f64)
-    C = int(cell_col.shape[0])
+    C = K * len(degs)
+    if fused:
+        par, cell_col, cell_deg, cell_kind = _build_cells(cp, basis, degs, K, *fused_src)
+    else:
+        cell_col = cp.asarray(np.concatenate(cols_of_cell))
+        cell_deg = cp.asarray(np.concatenate(deg_of_cell))
+        cell_kind = cp.full(cell_col.shape, _KIND[basis], dtype=cp.int32)
+        par = cp.ascontiguousarray(cp.concatenate(par_blocks, axis=0), dtype=f64)
+        if _module_key(M.dtype.itemsize) == "float_v3":
+            _fill_cell_scale(cp, par, basis)
     out = cp.empty((n, C), dtype=M.dtype)
-    if _module_key(M.dtype.itemsize) == "float_v3":
-        _fill_cell_scale(cp, par, basis)
     kernel = _module_for(M).get(cp).get_function("nonpoly_cells")
     threads = block_size_for(kernel, work_items=n * C)
     blocks = max(1, min((n * C + threads - 1) // threads, 65535 * 4))

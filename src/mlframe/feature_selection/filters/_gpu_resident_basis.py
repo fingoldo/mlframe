@@ -19,7 +19,7 @@ import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from mlframe.feature_selection.filters._device_sort_safe import device_median, device_percentile  # thrust aborts the process on a short pool
-from mlframe.feature_selection.filters._safe_scale import guarded_scale
+from mlframe.feature_selection.filters._safe_scale import _REL_TOL, guarded_scale
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
 
@@ -380,13 +380,33 @@ def _get_robust_scale_combine_kernel(cp, real_t: str = "double"):
     return kern
 
 
+def _mad_median(cp, M, med):
+    """``median(|M - med|)`` per column (double). By default the deviations are written straight into the column-major double block the radix select reads (one tiled launch for the
+    subtraction, the absolute value and the transpose); ``MLFRAME_ABSDEV_TRANSPOSE=0`` or an inapplicable layout takes ``_batched_quantiles(cp.abs(M - med))``. Same values either way."""
+    from ._absdev_transpose_gpu import absdev_cm, fused_on
+
+    if fused_on():
+        try:
+            dev_cm = absdev_cm(cp, M, med)
+            if dev_cm is not None:
+                from ._gpu_resident_select import _radix_quantiles
+
+                q = _radix_quantiles(dev_cm, [0.5], data_is_cm=True)
+                if q is not None:
+                    return q[0]
+        except Exception as e:  # the chain below gives the same values
+            import logging
+            log_throttle(logging.getLogger(__name__), "gpu_resident_basis.absdev_cm", logging.WARNING, "fused MAD deviations failed, using the subtract / abs chain: %s", e)
+    return _batched_quantiles(cp, cp.abs(M - med), [0.5])[0]
+
+
 def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
     """Per-column (axis=0) robust scale over finite (n, g) M: 1.4826*MAD, IQR/1.349 fallback, 0 degenerate.
 
     Quantiles routed through ``_batched_quantiles`` (sort-free radix-select, bit-identical to cp.median / cp.percentile) to drop the per-call full sort - the
     measured #1 GPU-launch source. ``q25`` / ``q75`` may be passed pre-computed by a caller that already extracted M's quartiles (e.g. heavy-tail folds them into
     one [0.25,0.5,0.75] radix call) to skip the redundant q25/q75 select+interp here."""
-    mad = _batched_quantiles(cp, cp.abs(M - med), [0.5])[0]  # median(|M-med|) per column
+    mad = _mad_median(cp, M, med)  # median(|M-med|) per column
     if q25 is None or q75 is None:
         q = _batched_quantiles(cp, M, [0.25, 0.75])  # (2, g) == cp.percentile(M,[25,75],axis=0)
         q25, q75 = q[0], q[1]
@@ -590,6 +610,48 @@ def _centred_block(cp, M, out_dtype):
     return memoised(("centred_block", str(np.dtype(out_dtype))), M, _centre)
 
 
+_PREPROCESS_PARAMS = None
+
+
+def _preprocess_params_fused_on() -> bool:
+    """Whether the non-robust preprocess builds its per-column ``(p0, 1 / p1)`` in one launch (default) or through the reference chain (``MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED=0``)."""
+    return os.environ.get("MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _preprocess_params_kernel(cp):
+    """The elementwise kernel of the per-column preprocess parameters, the same operations in the same types as the reference chain: hermite ``p0 = (T) mean``, ``p1 = guarded_scale((T) std,
+    max(|min|, |max|))``; legendre / chebyshev ``p0 = min``, ``p1 = guarded_scale(max - min, max(|min|, |max|))``; laguerre ``p0 = p1 = min``; then ``1 / (double) p1``."""
+    global _PREPROCESS_PARAMS
+    if _PREPROCESS_PARAMS is None:
+        _PREPROCESS_PARAMS = cp.ElementwiseKernel(
+            # Intentional float64: the moments pass gives the mean and std in double
+            "float64 mean, float64 sd, T mn, T mx, int32 code, T tol",
+            # Intentional float64: the reciprocal of the widened scale, as the dividing kernel reads it
+            "T p0, float64 rcp",
+            """
+            T a, p1;
+            if (code == 0) {
+                a = (T)mean;
+                const T s = (T)sd;
+                const T mag = fmax(fabs(mn), fabs(mx));
+                p1 = s > tol * fabs(mag) ? s : (T)1;
+            } else if (code == 1) {
+                a = mn;
+                const T span = mx - mn;
+                const T mag = fmax(fabs(mn), fabs(mx));
+                p1 = span > tol * fabs(mag) ? span : (T)1;
+            } else {
+                a = mn;
+                p1 = mn;
+            }
+            p0 = a;
+            rcp = 1.0 / (double)p1;
+            """,
+            "basis_preprocess_params",
+        )
+    return _PREPROCESS_PARAMS
+
+
 def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     """Non-robust preprocess for a (n, g) M sharing one basis, FUSED into a single kernel (the per-column
     mean/std or min/max reductions + the per-element transform) - bit-identical to the cupy chain."""
@@ -599,6 +661,17 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     # the spread. The transforms are affine in the data, so the statistics of the centred block give the same output.
     # Intentional float64: the column means are accumulated and subtracted in double, the centred block is written in the criterion dtype in the same launch (no double copy of the block)
     Mc = _centred_block(cp, M, crit_float_dtype())
+    if _preprocess_params_fused_on() and _preprocess_nr_rcp_on() and _col_moments_fused_on() and Mc.dtype in (cp.float32, cp.float64):
+        # the column statistics of one moments pass, then ONE launch for (p0, 1 / p1) in place of the cast / abs / maximum / guarded-scale / widen / divide chain below
+        m64, s64, mn, mx = _col_moments(cp, Mc)
+        p0c = cp.empty(g, dtype=Mc.dtype)
+        second = cp.empty(g, dtype=cp.float64)  # Intentional float64: the reciprocal the dividing kernel multiplies by
+        _preprocess_params_kernel(cp)(m64, s64, mn, mx, np.int32(code), Mc.dtype.type(_REL_TOL), p0c, second)
+        out = cp.empty((n, g), dtype=Mc.dtype)
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, "float" if Mc.dtype == cp.float32 else "double")
+        threads = block_size_for(preprocess_nr, work_items=n * g)
+        preprocess_nr(((n * g + threads - 1) // threads,), (threads,), (Mc, p0c, second, np.int32(code), np.int64(n), np.int32(g), out))
+        return out
     if code == 0:  # hermite: (M-mean)/std
         if _col_moments_fused_on():  # mean, std and the max |v| (from the min and max) in ONE pass
             _m64, _s64, _mn, _mx = _col_moments(cp, Mc)
@@ -814,7 +887,7 @@ def _centred_target(cp, y_cont, work_dtype):
         return hit[1], hit[2]
     yv = y_cont.astype(work_dtype, copy=False).ravel()
     yc = cp.ascontiguousarray(yv - yv.mean())
-    syy = (yc * yc).sum()
+    syy = (yc * yc).sum().astype(cp.float64)  # Intentional float64: held as double once, so the tiled finish reads it without a per-block cast
     with _TARGET_MOMENTS_LOCK:
         if len(_TARGET_MOMENTS) >= 4:
             _TARGET_MOMENTS.pop(next(iter(_TARGET_MOMENTS)))  # evict-ok: a miss recomputes the centred target from y_cont
@@ -842,7 +915,8 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         yc, syy_dev = _centred_target(cp, y_cont, work_dtype)
         if m >= MIN_COLUMNS:
             # ``mu``: the column means when the caller already has them (the fused validity pass); otherwise the fused column-moments pass
-            mu = _col_moments(cp, cand2)[0].astype(cand2.dtype) if mu is None else cp.ascontiguousarray(cp.asarray(mu, dtype=cand2.dtype))
+            # the means go in as they come (double from the moments pass): the tiled kernel reads either type, so no narrowing launch
+            mu = _col_moments(cp, cand2)[0] if mu is None else cp.ascontiguousarray(cp.asarray(mu))
             return abs_corr_tiled(cp, cand2, yc, mu, syy_dev)  # version 2: a warp reads consecutive columns of one row; the result stays on the device
         mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))
         Syy = float(syy_dev)

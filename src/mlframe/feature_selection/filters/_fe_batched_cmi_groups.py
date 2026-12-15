@@ -241,8 +241,38 @@ def batched_cmi_groups_cpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
     return _assemble_groups(groups, flat, return_cards)
 
 
+_SEG_ENTROPY: Any = None
+
+
+def _seg_entropy_fused_on() -> bool:
+    """Whether :func:`_seg_entropy` runs as one entropy reduction plus one count (default) or as the reference elementwise chain (``MLFRAME_SEG_ENTROPY_FUSED=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_SEG_ENTROPY_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _seg_entropy_kernel(cp: Any) -> Any:
+    """The reduction ``-sum p log p`` over the last axis with ``p = c * inv`` and the empty cells contributing 0: the map, the sum and the negation of the reference chain in one launch."""
+    global _SEG_ENTROPY
+    if _SEG_ENTROPY is None:
+        _SEG_ENTROPY = cp.ReductionKernel(
+            # Intentional float64: the entropy terms are accumulated in double, as the reference chain does
+            "T c, float64 inv",
+            "float64 h",
+            "c > 0 ? ((double)c * inv) * log((double)c * inv) : 0.0",
+            "a + b",
+            "h = -a",
+            "0.0",
+            "seg_entropy_rows",
+        )
+    return _SEG_ENTROPY
+
+
 def _seg_entropy(cp: Any, counts: Any, n: int) -> "tuple[Any, Any]":
     """``(entropy, occupied cells)`` of each row of a ``(B, S)`` count matrix, both device vectors ``(B,)``."""
+    if _seg_entropy_fused_on():
+        # two launches in place of about ten: the entropy reduction maps, sums and negates; the occupied cells are a count of the non-zero counts
+        return _seg_entropy_kernel(cp)(counts, 1.0 / float(max(1, n)), axis=1), cp.count_nonzero(counts, axis=1)
     c = counts.astype(cp.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
     p = c * (1.0 / float(max(1, n)))
     occupied = c > 0

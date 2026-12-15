@@ -39,6 +39,7 @@ import numpy as _np
 from mlframe.utils.log_throttle import log_throttle
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows
 
 logger = logging.getLogger(__name__)
 
@@ -587,7 +588,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
                 )  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
-            copies = [block[r].copy() for r in range(len(group))]
+            copies = split_rows(cp, block)  # one scatter launch for the group, each column its own allocation
         for j, one in zip(group, copies):
             out[j] = _insert_resident(cp, sigs[j], one)
         del block, copies

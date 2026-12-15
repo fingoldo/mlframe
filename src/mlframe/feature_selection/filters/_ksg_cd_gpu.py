@@ -14,6 +14,7 @@ The kernel-tuning cache decides by row count (fallback ``DEVICE_FALLBACK_ROWS``)
 
 from __future__ import annotations
 
+import threading
 import logging
 import time
 from typing import Any, Optional
@@ -161,11 +162,18 @@ def _sorted_values_and_labels(cp: Any, xd: Any, d_dev: Any) -> "tuple[Any, Any] 
 
 
 _DECODE_KERNELS: dict = {}
+_DECODE_KERNELS_LOCK = threading.Lock()
 
 
 def _decode_kernel(cp: Any, label_dtype: Any) -> Any:
-    """The elementwise kernel of :func:`_sorted_values_and_labels` for labels of ``label_dtype`` (compiled once per cupy module and label type)."""
+    """The elementwise kernel of :func:`_sorted_values_and_labels` for labels of ``label_dtype`` (compiled once per cupy module and label type; the lock keeps concurrent fits from building it twice)."""
     key = (cp, np.dtype(label_dtype))
+    with _DECODE_KERNELS_LOCK:
+        return _decode_kernel_locked(cp, key, label_dtype)
+
+
+def _decode_kernel_locked(cp: Any, key: tuple, label_dtype: Any) -> Any:
+    """The body of :func:`_decode_kernel`, run under its lock."""
     got = _DECODE_KERNELS.get(key)
     if got is None:
         ctype = _C_TYPES[np.dtype(label_dtype)]

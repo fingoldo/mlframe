@@ -308,7 +308,7 @@ def _quantile_plan(cp: Any, n: int, q_fracs: Any) -> "tuple | None":
     return plan
 
 
-def _radix_quantiles(cand_gpu, q_fracs):
+def _radix_quantiles(cand_gpu, q_fracs, *, data_is_cm: bool = False):
     """Per-column quantiles at ``q_fracs`` (fractions in [0,1]) over the resident (n, K) cupy ``cand_gpu`` via the SAME sort-free radix-select kernel + cupy 'linear'
     interpolation as ``_radix_select_interior_edges``. Returns ``(len(q_fracs), K)`` double, BIT-IDENTICAL to ``cp.percentile(cand, [q*100 ...], axis=0)`` (and to
     ``cp.median`` at q=0.5 - even-n linear interp == mean of the two middle order statistics). Returns ``None`` when the radix path is inapplicable (R over the
@@ -316,13 +316,13 @@ def _radix_quantiles(cand_gpu, q_fracs):
 
     This generalises ``_radix_select_interior_edges`` (which is locked to ``linspace(0,100,nbins+1)`` binning edges) to ARBITRARY quantiles so the robust-scale /
     heavy-tail path (median, MAD-median, q25/q75) reuses the radix machinery instead of cp.median/cp.percentile's full per-call sort - one select+interp launch pair
-    per quantile-set vs the sort's ~6-8."""
+    per quantile-set vs the sort's ~6-8. ``data_is_cm``: ``cand_gpu`` is the ``(K, n)`` C-contiguous column-major block, read without the transpose."""
     import cupy as cp
 
     cand_gpu = cp.ascontiguousarray(cand_gpu)
     if cand_gpu.dtype not in (cp.float32, cp.float64):  # Intentional float64: the radix kernels read double* on the f64 path, and the quantiles are float64 anyway
         cand_gpu = cand_gpu.astype(cp.float64)
-    n, K = cand_gpu.shape
+    n, K = cand_gpu.shape[::-1] if data_is_cm else cand_gpu.shape
     _fr = np.asarray(q_fracs, dtype=np.float64)  # Intentional float64: quantile fractions, as cp.percentile forms them
     if n < 1 or not bool(np.all((_fr >= 0.0) & (_fr <= 1.0))):
         raise ValueError(f"radix quantiles: need n >= 1 rows and fractions within [0, 1] (got n={n}, fractions in [{_fr.min() if _fr.size else 0}, {_fr.max() if _fr.size else 0}])")
@@ -331,7 +331,7 @@ def _radix_quantiles(cand_gpu, q_fracs):
     if plan is None:
         return None
     R, shmem, ranks_g, bi, ai, w, nq = plan
-    data_cm = _transpose_to_cm(cand_gpu)  # (K, n) coalesced (same as edges path)
+    data_cm = cand_gpu if data_is_cm else _transpose_to_cm(cand_gpu)  # (K, n) coalesced (same as edges path); ``data_is_cm``: the caller already wrote that layout
     threads = _resolve_radix_threads(n)
     # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
     out = cp.empty((nq, K), dtype=cp.float64)

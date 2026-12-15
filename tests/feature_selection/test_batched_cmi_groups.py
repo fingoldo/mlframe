@@ -137,3 +137,26 @@ def test_device_smem_and_global_xyz_paths_agree_with_the_cpu_twin():
         y = rng.integers(0, ky, n)
         groups = [(rng.integers(0, kx, (n, m)).astype(dt), rng.integers(0, kz, n).astype(dt), kz) for m, dt in ((5, np.uint8), (3, np.int32))]
         np.testing.assert_allclose(batched_cmi_groups_gpu(groups, y, kx, ky), batched_cmi_groups_cpu(groups, y, kx, ky), rtol=0, atol=1e-10)
+
+
+@pytest.mark.parametrize("dtype", ["int32", "int64"])
+def test_seg_entropy_fused_equals_the_reference_chain(monkeypatch, dtype):
+    """The one-reduction entropy and the non-zero count give the reference chain's entropies (to rounding of the summation) and the same occupied-cell counts, empty rows included."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _fe_batched_cmi_groups as g
+
+    rng = np.random.default_rng(5)
+    counts = rng.integers(0, 40, size=(37, 300)) * (rng.random((37, 300)) < 0.4)
+    counts[3] = 0
+    counts[4, :] = 0
+    counts[4, 7] = 1000
+    dev = cp.asarray(counts.astype(dtype))
+    n = int(counts.sum())
+    monkeypatch.setenv("MLFRAME_SEG_ENTROPY_FUSED", "0")
+    h_ref, k_ref = (cp.asnumpy(a) for a in g._seg_entropy(cp, dev, n))
+    monkeypatch.setenv("MLFRAME_SEG_ENTROPY_FUSED", "1")
+    h_got, k_got = (cp.asnumpy(a) for a in g._seg_entropy(cp, dev, n))
+    np.testing.assert_allclose(h_got, h_ref, rtol=1e-13, atol=1e-15)
+    np.testing.assert_array_equal(k_got, k_ref)
+    assert k_got.dtype == k_ref.dtype and h_got.dtype == np.float64

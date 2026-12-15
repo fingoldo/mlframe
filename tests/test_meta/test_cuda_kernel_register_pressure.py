@@ -425,6 +425,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_clenshaw_fwd_rcp",
         ("float32", "float64"),
     ),
+    "absdev_transpose_gpu.absdev_transpose": (
+        "mlframe.feature_selection.filters._absdev_transpose_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "device_row_split.scatter_rows": (
+        "mlframe.feature_selection.filters._device_row_split",
+        "kernel",
+        ("uint8", "int16", "float32", "float64"),
+    ),
     "gpu_resident_basis.basis_preprocess_nr_rcp": (
         "mlframe.feature_selection.filters._gpu_resident_basis_factories",
         "kernel_preprocess_nr_rcp",

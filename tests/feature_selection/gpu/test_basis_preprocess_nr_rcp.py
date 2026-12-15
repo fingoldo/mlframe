@@ -39,3 +39,32 @@ def test_the_default_runs_the_reciprocal_kernel(monkeypatch):
     monkeypatch.delenv("MLFRAME_BASIS_PREPROCESS_RCP")
     basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, "hermite")
     assert "float" in basis_mod._BASIS_PREPROCESS_NR_RCP_KERNELS
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
+def test_fused_parameters_equal_the_reference_chain_bit_for_bit(monkeypatch, dtype, basis):
+    """The one-launch ``(p0, 1 / p1)`` builder gives the cast / abs / guarded-scale / divide chain's output bit for bit: ordinary, constant and near-constant columns."""
+    rng = np.random.default_rng(23)
+    Mh = (rng.standard_normal((4000, 37)) * rng.uniform(0.01, 100.0, 37) + rng.uniform(-1e3, 1e3, 37)).astype(dtype)
+    Mh[:, 3] = 7.0
+    Mh[:, 5] = 1e6 + 1e-9 * rng.standard_normal(4000)
+    Mh[:, 6] = 0.0
+    M = cp.asarray(Mh)
+    monkeypatch.setenv("MLFRAME_BASIS_PREPROCESS_RCP", "1")
+    monkeypatch.setenv("MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED", "0")
+    ref = cp.asnumpy(basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, basis))
+    monkeypatch.setenv("MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED", "1")
+    got = cp.asnumpy(basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, basis))
+    assert got.dtype == ref.dtype
+    np.testing.assert_array_equal(got, ref)
+
+
+def test_fused_parameters_are_the_default(monkeypatch):
+    """With no switch the parameter kernel is the one used; the reference chain's ``guarded_scale`` is not reached."""
+    monkeypatch.delenv("MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED", raising=False)
+    monkeypatch.delenv("MLFRAME_BASIS_PREPROCESS_RCP", raising=False)
+    monkeypatch.setattr(basis_mod, "guarded_scale", lambda *a, **k: pytest.fail("reference chain reached"))
+    M = cp.asarray(np.random.default_rng(24).standard_normal((300, 5)).astype(np.float32))
+    out = basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, "legendre")
+    assert out.shape == (300, 5)

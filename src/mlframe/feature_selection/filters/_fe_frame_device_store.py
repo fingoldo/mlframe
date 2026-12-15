@@ -30,6 +30,7 @@ from typing import Any, Callable, cast
 import numpy as np
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows as _split_rows
 from ._fe_gpu_vram import staging_block_bytes
 from ._oom_retry import oom_resilient, reraise_oom
 
@@ -240,7 +241,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
                 host = np.stack([cols[j].astype(targets[j], copy=False) for j in group])
             block = cp.asarray(host)  # one host-to-device copy for the group
             del host
-            copies = [block[r].copy() for r in range(len(group))]
+            copies = _split_rows(cp, block)
         del block
         _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
         del copies
