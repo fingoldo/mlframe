@@ -13,6 +13,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from ._ktc_variant_names import variant_rows as _parse  # the variant names of this sweep
+
 logger = logging.getLogger(__name__)
 
 _SALT = 1
@@ -27,17 +29,6 @@ _SWEEP_COLS = [32, 64, 256, 1000]
 def _name(rows: int) -> str:
     """The variant name of a chunk height."""
     return f"r{rows}"
-
-
-def _parse(choice: str) -> Optional[int]:
-    """The chunk height of a variant name, None for the host twin or an unknown name."""
-    if not choice.startswith("r"):
-        return None
-    try:
-        return int(choice[1:])
-    except ValueError as exc:
-        logger.debug("unknown abs-corr variant %r (%s); the default height is used", choice, type(exc).__name__)
-        return None
 
 
 def abs_corr_host(cand: np.ndarray, yc: np.ndarray, mu: np.ndarray, syy: float) -> np.ndarray:

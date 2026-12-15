@@ -8,6 +8,7 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 from mlframe.feature_selection.filters import _device_blocks, _fe_gpu_vram
+from tests.conftest import _need_cuda
 from mlframe.feature_selection.filters import _gpu_resident_extval as ev
 
 _OPS = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8], dtype=np.int8)
@@ -34,13 +35,13 @@ def _codes(pa, exts, monkeypatch, *, fits: bool, block: "int | None" = None):
     return out
 
 
+@pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device")
 @pytest.mark.parametrize("with_nan", [False, True])
 def test_blocked_codes_equal_the_whole_matrix_codes(monkeypatch, with_nan):
     """Blocks of 3, 2 and 1 external factors give the codes the whole matrix gives, finite or with a missing external factor; the blocked path ran (its block sizing was consulted)."""
     pa, exts = _inputs(with_nan=with_nan)
     whole = _codes(pa, exts, monkeypatch, fits=True)
-    if whole is None:
-        pytest.skip("the device path declined these candidates on this host")
+    assert whole is not None, "the device path declined the whole matrix although the cushion check was answered yes"
     sized = []
     for block in (3, 2, 1):
         monkeypatch.setattr(_device_blocks, "first_block", lambda *a, _b=block, **k: sized.append(_b) or _b)
@@ -59,12 +60,12 @@ def test_no_room_for_one_factor_leaves_the_host_path(monkeypatch):
     assert _codes(pa, exts, monkeypatch, fits=False, block=0) is None
 
 
+@pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device")
 def test_a_block_that_runs_out_of_memory_is_halved(monkeypatch):
     """A block that raises an out-of-memory error is retried at half the width, and the codes still equal the whole matrix's."""
     pa, exts = _inputs()
     whole = _codes(pa, exts, monkeypatch, fits=True)
-    if whole is None:
-        pytest.skip("the device path declined these candidates on this host")
+    assert whole is not None, "the device path declined the whole matrix although the cushion check was answered yes"
     real = ev._candidate_matrix
     widths = []
 

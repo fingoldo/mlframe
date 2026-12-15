@@ -175,7 +175,7 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
         const int d = cell_deg[c];
         const {ACC} p0 = par[4 * c];
         const {ACC} sc = par[4 * c + 2];
-        const {ACC} dv = (({ACC})x[i * K + col] - p0) - par[4 * c + 3];   // slot 3: the low part of the centre when {ACC} is float (0 for double)
+        const {ACC} dv = (({ACC})x[i * K + col] - p0) - par[4 * c + 3];   // slot 3: the low part of the centre when {ACC} is the 32-bit type (0 for the 64-bit one)
         {REAL} r;
         switch (kind) {
         case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in {ACC}
@@ -413,6 +413,17 @@ def _build_cells(cp: Any, basis: str, degs: "list[int]", K: int, p0src: Any, sec
     return par, cell_col, cell_deg, cell_kind
 
 
+def _reference_param_blocks(cp: Any, p0: Any, p1: Any, by_degree: bool, degs: "list[int]") -> list:
+    """The ``(K, 4)`` parameter blocks of the reference (unfused) cell build, one per degree: ``p0`` (one row per degree of the ``(9, K)`` quantiles when ``by_degree``, else one ``(K,)`` row for
+    every degree), ``p1`` and two zero columns; one stack per degree under ``_params_loop_forced``, else the repeated or by-degree builders."""
+    if _params_loop_forced():
+        zeros = cp.zeros_like(p1)
+        return [cp.stack([p0[d - 1] if by_degree else p0, p1, zeros, zeros], axis=1) for d in degs]
+    if by_degree:
+        return [_params_by_degree(cp, p0, p1, degs)]
+    return [_params_repeated(cp, p0, p1, len(degs))]
+
+
 def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with_params: bool = False) -> "tuple | None":
     """``(cells (n, C), [(column, degree)] * C)`` of the non-polynomial ``basis`` for the finite ``(n, K)`` device matrix ``M``, or ``None`` when no degree has a cell.
 
@@ -441,24 +452,12 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         p0, p1 = lo, cp.where(degenerate, 0.0, span)
         stats = (lo, p1, degenerate)
         fused_src = (p0, p1, False)
-        if fused:
-            pass
-        elif _params_loop_forced():
-            par_blocks.extend(cp.stack([p0, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
-        else:
-            par_blocks.append(_params_repeated(cp, p0, p1, len(degs)))
     elif basis == "pade":
         mean, std, _mn, _mx = _col_moments(cp, Mc)  # double, one pass
         degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
         p1 = cp.where(degenerate, 0.0, std)
         stats = (mean, p1, degenerate)
         fused_src = (mean, p1, False)
-        if fused:
-            pass
-        elif _params_loop_forced():
-            par_blocks.extend(cp.stack([mean, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
-        else:
-            par_blocks.append(_params_repeated(cp, mean, p1, len(degs)))
     else:
         fractions = [float(f) for f in np.linspace(0.1, 0.9, 9)]
         quant = memoised(("quantile_columns", tuple(fractions)), M, lambda: _quantile_columns(cp, M, fractions))  # (9, K); rbf and sigmoid share it in a routing sweep
@@ -474,12 +473,8 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
             second = 4.0 / (iqr / 9.0)
         stats = (quant, bandwidth if basis == "rbf" else second, None)
         fused_src = (quant, second, True)
-        if fused:
-            pass
-        elif _params_loop_forced():
-            par_blocks.extend(cp.stack([quant[d - 1], second, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for d in degs)
-        else:
-            par_blocks.append(_params_by_degree(cp, quant, second, degs))
+    if not fused:
+        par_blocks.extend(_reference_param_blocks(cp, *fused_src, degs))
     cols_of_cell.extend(np.arange(K, dtype=np.int32) for _d in degs)
     deg_of_cell.extend(np.full(K, d, dtype=np.int32) for d in degs)
     C = K * len(degs)

@@ -57,6 +57,7 @@ _POOL_LIMIT_LOCK = threading.Lock()
 # the 100000x1000 fit: rank binning in one slot ran out of its share six times and the cushion checks of the other stages declined for the whole stage).
 _OOM_COOLDOWN_S = 2.0
 _DEVICE_SCOPE = "device"
+# id-key-ok: the pool keys are slot pools kept in _fe_device_scheduler._SLOT_POOLS for the life of the process, so an id is never reused by another pool
 _last_oom_at: "dict[Any, float]" = {}
 _oom_lock = threading.Lock()
 
@@ -101,7 +102,7 @@ def _in_oom_cooldown() -> bool:
     if cooldown <= 0.0:
         return False
     with _oom_lock:
-        last = _last_oom_at.get(_DEVICE_SCOPE, float("-inf"))
+        last = _last_oom_at.get(_DEVICE_SCOPE, float("-inf"))  # id-key-ok: the pool keys are slot pools kept for the life of the process (_SLOT_POOLS)
         slot_noted = len(_last_oom_at) > (1 if _DEVICE_SCOPE in _last_oom_at else 0)
     if slot_noted:
         try:
@@ -109,7 +110,7 @@ def _in_oom_cooldown() -> bool:
 
             pool_key = id(current_memory_pool(cp))
             with _oom_lock:
-                last = max(last, _last_oom_at.get(pool_key, float("-inf")))
+                last = max(last, _last_oom_at.get(pool_key, float("-inf")))  # id-key-ok: a slot pool lives for the process, so its id is never reused
         except Exception as exc:  # no readable pool: only the device-wide cooldown applies
             logger.debug("_in_oom_cooldown: calling thread's pool unreadable (%s)", exc)
     return (time.monotonic() - last) < cooldown

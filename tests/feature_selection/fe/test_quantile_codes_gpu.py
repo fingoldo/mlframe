@@ -72,6 +72,7 @@ def test_a_genuine_oom_notes_the_shared_cooldown(monkeypatch):
     from mlframe.feature_selection.filters import _quantile_codes_gpu as m
     import mlframe.feature_selection.filters._fe_gpu_vram as vram_mod
 
+    monkeypatch.setattr(vram_mod, "_last_oom_at", {})  # this test's own cooldown table: the OOM it arms does not reach later tests
     vram_mod._reset_gpu_oom_cooldown()
     calls = []
     def host(*a, **k):

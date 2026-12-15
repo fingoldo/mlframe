@@ -99,7 +99,6 @@ def test_a_saturated_set_is_not_folded_further_and_gives_the_full_fold_value(mon
 def test_threads_of_one_context_fold_a_new_set_once(monkeypatch):
     """Confirm threads that share a context and meet a new set together fold it once; the others read the folded set and get the same rows per cell."""
     import threading
-    import time
 
     import mlframe.feature_selection.filters._confirm_predictor_engineered as engineered
 
@@ -110,13 +109,29 @@ def test_threads_of_one_context_fold_a_new_set_once(monkeypatch):
     ctx = _context([0, 1, 2], data, nbins)
     folds: list = []
     real = engineered.merge_vars
+    lock = threading.Lock()
+    entered: list = []
+    all_arrived = threading.Event()
+
+    class _CountingLock:
+        """The context's fold lock, counting the threads that ask for it before they wait on it."""
+
+        def __enter__(self):
+            entered.append(1)
+            if len(entered) == 4:
+                all_arrived.set()
+            return lock.__enter__()
+
+        def __exit__(self, *exc):
+            return lock.__exit__(*exc)
 
     def slow(**kwargs):
-        """The fold, held long enough for the other threads to arrive while it runs."""
+        """The fold, held until every other thread has asked for the lock (so they all meet the new set while it is folded)."""
         folds.append(len(kwargs["vars_indices"]))
-        time.sleep(0.05)
+        assert all_arrived.wait(30.0)
         return real(**kwargs)
 
+    monkeypatch.setattr(engineered, "_fold_lock", lambda _ctx: _CountingLock())
     monkeypatch.setattr(engineered, "merge_vars", slow)
     start = threading.Barrier(4)
     out: list = []

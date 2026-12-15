@@ -18,6 +18,8 @@ from typing import Any, Optional, Sequence, cast
 
 import numpy as np
 
+from ._kernel_types import has_ctype
+
 try:
     from numba import njit, prange
 except ImportError:  # pragma: no cover - numba is a hard dependency; the fallback keeps the module importable
@@ -230,7 +232,7 @@ def eligible_integer_columns(X: Any, cols: Optional[Sequence[str]] = None) -> li
         else:
             _cache.move_to_end(key)
         batch: "dict[str, bool]" = {}
-        if sums is not None and M is not None and M.dtype in (np.float32, np.float64):
+        if sums is not None and M is not None and has_ctype(M.dtype):
             missing = [c for c in wanted if known.get(c) is None or known[c][0] != sums[c]]
             if missing:
                 batch = dict(zip(missing, _integer_like_verdicts(M, [pos[c] for c in missing])))

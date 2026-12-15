@@ -15,6 +15,8 @@ import numpy as np
 
 from ._ktc_entry import host_readback_variant
 
+from ._ktc_variant_names import variant_rows_group as _parse  # the variant names of this sweep
+
 logger = logging.getLogger(__name__)
 
 _SALT = 1
@@ -28,18 +30,6 @@ _SWEEP_COLS = [16, 64, 256, 1000]
 def _name(rows: int, group: int) -> str:
     """The variant name of a geometry."""
     return f"r{rows}_g{group}"
-
-
-def _parse(choice: str) -> Optional[tuple]:
-    """``(rows_per_chunk, group)`` of a variant name, None for the host twin or an unknown name."""
-    if not choice.startswith("r") or "_g" not in choice:
-        return None
-    try:
-        rows, group = choice[1:].split("_g")
-        return int(rows), int(group)
-    except ValueError as exc:
-        logger.debug("unknown column-moments variant %r (%s); host twin used", choice, type(exc).__name__)
-        return None
 
 
 def _stack(res: tuple) -> np.ndarray:

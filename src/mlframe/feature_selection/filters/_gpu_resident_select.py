@@ -251,14 +251,12 @@ def _radix_select_interior_edges(cand_gpu, nbins: int, cm_hint=None, with_extrem
         ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
     # FUSED interpolation (launch-reduction): the two fancy-index gathers + diff + cp.where linear-interp collapse into ONE RawKernel that reads the two
     # order-statistic rows from ``osv`` and writes the (nbins-1, K) interior edges directly. Bit-identical to the cupy 'linear' interp (same f64 formula).
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
-    osv64 = osv if osv.dtype == cp.float64 else osv.astype(cp.float64)
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
+    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64 (the kernel widens the order statistics in the register)
     edges = cp.empty((ne_rows, K), dtype=cp.float64)
-    _ker_interp = _get_radix_interp_kernel()
+    _ker_interp = _get_radix_interp_kernel(osv.dtype)
     _total = ne_rows * K
     _threads = block_size_for(_ker_interp, work_items=_total)
-    _ker_interp(((_total + _threads - 1) // _threads,), (_threads,), (osv64, bi, ai, cp.ascontiguousarray(w), np.int32(K), np.int32(ne_rows), edges))
+    _ker_interp(((_total + _threads - 1) // _threads,), (_threads,), (osv, bi, ai, cp.ascontiguousarray(w), np.int32(K), np.int32(ne_rows), edges))
     return edges  # (nbins-1, K) double
 
 
@@ -351,12 +349,10 @@ def _radix_quantiles(cand_gpu, q_fracs, *, data_is_cm: bool = False):
     osv = cp.empty((R, K), dtype=cand_gpu.dtype)
     ker = _get_radix_select_f32_dispatch(n) if is_f32 else _get_radix_select_kernel(is_f32)
     ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
-    osv64 = osv if osv.dtype == cp.float64 else osv.astype(cp.float64)
-    _ker = _get_radix_interp_kernel()
+    _ker = _get_radix_interp_kernel(osv.dtype)  # widens the order statistics in the register: cp.percentile's double interpolation, no widening copy
     total = nq * K
     t = block_size_for(_ker, work_items=total)
-    _ker(((total + t - 1) // t,), (t,), (osv64, bi, ai, w, np.int32(K), np.int32(nq), out))
+    _ker(((total + t - 1) // t,), (t,), (osv, bi, ai, w, np.int32(K), np.int32(nq), out))
     return out  # (len(q_fracs), K) double
 
 

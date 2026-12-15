@@ -493,8 +493,9 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         # Intentional float64: copula MI batch scores kept as a double precision accumulator vector
         out["copula"][:, b] = np.asarray(_copula_mi_batch(block, yb, n_bins=int(hyper["copula_n_bins"]), device_block=dev), dtype=np.float64)
         out["xi"][:, b] = xi_correlation_batch(block, yb, random_state=seed, device_block=dev)
-        out["dcor"][:, b] = _dcor_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed)
-        out["hsic"][:, b] = _hsic_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed)
+        # dCor and HSIC cut their row subsample from the resident block when they run on the device (no host gather, no upload of it)
+        out["dcor"][:, b] = _dcor_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed, device_block=dev)
+        out["hsic"][:, b] = _hsic_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed, device_block=dev)
         out["tail_dep"][:, b] = tail_dependence_columns(None if dev is not None else np.ascontiguousarray(block.T), yb, device_block=dev)  # the (k, n) block is built once on the device when any scorer uses it
 
     # The resamples are independent (own seed, own output column), so they run on the pool; the first runs on this thread so the njit kernels compile once.

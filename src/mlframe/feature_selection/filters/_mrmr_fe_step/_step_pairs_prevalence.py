@@ -148,6 +148,7 @@ def value_ordered_view(dct: dict, sort_dict_by_value: Any) -> Any:
     types = set(map(type, vals))
     if not all(issubclass(t, (float, np.floating)) for t in types):
         return sort_dict_by_value(dct)  # the sort's own rule for other values
+    # Intentional float64: the values are Python floats (doubles); a narrower array would merge distinct values and change the order
     arr = np.fromiter(vals, dtype=np.float64, count=len(vals))
     if np.isnan(arr).any():
         return sort_dict_by_value(dct)
@@ -157,7 +158,7 @@ def value_ordered_view(dct: dict, sort_dict_by_value: Any) -> Any:
     return _ValueOrderedPairs(keys, ordered_vals)
 
 
-def pair_key_table(sorted_pairs) -> "tuple[list, np.ndarray, Optional[np.ndarray]] | None":
+def pair_key_table(sorted_pairs: Any) -> "tuple[list, np.ndarray, Optional[np.ndarray]] | None":
     """``(keys, arr, vals)`` of the 2-tuple keys of ``sorted_pairs`` in its order: the keys, them as an ``(n, 2)`` int64 array and their values as ``np.array`` of the values (``None`` when ``sorted_pairs`` is
     not a mapping); ``None`` when there is no 2-tuple key. Built once per pair scoring and read by the prescan and the eligible-pair filter, which parsed the same 500000 keys each (0.2 s apiece)."""
     keys = list(sorted_pairs)

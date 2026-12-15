@@ -177,7 +177,8 @@ def _observed_lrt(probes: "list[_Probe]", y: np.ndarray, cp: Optional[Any] = Non
     classes = np.ascontiguousarray((np.asarray(y) > 0.5).astype(np.uint8)[None, :])
     out = []
     for p in probes:
-        z_rows = np.zeros((p.z.shape[1] + 1, p.z.shape[0]), dtype=np.float64)  # the identity and the forms, then the zero (offset-plus-intercept) model
+        # Intentional float64: the observed fit runs in double (see _observed_loglik); rows: the identity and the forms, then the zero (offset-plus-intercept) model
+        z_rows = np.zeros((p.z.shape[1] + 1, p.z.shape[0]), dtype=np.float64)
         z_rows[:-1] = p.z.T
         ll = _observed_loglik(p.offset, z_rows, classes, cp)[:, 0]
         out.append(2.0 * (ll[:-1] - ll[-1]))

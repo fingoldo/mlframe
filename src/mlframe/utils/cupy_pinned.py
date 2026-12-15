@@ -11,6 +11,11 @@ Two problems with that default on a RAM-tight host:
 The policy wraps cupy's pinned allocator: requests above ``MLFRAME_PINNED_STAGING_MAX_MB`` and any failed allocation are
 reported as ``cudaErrorMemoryAllocation``, which makes cupy take its own synchronous-copy path. The default cap is 0: staging was slower at
 every measured size, so pinned memory is kept for sources that are page-locked from the start (no staging copy), where it can be faster.
+
+The synchronous copy does not always return at once: a pageable upload above about 2 MB waits until the GPU queue ahead of it has drained (2048 KB returned
+in 0.28 ms and 3072 KB in 603 ms behind 0.6 s of queued kernels; a pinned 16 MB upload returned in 1.4 ms). Staging everything did not pay at the fit level
+all the same: 100000 x 1000 warm cooled fits, cap 1024 MB against 0, took 149.6 / 147.5 s against 153.0 s (inside the run-to-run spread) with GPU
+utilisation 54.6 % against 57.1 % and 160-690 MB more host RAM at the low point, so the cap stays 0.
 """
 
 from __future__ import annotations

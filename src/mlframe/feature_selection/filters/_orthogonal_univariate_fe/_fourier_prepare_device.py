@@ -100,7 +100,8 @@ def prepare_members_device(cp: Any, jobs: "Sequence[tuple]", *, min_rows: int, f
             ids = _members[lo:hi]
             host = np.empty((len(ids), _n), dtype=crit)
             for r, j in enumerate(ids):
-                host[r] = np.asarray(jobs[j][0], dtype=np.float64).ravel()  # the host path's cast: to double, then to the column dtype
+                # the assignment casts to the column dtype; the host path casts to double first, which rounds the same for every float and every integer below 2**53
+                host[r] = np.asarray(jobs[j][0]).ravel()
             Z = cp.asarray(host)
             finite = cp.isfinite(Z).all(axis=1)
             stats = cp.asnumpy(cp.stack([finite.astype(Z.dtype), Z.min(axis=1), Z.max(axis=1)]))

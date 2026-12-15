@@ -213,6 +213,7 @@ def _dcor_batch(
     X: np.ndarray, y: np.ndarray, *,
     n_sample: int = 500, random_state: int = 0,
     y_side: Optional[tuple] = None,
+    device_block: "object | None" = None,
 ) -> np.ndarray:
     """Per-column dCor(X[:, j]; y).
 
@@ -222,6 +223,9 @@ def _dcor_batch(
     ``y_side``: an optional precomputed ``(idx, B, dvar2_y)`` tuple from
     :func:`_dcor_y_side_prep` - pass it to skip rebuilding the y-side U-centered distance matrix when the
     caller already built it for an identical ``(y, n_sample, random_state)``. ``None`` (default) preserves the exact self-contained behavior.
+
+    ``device_block``: the same columns resident on the device as a ``(n_features, n_rows)`` block (the bootstrap resample of the auto scorer). With the device kernel the
+    subsample rows are cut from it on the device and widened to double there (the values of the host gather, exactly), so the host gather and its upload are skipped.
     """
     # the cast to double runs on the ``n_sample`` gathered rows below, not here: a whole-matrix cast was 458 MB at 30000 x 2000 for the 500 rows it read (and ran out of host RAM in the fit);
     # an element casts to the same double before or after the gather
@@ -237,12 +241,19 @@ def _dcor_batch(
         idx, B, dvar2_y = _dcor_y_side_prep(y, n, n_sample=n_sample, random_state=random_state)
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.empty(X_arr.shape[1], dtype=np.float64)
-    xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums; a float32 cast quantises columns with a large offset before the distances are taken
     dcov2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
     dvar2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
-    from ._dcor_gpu import dcor_backend, dcor_columns_gpu
+    from ._dcor_gpu import dcor_backend, dcor_columns_gpu, subsample_rows_device
 
-    _dev = dcor_columns_gpu(xs_all, B) if dcor_backend(int(xs_all.shape[1]), int(xs_all.shape[0])) == "device" else None
+    on_device = dcor_backend(len(idx), int(X_arr.shape[1])) == "device"
+    _dev = None
+    if on_device and device_block is not None:
+        xs_d = subsample_rows_device(device_block, idx, np.float64)  # Intentional float64: the kernel accumulates m x m sums
+        _dev = dcor_columns_gpu(xs_d, B) if xs_d is not None else None
+    xs_all = None
+    if _dev is None:
+        xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums; a float32 cast quantises columns with a large offset before the distances are taken
+        _dev = dcor_columns_gpu(xs_all, B) if on_device else None
     if _dev is not None:
         dcov2_all, dvar2_all = _dev
     else:

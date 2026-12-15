@@ -195,6 +195,20 @@ def _device_ok(task: tuple, n: int) -> bool:
     return bool(values) and all(hasattr(v, "get") and v.ndim == 1 and int(v.shape[0]) == n for v in values)
 
 
+def _chunk_budget(cp: Any) -> int:
+    """The bytes of one chunk of pairs: the room the calling thread's pool can still hand out, capped by the fixed budget. Inside a stage slot that room is a few hundred MB, below the
+    fixed budget, and a chunk sized to the fixed budget ran out of the slot's limit and sent all its pairs to the host form."""
+    from ._device_budget import fit_bytes, room_bytes
+
+    try:
+        return max(1, min(_CHUNK_BYTES, fit_bytes(room_bytes(cp))))
+    except Exception as exc:  # the room cannot be read: the fixed budget, the out-of-memory halving of the caller still applies
+        from ._binned_agg_linear_usability import logger
+
+        logger.warning("binned-agg usability: device room unreadable (%s); fixed chunk budget", exc)
+        return _CHUNK_BYTES
+
+
 def observed_gains_batches(X: Any, tasks: Iterable, y_cls: Any) -> Iterator:
     """Yield ``(task, dev)`` for every task ``(names, srcs, codes, cell_ids, pair_key)`` in order.
 
@@ -221,17 +235,7 @@ def observed_gains_batches(X: Any, tasks: Iterable, y_cls: Any) -> Iterator:
     cells_memo: dict = {}
     chunk: list = []
     chunk_bytes = 0
-    # A chunk is sized to the room the calling thread's pool can still hand out: inside a stage slot that is a few hundred MB, below the fixed budget, and a chunk sized to the
-    # fixed budget ran out of the slot's limit and sent all its pairs to the host form.
-    from ._device_budget import fit_bytes, room_bytes
-
-    try:
-        budget = max(1, min(_CHUNK_BYTES, fit_bytes(room_bytes(cp))))
-    except Exception as exc:  # the room cannot be read: the fixed budget, the out-of-memory halving below still applies
-        from ._binned_agg_linear_usability import logger
-
-        logger.warning("binned-agg usability: device room unreadable (%s); fixed chunk budget", exc)
-        budget = _CHUNK_BYTES
+    budget = _chunk_budget(cp)
 
     def _tables_halving(live: list) -> dict:
         """``{id(task): tables}`` of the pairs ``live``; a set that runs out of device memory drops the cached source columns and runs as two halves (the tables of a pair do not

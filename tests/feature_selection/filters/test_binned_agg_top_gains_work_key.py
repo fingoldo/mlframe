@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters import _binned_agg_top_gains_ktc as tg
+from tests.conftest import _need_cuda
 
 
 def test_the_sweep_pair_keys_by_its_own_draws():
@@ -49,13 +50,14 @@ def test_a_declining_device_leaves_the_answer_to_the_host(monkeypatch):
     assert tg.top_gains_auto(np.zeros((4, 5)), {}, {}, np.zeros((2, 5))).tolist() == [3.0] * 4
 
 
+@pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device")
 def test_device_and_host_agree_on_a_wide_candidate_pool():
     """The sweep's pair with 120 candidate cell-mean vectors: the device maxima equal the host ones (the twin contract the cache relies on)."""
-    pytest.importorskip("cupy")
     prep, sums, _means, n_cells = tg._sweep_state()
     means = np.random.default_rng(3).standard_normal((120, n_cells))
     u = np.random.default_rng(4).random((300, n_cells))
     dev = tg._dev(u, prep, sums, means)
-    if dev is None:
-        pytest.skip("no usable device")
-    np.testing.assert_allclose(np.asarray(dev), tg._host(u, prep, sums, means), rtol=1e-9, atol=1e-9)
+    assert dev is not None, "the device twin declined on a usable device"
+    host = tg._host(u, prep, sums, means)
+    err = float(np.max(np.abs(np.asarray(dev) - host) / np.maximum(np.abs(host), 1.0)))
+    assert np.asarray(dev).shape == host.shape and err <= 1e-9, err

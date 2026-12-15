@@ -22,6 +22,11 @@ def acc_dtype(real: Any) -> Any:
     return np.float32 if np.dtype(real) == np.float32 and crit_dtype_relaxed() else np.float64  # Intentional float64: the strict / double-value arithmetic type
 
 
+def has_ctype(dtype: Any) -> bool:
+    """Whether ``dtype`` is one a kernel's ``{REAL}`` can take (float32 or double)."""
+    return np.dtype(dtype) in _CTYPE
+
+
 def ctype_of(dtype: Any) -> str:
     """The CUDA type name of a float32 or double dtype."""
     try:

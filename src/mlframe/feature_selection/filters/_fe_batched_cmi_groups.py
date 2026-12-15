@@ -258,7 +258,7 @@ def _seg_entropy_kernel(cp: Any) -> Any:
         _SEG_ENTROPY = cp.ReductionKernel(
             # Intentional float64: the entropy terms are accumulated in double, as the reference chain does
             "T c, float64 inv",
-            "float64 h",
+            "float64 h",  # Intentional float64: the entropy is returned in double, as the reference chain returns it
             "c > 0 ? ((double)c * inv) * log((double)c * inv) : 0.0",
             "a + b",
             "h = -a",

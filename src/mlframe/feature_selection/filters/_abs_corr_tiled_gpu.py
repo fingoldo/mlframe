@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from ._raw_module_cache import RawModuleCache
-from ._kernel_types import render
+from ._kernel_types import has_ctype, render
 
 _SRC = render(r"""
 extern "C" __global__ void abs_corr_tiled(const {REAL}* __restrict__ cand, const {REAL}* __restrict__ yc, const {MU}* __restrict__ mu, const long long n, const int m,
@@ -88,7 +88,7 @@ def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float, *, rows_per
     chunks = max(1, (n + rows - 1) // rows)
     # Intentional float64: device accumulator for the tiled correlation sums
     part = cp.empty((chunks, m, 2), dtype=cp.float64)  # every (chunk, column < m) pair is written by the kernel's lane-0 row, so no zero fill
-    if mu.dtype not in (cp.float32, cp.float64):
+    if not has_ctype(mu.dtype):
         mu = mu.astype(cand.dtype)
     module = _MODULES_BY_REAL[("float" if cand.dtype.itemsize == 4 else "double", "float" if mu.dtype.itemsize == 4 else "double")].get(cp)
     module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(rows), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it

@@ -282,6 +282,15 @@ _RECIPES: dict = {
     "_orthogonal_univariate_fe/_fourier_batch_gpu.py::_SRC_TEMPLATE": lambda s: _both_real(s.replace("@VARIANCE_FLOOR@", "1e-12")),
     "_orthogonal_univariate_fe/_fourier_fused_gpu.py::_SRC_TEMPLATE": lambda s: _both_real(s.replace("@VARIANCE_FLOOR@", "1e-12")),
     "_orthogonal_xi_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "{WIDE}": "double"}), ()) for r in _REAL_TYPES],
+    # every (element, column-mean) pair _MODULES_BY_REAL builds
+    "_abs_corr_tiled_gpu.py::_SRC": lambda s: [(f"{r} mu={m}", _fill(s, **{"{REAL}": r, "{MU}": m, "{ACC}": "double"}), ()) for r in _REAL_TYPES for m in _REAL_TYPES],
+    # every (input, output) pair _MODULES builds: the deviations are written in the criterion dtype
+    "_absdev_transpose_gpu.py::_SRC": lambda s: [(f"{r}->{o}", _fill(s, **{"{REAL}": r, "{OUT}": o}), ()) for r in _REAL_TYPES for o in _REAL_TYPES],
+    # one bit-copy kernel per element width (_SCATTER_TYPES), named after its type as kernel() names it
+    "_device_row_split.py::_SCATTER_SRC": lambda s: [
+        (t, s.replace("scatter_rows_{T}", "scatter_rows_" + t.replace(" ", "_")).replace("{T}", t), ())
+        for t in ("unsigned char", "unsigned short", "unsigned int", "unsigned long long")
+    ],
     "_column_scan.py::_KERNEL_SRC": lambda s: [(c, _fill(s, **{"{T}": c}), ()) for c in ("float", "double")],
     "_column_scan.py::_VAR_KERNEL_SRC": lambda s: [(c, _fill(s, **{"{T}": c}), ()) for c in ("float", "double")],
     "_occupied_joint_k_gpu.py::_SRC": lambda s: [("default", s.replace("MAXC", "12288"), ())],

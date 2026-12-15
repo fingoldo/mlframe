@@ -259,6 +259,7 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
     exponent (``None``: the criterion type of ``crit_float_dtype``, float32 by default, which ranks the columns as the host does; ``"double"`` matches the host to 1e-9); the sums are 64-bit either way.
 
     Device memory: the ``(k, m)`` values go up in column blocks of at most ``_BLOCK_BYTES`` (the Gram matrix ``lc`` is resident once), so the footprint does not grow with ``k``.
+    ``xs_rows`` may be a device array already (the subsample of a resident block): its blocks are cut and cast on the device, to the values the host cast uploads.
     """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
@@ -266,9 +267,10 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
 
     from ._fe_gpu_batch._devices import crit_float_dtype
 
-    X = np.ascontiguousarray(np.asarray(xs_rows, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
+    on_device = isinstance(xs_rows, cp.ndarray)
+    X = xs_rows if on_device else np.ascontiguousarray(np.asarray(xs_rows, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     L_h = np.ascontiguousarray(np.asarray(lc, dtype=np.float64))
-    if not (np.isfinite(X).all() and np.isfinite(L_h).all()):
+    if not ((bool(cp.isfinite(X).all()) if on_device else np.isfinite(X).all()) and np.isfinite(L_h).all()):
         return None
     k, m = X.shape
     if m < 2:
@@ -282,7 +284,10 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
     # column blocks: a column is independent of the others, so the device holds at most _BLOCK_BYTES of the values, their sort and the bandwidths at once
     for c0, c1 in item_blocks(cp, k, 2 * 8 * m, _BLOCK_BYTES):
         w = c1 - c0
-        d_x = cp.asarray(np.ascontiguousarray(X[c0:c1], dtype=np.float64 if real == "double" else np.float32))  # Intentional float64: the double entry; the values go up in the kernel type (the host cast rounds as the device one did)
+        if on_device:
+            d_x = cp.ascontiguousarray(X[c0:c1], dtype=dt)  # a float32 resident block casts to the kernel type exactly as its host copy does
+        else:
+            d_x = cp.asarray(np.ascontiguousarray(X[c0:c1], dtype=np.float64 if real == "double" else np.float32))  # Intentional float64: the double entry; the values go up in the kernel type (the host cast rounds as the device one did)
         d_sorted = cp.sort(d_x, axis=1)
         sigma = cp.empty(w, dtype=dt)
         K["bandwidth"]((w,), (_BLOCK,), (d_sorted, cp.int64(w), cp.int32(m), sigma), shared_mem=_BLOCK * (8 + 8))  # launch-ok: the block-wide reductions and shared arrays of the kernel are sized by the compile-time _BLOCK

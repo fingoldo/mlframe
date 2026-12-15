@@ -169,25 +169,21 @@ def _decode_kernel(cp: Any, label_dtype: Any) -> Any:
     """The elementwise kernel of :func:`_sorted_values_and_labels` for labels of ``label_dtype`` (compiled once per cupy module and label type; the lock keeps concurrent fits from building it twice)."""
     key = (cp, np.dtype(label_dtype))
     with _DECODE_KERNELS_LOCK:
-        return _decode_kernel_locked(cp, key, label_dtype)
-
-
-def _decode_kernel_locked(cp: Any, key: tuple, label_dtype: Any) -> Any:
-    """The body of :func:`_decode_kernel`, run under its lock."""
-    got = _DECODE_KERNELS.get(key)
-    if got is None:
-        ctype = _C_TYPES[np.dtype(label_dtype)]
-        got = _DECODE_KERNELS[key] = cp.ElementwiseKernel(
-            "uint64 k, raw L d, int32 row_bits",
-            "float32 v, L lab",
-            """
-            const unsigned int b = (unsigned int)((k >> row_bits) & 0xFFFFFFFFULL);  // the order-preserving bits of mlframe_pack_f32_key
-            v = __uint_as_float((b >> 31) ? (b ^ 0x80000000u) : ~b);
-            lab = d[(long long)(k & ((1ULL << row_bits) - 1ULL))];
-            """,
-            "mlframe_ksg_decode_sorted_" + ctype.replace(" ", "_"),
-        )
-    return got
+        got = _DECODE_KERNELS.get(key)
+        if got is None:
+            ctype = _C_TYPES[np.dtype(label_dtype)]
+            cname = ctype.replace(" ", "_")
+            got = _DECODE_KERNELS[key] = cp.ElementwiseKernel(
+                "uint64 k, raw L d, int32 row_bits",
+                "float32 v, L lab",
+                """
+                const unsigned int b = (unsigned int)((k >> row_bits) & 0xFFFFFFFFULL);  // the order-preserving bits of mlframe_pack_f32_key
+                v = __uint_as_float((b >> 31) ? (b ^ 0x80000000u) : ~b);
+                lab = d[(long long)(k & ((1ULL << row_bits) - 1ULL))];
+                """,
+                "mlframe_ksg_decode_sorted_" + cname,
+            )
+        return got
 
 
 def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":

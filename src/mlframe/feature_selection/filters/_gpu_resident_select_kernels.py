@@ -902,32 +902,37 @@ def radix_interp_get_or_build(key: tuple, build: Callable[[], Any]) -> Any:
 
 
 _RADIX_INTERP_SRC = r"""
-// dtype-ok: Intentional float64, reviewed 2026-11-05: the float64 member of a dtype-specific family (the float32 kernels are the *_f32 ones); the dispatcher picks the family from the dtype of the launched buffer (test_kernel_type_follows_the_launched_buffer) and mlframe.feature_selection._benchmarks.kernel_arg_dtype_audit saw no launch with a mismatching dtype in a full fit at float32 and at double crit dtype.
+// dtype-ok: Intentional float64: {ACC} is double, cupy's 'linear' interpolation formula; {REAL} is the type of the order statistics, read as they were selected and widened
+// in the register (exact), so a float32 select needs no widening copy of its order statistics before this launch.
 extern "C" __global__
-void radix_interp(const double* __restrict__ osv, const long long* __restrict__ bi,
-                  const long long* __restrict__ ai, const double* __restrict__ w,
-                  const int K, const int ne, double* __restrict__ edges) {
+void radix_interp(const {REAL}* __restrict__ osv, const long long* __restrict__ bi,
+                  const long long* __restrict__ ai, const {ACC}* __restrict__ w,
+                  const int K, const int ne, {ACC}* __restrict__ edges) {
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     long long total = (long long)ne * K;
     if (t >= total) return;
     int col = (int)(t % (long long)K);
     int e = (int)(t / (long long)K);
-    double ab = osv[bi[e] * (long long)K + col];
-    double aa = osv[ai[e] * (long long)K + col];
-    double ww = w[e];
-    double diff = aa - ab;
+    {ACC} ab = ({ACC})osv[bi[e] * (long long)K + col];
+    {ACC} aa = ({ACC})osv[ai[e] * (long long)K + col];
+    {ACC} ww = w[e];
+    {ACC} diff = aa - ab;
     edges[t] = ww < 0.5 ? (ab + diff * ww) : (aa - diff * (1.0 - ww));
 }
 """
-_RADIX_INTERP_KERNEL = None
+_RADIX_INTERP_KERNELS: dict = {}  # order-statistic dtype -> the compiled kernel
 
 
-def _get_radix_interp_kernel():
-    """Lazy-compiled (pickle-safe, module-level singleton) two-kernel-path f64 interp ``RawKernel``: applies cupy's 'linear' interpolation formula between two order
-    statistics (``osv``) to produce the interior quantile edges, given the gather indices ``bi``/``ai`` and weight ``w`` precomputed from ``(n, nbins)`` alone.
+def _get_radix_interp_kernel(real: Any = np.float64):  # Intentional float64: the double order statistics of the f64 select are the default
+    """Lazy-compiled (pickle-safe, one per order-statistic dtype) two-kernel-path interp ``RawKernel``: applies cupy's 'linear' interpolation formula in double between two
+    order statistics (``osv`` of dtype ``real``, widened in the register) to produce the interior quantile edges, given the gather indices ``bi``/``ai`` and weight ``w``
+    precomputed from ``(n, nbins)`` alone.
     """
-    global _RADIX_INTERP_KERNEL
-    if _RADIX_INTERP_KERNEL is None:
-        import cupy as cp
-        _RADIX_INTERP_KERNEL = _select_factories().kernel_interp(cp)
-    return _RADIX_INTERP_KERNEL
+    key = np.dtype(real)
+    with _RADIX_INTERP_LOCK:  # the test and the build under one lock: concurrent stage threads build each dtype once
+        got = _RADIX_INTERP_KERNELS.get(key)
+        if got is None:
+            import cupy as cp
+
+            got = _RADIX_INTERP_KERNELS[key] = _select_factories().kernel_interp(cp, key)
+    return got

@@ -73,11 +73,11 @@ extern "C" __global__ void copula_joint(const {REAL}* __restrict__ xs, const lon
 """
 
 _PACKED_SRC = r"""
-// dtype-ok: Intentional float64: double evaluates the rank-to-bin map exactly as the host kernel does.
+// dtype-ok: Intentional float64: {ACC} evaluates the rank-to-bin map exactly as the host kernel does.
 #define REPL 8  // histogram copies per block, as in copula_joint
 extern "C" __global__ void copula_joint_packed(const unsigned long long* __restrict__ keys, const int* __restrict__ vi, int* __restrict__ joint, const long long n, const int nb, const int row_bits) {
-    // copula_joint on the sorted keys of packed_f32_sorted_keys: the bits above the row id order the values of one column (equal bits are equal values, -0.0 read as 0.0, as the float comparisons of
-    // copula_joint read them) and the low bits are the row id, so neither the sorted values nor the row order are gathered first
+    // copula_joint on the sorted keys of packed_f32_sorted_keys: the bits above the row id order the values of one column (equal bits are equal values, -0.0 read as 0.0, as the single-precision comparisons
+    // of copula_joint read them) and the low bits are the row id, so neither the sorted values nor the row order are gathered first
     extern __shared__ int hist[];
     const int cells = nb * nb;
     for (int c = threadIdx.x; c < REPL * cells; c += blockDim.x) hist[c] = 0;
@@ -99,8 +99,8 @@ extern "C" __global__ void copula_joint_packed(const unsigned long long* __restr
             while (lo < hi) { const long long mid = (lo + hi) >> 1; if ((k[mid] >> row_bits) <= v) lo = mid + 1; else hi = mid; }
             end = lo;
         }
-        const double u = 0.5 * (double)(start + 1 + end) / ((double)n + 1.0);
-        int ub = (int)floor(u * (double)nb);
+        const {ACC} u = 0.5 * ({ACC})(start + 1 + end) / (({ACC})n + 1.0);
+        int ub = (int)floor(u * ({ACC})nb);
         if (ub > nb - 1) ub = nb - 1;
         atomicAdd(&mine[ub * nb + __ldg(&vi[(long long)(kq & row_mask)])], 1);
     }
@@ -113,7 +113,7 @@ extern "C" __global__ void copula_joint_packed(const unsigned long long* __restr
     }
 }
 """
-_PACKED_MODULE = RawModuleCache(_PACKED_SRC)
+_PACKED_MODULE = RawModuleCache(_PACKED_SRC.replace("{ACC}", "double"))  # the host kernel maps ranks to bins in double
 _MODULES = {np.dtype(np.float32): RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")), np.dtype(np.double): RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double"))}
 
 

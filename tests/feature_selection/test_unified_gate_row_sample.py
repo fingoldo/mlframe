@@ -43,6 +43,7 @@ def test_sample_hash_is_computed_once_per_frame_inside_a_fit_and_every_call_outs
     reads = []
     real = g._row_sample_of_columns
     monkeypatch.setattr(g, "_row_sample_of_columns", lambda *a: reads.append(1) or real(*a))
+    monkeypatch.setattr(g, "_BLOCKED_SAMPLE_HASH", {})  # this test's own hash table: no entry of an earlier test is seen or left behind
 
     g.clear_blocked_sample_hashes()
     outside = [g._blocked_floor_key(df, cols, y, 10, 3.5) for _ in range(2)]

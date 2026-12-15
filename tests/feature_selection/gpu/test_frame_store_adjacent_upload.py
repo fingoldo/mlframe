@@ -9,6 +9,7 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 from mlframe.feature_selection.filters import _fe_frame_device_store as store
+from tests.conftest import _need_cuda
 
 
 def _frame(n: int = 5000, p: int = 12) -> pd.DataFrame:
@@ -29,6 +30,7 @@ def test_consecutive_columns_are_a_view_of_the_frame_memory():
     assert store._adjacent_rows(cols[:3], np.dtype(np.float64)) is None
 
 
+@pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device")
 def test_stored_columns_equal_the_host_columns_with_and_without_the_view(monkeypatch):
     """The device columns of a single-block frame (sent as a view) and of a mixed-dtype frame (stacked on the host) equal the host columns; the view is taken for the single block."""
     monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
@@ -46,8 +48,7 @@ def test_stored_columns_equal_the_host_columns_with_and_without_the_view(monkeyp
     X = _frame()
     names = list(X.columns)
     got = store.frame_matrix(X, names, np.float32)
-    if got is None:
-        pytest.skip("the frame store is not available on this host")
+    assert got is not None, "the frame store is on (MLFRAME_FE_FRAME_STORE=1) and a device is usable"
     assert np.array_equal(cp.asnumpy(got), X.to_numpy())
     assert taken and all(taken)
     store.clear_frame_store()

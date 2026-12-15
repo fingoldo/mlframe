@@ -76,6 +76,19 @@ def _f64_on_device(cp: Any, a: Any) -> Any:
     return upload_as_float64(cp, a)  # a float32 host block crosses the bus as float32 and is widened here (exact); Intentional float64: dCor moments in double
 
 
+def subsample_rows_device(device_block: Any, idx: np.ndarray, dtype: Any) -> Any:
+    """The ``(k, len(idx))`` subsample ``device_block[:, idx]`` of a resident ``(k, n)`` block as a contiguous device array of ``dtype`` (a gather and a widening on the device: the
+    values of the host gather ``X[idx].T`` cast to ``dtype``), or ``None`` without cupy or on a device fault (the caller gathers on the host)."""
+    try:
+        import cupy as cp
+
+        cut = cp.take(device_block, cp.asarray(np.ascontiguousarray(idx, dtype=np.int64)), axis=1)
+        return cp.ascontiguousarray(cut, dtype=dtype)
+    except Exception as exc:
+        log_throttle(logger, "_dcor_gpu.subsample_rows_device", logging.WARNING, "subsample cut on the device failed (%s: %s); host gather", type(exc).__name__, exc)
+        return None
+
+
 def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(dcov2, dvar2_x)`` of every row of ``xs`` ``(k, m)`` against the double-centred ``b`` ``(m, m)``, as ``_dcor_columns_kernel`` fills them; ``None`` on a device
     fault or a subsample over ``_MAX_M`` (the caller runs the host kernel). The columns go up in blocks bounded by a quarter of the free VRAM."""

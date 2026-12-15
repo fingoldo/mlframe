@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from ._kernel_types import has_ctype
 from ._raw_module_cache import RawModuleCache
 
 _SRC = r"""
@@ -55,7 +56,7 @@ def kernel(cp: Any, real: Any, out: Any = None) -> Any:
 def absdev_cm(cp: Any, M: Any, med: Any) -> "Any | None":
     """The ``(K, n)`` C-contiguous ``|M[:, k] - med[k]|`` in the criterion dtype of the C-contiguous ``(n, K)`` float32 / double ``M``, or ``None`` for another layout or type (the caller's chain
     applies)."""
-    if M.ndim != 2 or M.dtype not in (cp.float32, cp.float64) or not M.flags.c_contiguous:
+    if M.ndim != 2 or not has_ctype(M.dtype) or not M.flags.c_contiguous:
         return None
     n, K = int(M.shape[0]), int(M.shape[1])
     if n < 1 or K < 1:

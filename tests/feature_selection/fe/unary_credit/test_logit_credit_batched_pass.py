@@ -7,6 +7,7 @@ import pytest
 from scipy.optimize import minimize
 
 from mlframe.feature_selection.filters import _unary_credit_logit as ucl
+from tests.conftest import _need_cuda
 from mlframe.feature_selection.filters._unary_credit_stats import candidate_forms
 
 N = 1500
@@ -99,7 +100,7 @@ def _stacked_numpy_observed(probes: list, y: np.ndarray) -> "list[np.ndarray]":
     return out
 
 
-@pytest.mark.parametrize("route", ["host", "device"])
+@pytest.mark.parametrize("route", ["host", pytest.param("device", marks=pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device"))])
 def test_the_observed_deviances_of_the_fused_kernel_equal_the_stacked_numpy_fit(route, monkeypatch):
     """``_observed_lrt`` runs the observed classes through the fused logit kernel (or its njit twin) one probe at a time; every probe's deviances equal the numpy stacked fit it replaced, and the route
     asked for is the one that ran."""
@@ -110,8 +111,7 @@ def test_the_observed_deviances_of_the_fused_kernel_equal_the_stacked_numpy_fit(
     ran: "list[str]" = []
     if route == "device":
         cp = ucl._device_module()
-        if cp is None:
-            pytest.skip("no usable CUDA device")
+        assert cp is not None, "a usable CUDA device was found, so the device module must load"
         monkeypatch.setattr(ucl, "backend_choice", lambda *a, **k: "cuda")
         real_device = ucl.try_loglik_device
         monkeypatch.setattr(ucl, "try_loglik_device", lambda *a, **k: (ran.append("device"), real_device(*a, **k))[1])
