@@ -345,6 +345,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_cr_reject_sink,
                     raw_floor_columns=_cr_raw_floor_cols,
+                    significant_pool=not tuple(getattr(self, "fe_conditional_residual_cols", ()) or ()),  # an explicit column list is taken as given
                 )
                 _cr_appended = [c for c in _cr_appended if c not in _X_before_cr_cols]
                 if _cr_appended:
@@ -485,6 +486,7 @@ def _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_c
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_cqr_reject_sink,
+                    significant_pool=not tuple(getattr(self, "fe_conditional_quantile_rank_cols", ()) or ()),  # an explicit column list is taken as given
                 )
                 _cqr_appended = [c for c in _cqr_appended if c not in _X_before_cqr_cols]
                 if _cqr_appended:
@@ -537,6 +539,7 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                 _y_for_opat = _y_np
                 _opat_cols = tuple(getattr(self, "fe_ordinal_pattern_cols", ()) or ())
                 _opat_cols = [c for c in _opat_cols if c in X.columns] or None  # type: ignore[assignment]
+                _opat_user_cols = _opat_cols is not None  # an explicit column list is taken as given; the default pool keeps only significant columns
                 # RAW columns only (same class as conditional_dispersion/quantile_rank above): the all-numeric default scope over the already-augmented X builds ordinal patterns
                 # OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every recipe replayable.
                 if _opat_cols is None:
@@ -554,6 +557,7 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_opat_reject_sink,
+                    significant_pool=not _opat_user_cols,
                 )
                 _opat_appended = [c for c in _opat_appended if c not in _X_before_opat_cols]
                 if _opat_appended:

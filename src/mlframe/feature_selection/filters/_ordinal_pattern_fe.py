@@ -37,6 +37,7 @@ __all__ = [
     "apply_ordinal_pattern_te",
     "build_ordinal_pattern_te_recipe",
     "hybrid_ordinal_pattern_te_fe",
+    "significant_reference_pool",
 ]
 
 
@@ -349,6 +350,65 @@ def _apply_ordinal_pattern_te_recipe(recipe, X) -> np.ndarray:
     return apply_ordinal_pattern_te(X_view, recipe.extra)
 
 
+#: Permutations of the max-over-pool null of :func:`significant_reference_pool`, its level and the rows it runs on at most.
+REFERENCE_POOL_PERMUTATIONS = 199
+REFERENCE_POOL_ALPHA = 0.05
+REFERENCE_POOL_MAX_ROWS = 20_000
+
+
+def _quantile_codes(block: np.ndarray, nbins: int) -> "tuple[np.ndarray, int]":
+    """Per-column equal-frequency codes ``0..nbins-1`` of ``block`` (n, p), NaN in its own code ``nbins``; returns ``(codes, n_codes)``."""
+    codes = np.empty(block.shape, dtype=np.int64)
+    qs = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
+    for j in range(block.shape[1]):
+        col = block[:, j]
+        finite = np.isfinite(col)
+        edges = np.unique(np.quantile(col[finite], qs)) if finite.any() else np.empty(0)
+        codes[:, j] = np.where(finite, np.searchsorted(edges, np.where(finite, col, 0.0), side="right"), nbins)
+    return codes, nbins + 1
+
+
+def _codes_mi(flat: np.ndarray, y_codes: np.ndarray, p: int, n_codes: int, n_y: int, n: int) -> np.ndarray:
+    """Plug-in MI of every column with ``y_codes``: ``flat`` holds ``col * n_codes * n_y + code * n_y`` per (row, col), one bincount for all columns."""
+    joint = np.bincount((flat + y_codes[:, None]).ravel(), minlength=p * n_codes * n_y).reshape(p, n_codes, n_y) / n
+    px = joint.sum(axis=2, keepdims=True)
+    py = joint.sum(axis=1, keepdims=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        terms = np.where(joint > 0, joint * np.log(joint / (px * py)), 0.0)
+    return np.asarray(terms.sum(axis=(1, 2)))
+
+
+def significant_reference_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.ndarray, *, seed: int = 0) -> "list[str]":
+    """The columns of ``cols`` whose plug-in MI with ``y`` exceeds the ``1 - REFERENCE_POOL_ALPHA`` quantile of the maximum MI over ``cols`` under permuted ``y``.
+
+    The family-wise null keeps a column only when its own information about ``y`` is real, so an ordinal pattern is built from signal columns; on the
+    NaN-heavy robustness fixture (3 signal + 6 noise columns) the unrestricted top-5 pool put two noise columns into the selected patterns. The columns are
+    binned once (10 equal-frequency codes, NaN its own code) and only the joint histogram is redone per shuffle. Rows above ``REFERENCE_POOL_MAX_ROWS`` are
+    subsampled (seeded) for the test; the order of ``cols`` is kept.
+    """
+    from ._fe_frame_device_store import mi_block
+    from ._unified_fe_gate import _coerce_y_classes
+
+    cols = list(cols)
+    if not cols:
+        return cols
+    rng = np.random.default_rng(seed)
+    n = len(X)
+    rows = np.sort(rng.choice(n, REFERENCE_POOL_MAX_ROWS, replace=False)) if n > REFERENCE_POOL_MAX_ROWS else None
+    Xs = X.iloc[rows] if rows is not None else X
+    y_arr = np.asarray(y)
+    _, y_codes = np.unique(np.asarray(_coerce_y_classes(y_arr[rows] if rows is not None else y_arr)), return_inverse=True)
+    y_codes = y_codes.astype(np.int64).ravel()
+    n_y = int(y_codes.max()) + 1
+    codes, n_codes = _quantile_codes(np.asarray(mi_block(Xs, cols, _crit_np_dtype())), 10)
+    m, p = codes.shape
+    flat = (np.arange(p, dtype=np.int64)[None, :] * n_codes + codes) * n_y
+    observed = _codes_mi(flat, y_codes, p, n_codes, n_y, m)
+    null_max = np.array([float(_codes_mi(flat, rng.permutation(y_codes), p, n_codes, n_y, m).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    threshold = float(np.quantile(null_max, 1.0 - REFERENCE_POOL_ALPHA))
+    return [c for c, mi in zip(cols, observed) if float(mi) > threshold]
+
+
 def hybrid_ordinal_pattern_te_fe(
     X: "pd.DataFrame",
     y: np.ndarray,
@@ -363,9 +423,14 @@ def hybrid_ordinal_pattern_te_fe(
     mi_gate_top_k: Optional[int] = None,
     random_state: int = 0,
     reject_sink: Optional[Callable[..., None]] = None,
+    significant_pool: bool = True,
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
     """End-to-end ordinal-pattern FE: bound the column pool by top raw-MI (mirrors the existing triplet/quadruplet arity-cap cost guard), enumerate all
     C(max_cols_for_tuples, k) tuples among them, K-fold-TE-encode each tuple's ordinal pattern, MI-gate against the raw baseline, keep top ``top_k``.
+
+    With ``significant_pool`` (default) only columns whose own MI with ``y`` clears the max-over-pool permutation null enter a tuple
+    (:func:`significant_reference_pool`): a pure-noise column no longer rides into a pattern as its random "dither reference" and from there, under
+    ``redundancy_policy='emit_both'``, into the raw output. ``False`` keeps the plain top-MI pool (an explicit ``fe_ordinal_pattern_cols`` list).
 
     Returns ``(X_aug, appended, recipes, scores)``. ``y`` is consumed only by the tuple-ranking +
     OOF encoding + MI gate; recipes carry a frozen (fit-time) lookup table, not ``y`` itself.
@@ -384,6 +449,8 @@ def hybrid_ordinal_pattern_te_fe(
     from ._extra_fe_families import _top_mi_num_cols  # lazy: break parent<->sibling cycle
 
     num_cols = _top_mi_num_cols(X, num_cols, y, max_cols_for_tuples)
+    if significant_pool:
+        num_cols = significant_reference_pool(X, num_cols, y, seed=random_state)
     if len(num_cols) < int(k):
         return X, [], [], pd.DataFrame()
 

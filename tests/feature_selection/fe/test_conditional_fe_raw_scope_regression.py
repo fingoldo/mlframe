@@ -252,3 +252,24 @@ def test_fit_grouped_quantile_only_passes_raw_columns(_mrmr_cls, monkeypatch):
         assert nc is not None and gc is not None, "fix must hand explicit RAW num_cols + group_cols, never None"
         assert set(nc) <= raw_cols, f"engineered source leaked into num_cols: {nc}"
         assert set(gc) <= raw_cols, f"engineered source leaked into group_cols: {gc}"
+
+
+def test_a_noise_column_is_not_a_conditioner():
+    """Regression: the conditioner pool was the top raw-MI columns, so with three signal columns pure noise filled it and ``s2__cond_resid_by__n5`` (a dithered
+    copy of ``s2``) was selected; under ``emit_both`` that put ``n5`` into the raw output. Only columns that clear the permutation null take part now, and the
+    signal-by-signal residual is still built."""
+    import numpy as np
+    import pandas as pd
+
+    from mlframe.feature_selection.filters._conditional_quantile_rank_fe import hybrid_conditional_quantile_rank_fe
+    from mlframe.feature_selection.filters._extra_fe_families import hybrid_conditional_residual_fe
+
+    rng = np.random.default_rng(0)
+    n = 6000
+    s = rng.standard_normal((n, 3))
+    X = pd.DataFrame({**{f"s{i}": s[:, i] for i in range(3)}, **{f"n{i}": rng.standard_normal(n) for i in range(6)}})
+    y = (2.0 * s[:, 0] - 1.3 * s[:, 1] + 0.8 * s[:, 2] + 0.3 * rng.standard_normal(n) > 0).astype(int)
+    for fn in (hybrid_conditional_residual_fe, hybrid_conditional_quantile_rank_fe):
+        _, _, _, scores = fn(X, y, mi_gate=False)
+        built = list(getattr(scores, "columns", []))
+        assert built and not any("__n" in c or c.startswith("n") for c in built), (fn.__name__, built)

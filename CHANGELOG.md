@@ -135,6 +135,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR ordinal-pattern, conditional-residual and conditional-quantile-rank features no longer take a pure-noise column as reference, so `emit_both` no longer puts that noise column into the output.
 - MRMR no longer gains fitted attributes it never computed (such as `multioutput_supports_` under `multioutput_strategy=None`) when its FE stages run concurrently.
 - MRMR with `verbose` no longer raises `KeyError` at the end of a fit whose screen made a DCD swap.
 - MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
