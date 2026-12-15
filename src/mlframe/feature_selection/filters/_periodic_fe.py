@@ -88,7 +88,7 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     return out
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_all_ops_njit(arr: np.ndarray, p: float):
     """Fused single-pass kernel emitting all three modular ops (mod / sin / cos) for one ``(col, period)``.
 
@@ -100,7 +100,7 @@ def _modular_all_ops_njit(arr: np.ndarray, p: float):
     out_sin = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     out_cos = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
-    for i in range(n):
+    for i in prange(n):
         v = arr[i]
         if not np.isfinite(v):
             out_mod[i] = 0.0
@@ -184,13 +184,15 @@ def apply_modular(x: np.ndarray, period: float, op: str) -> np.ndarray:
     return np.asarray(_modular_njit(arr, p, op_code)).astype(out_dtype, copy=False)
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_all_ops_into(arr: np.ndarray, p: float, out_mod: np.ndarray, out_sin: np.ndarray, out_cos: np.ndarray) -> None:
     """:func:`_modular_all_ops_njit` written into caller-allocated outputs of any float dtype (computed at full precision, stored at the
     output's width), so a float32 candidate pool is filled without a full-width intermediate per column."""
     n = arr.size
     k = 2.0 * math.pi / p
-    for i in range(n):
+    # prange like _modular_njit: the same loop shape compiles to the same per-element sin/cos, so fit (this kernel) and replay (_modular_njit) agree bit for bit;
+    # a serial loop here took scalar libm sin while the parallel one was vectorised, 1-ulp apart on macOS arm64.
+    for i in prange(n):
         v = float(arr[i])
         if not np.isfinite(v):
             out_mod[i] = 0.0
