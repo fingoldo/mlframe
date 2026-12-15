@@ -104,11 +104,11 @@ def _fused(cp: Any, block: Any, min_std: float) -> "tuple[Any, Any] | None":
         s2 = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the shifted sums are double accumulators
         nf = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the non-finite counts ride the double buffers
         mean = cp.empty(m, dtype=cp.float64)  # Intentional float64: statistic vector
-        usable = cp.empty(m, dtype=cp.uint8)
+        usable = cp.empty(m, dtype=cp.bool_)  # the finishing kernel writes 0 / 1 bytes: a bool array as it is, no cast launch
         k1(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), s1, s2, nf))  # launch-ok: a 32 x 8 block over a 32-column tile, a chunk of rows a block row
         threads = 128
         k2(((m + threads - 1) // threads,), (threads,), (block, np.int64(n), np.int32(m), np.int32(chunks), np.float64(min_std), s1, s2, nf, mean, usable))  # launch-ok: 128 threads a column, chunks added in order  # Intentional float64: the floor is passed in the accumulator type
-        return usable.astype(cp.bool_), mean
+        return usable, mean
     except Exception as exc:  # audit-exempt: broad_except_swallow -- falls to the host path (the twin contract), logged at debug level
         logger.debug("fused cell validity kernels not used (%s: %s)", type(exc).__name__, exc)
         return None

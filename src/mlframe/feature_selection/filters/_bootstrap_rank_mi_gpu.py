@@ -108,6 +108,24 @@ extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ or
 """)
 
 _MODULE = RawModuleCache(_SRC)
+_MONO_KEY = None
+
+
+def _mono_key_kernel(cp):
+    """The elementwise kernel ``float32 -> uint64``: the order-preserving integer key of ``x + 0.0`` (so -0.0 and +0.0 get one key): a negative float's bits inverted, a non-negative
+    one's with the sign bit set, zero-extended to 64 bits. The integer operations of the cupy chain it replaces, in one launch instead of about seven."""
+    global _MONO_KEY
+    if _MONO_KEY is None:
+        _MONO_KEY = cp.ElementwiseKernel(
+            "float32 x",
+            "uint64 mono",
+            """
+            const unsigned int bits = __float_as_uint(x + 0.0f);
+            mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            """,
+            "mlframe_bootstrap_mono_key",
+        )
+    return _MONO_KEY
 
 
 #: Device bytes one column of a block holds at its peak: the float32 block, the int64 argsort, the sorted copy, the int32 order and the walk's int32 table, per row.
@@ -195,10 +213,9 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             width = c1 - c0
             # (columns, rows) block built on the device by the coalesced tiled transpose; ONE sort of the whole block: the 64-bit key is the column index above the order-preserving key of the value
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
-            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1)) + np.float32(0.0)
-            finite = cp.isfinite(xd).all(axis=1)
-            bits = xd.view(cp.uint32)
-            mono = cp.where(bits >> 31 == 1, ~bits, bits | np.uint32(0x80000000)).astype(cp.uint64)
+            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1))
+            finite = cp.isfinite(xd).all(axis=1)  # adding 0.0 below changes no value's finiteness
+            mono = _mono_key_kernel(cp)(xd)
             packed = _sorted_block_packed(cp, mono, width, n)
             if packed is not None:
                 ord32, tie = packed

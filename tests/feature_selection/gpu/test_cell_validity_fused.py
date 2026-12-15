@@ -19,6 +19,7 @@ def test_fused_matches_the_chain(dtype) -> None:
     xd = cp.asarray(x)
     assert V._fused(cp, xd, 1e-12) is not None
     usable, mean = V.cell_validity_device(cp, xd)
+    assert usable.dtype == cp.bool_  # the kernel's 0 / 1 bytes are the bool flags, no cast
     fin = cp.isfinite(xd).all(axis=0)
     ref_mean = cp.mean(xd, axis=0, dtype=cp.float64)
     std = cp.sqrt(cp.var(xd, axis=0, dtype=cp.float64))
