@@ -461,7 +461,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_QBIN_F32_COUNT` | `'1'` | [src/mlframe/feature_selection/filters/_qbin_block_gpu.py](../src/mlframe/feature_selection/filters/_qbin_block_gpu.py#L180) |
 | `MLFRAME_QBIN_RADIX` | `'1'` | [src/mlframe/feature_selection/filters/discretization/_quantile_radix.py](../src/mlframe/feature_selection/filters/discretization/_quantile_radix.py#L599) |
 | `MLFRAME_QUANTILE_BATCH_ALL_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_shared.py](../src/mlframe/feature_selection/filters/_orthogonal_shared.py#L75) |
-| `MLFRAME_QUANTILE_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L439) |
+| `MLFRAME_QUANTILE_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L513) |
+| `MLFRAME_QUANTILE_EDGES_FUSED` | `True` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L300) |
 | `MLFRAME_RADIX_F32_V4` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L134) |
 | `MLFRAME_RADIX_F32_V5` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L267) |
 | `MLFRAME_RADIX_F32_V6` | `'0'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py#L88) |
@@ -470,7 +471,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_RADIX_F64_V2` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py#L800) |
 | `MLFRAME_RADIX_F64_V3` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py#L782) |
 | `MLFRAME_RADIX_GROUPED` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select.py](../src/mlframe/feature_selection/filters/_gpu_resident_select.py#L407) |
-| `MLFRAME_RADIX_JOIN_FUSED` | `'1'` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L207) |
+| `MLFRAME_RADIX_JOIN_FUSED` | `'1'` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L208) |
 | `MLFRAME_RATIO_SCREEN_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_ratio_delta_screen_gpu.py](../src/mlframe/feature_selection/filters/_ratio_delta_screen_gpu.py#L198) |
 | `MLFRAME_REALDATA_CACHE` | — | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/_realdata_cache.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/_realdata_cache.py#L56) |
 | `MLFRAME_RECENCY_KDE_PARALLEL_MIN_GROUPS` | `512` | [src/mlframe/feature_engineering/recency_density.py](../src/mlframe/feature_engineering/recency_density.py#L35) |

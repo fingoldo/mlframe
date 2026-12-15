@@ -27,6 +27,7 @@ from numba import njit, prange
 
 from ._numba_utils_cross_module import _few_distinct_levels
 from ._raw_module_cache import RawModuleCache
+from mlframe.utils.env_flags import env_flag
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 from ._fe_gpu_vram import pool_column_block
 from typing import Any
@@ -239,6 +240,96 @@ _MODULES = {
     "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{TAG}", "f64")),
 }
 
+_EDGES_SRC = r"""
+// Numpy's linear interpolation between the values at lo and hi with weight g, in its double arithmetic: the _rn intrinsics round every operation on its own as
+// numpy's separate ufuncs do (no contraction of a + diff * g into one fused multiply-add).
+template <typename R>
+__device__ __forceinline__ double edge_at(const R* __restrict__ v, const long long lo, const long long hi, const double g) {
+    const double a = (double)v[lo], b = (double)v[hi];
+    const double diff = __dsub_rn(b, a);
+    return g >= 0.5 ? __dsub_rn(b, __dmul_rn(diff, __dsub_rn(1.0, g))) : __dadd_rn(a, __dmul_rn(diff, g));
+}
+// One warp per row of sorted values: the nb1 edges of the row, the keep flag of each (edge 0, and every edge that differs from the one before), the top code
+// (kept edges - 2, at least 0) in counts[row] and, with count_distinct, the number of distinct values of the row in counts[rows + row].
+extern "C" __global__ void quantile_edges_{TAG}(const {REAL}* __restrict__ vals, const long long T, const int count_distinct, const long long* __restrict__ lo,
+                                                const long long* __restrict__ hi, const double* __restrict__ gamma, const int nb1, const int rows,
+                                                double* __restrict__ edges, unsigned char* __restrict__ keep, int* __restrict__ counts) {
+    const int row = (int)(((long long)blockIdx.x * blockDim.x + threadIdx.x) >> 5);
+    const int lane = threadIdx.x & 31;
+    if (row >= rows) return;  // a warp is one row: its lanes leave together
+    const {REAL}* __restrict__ v = vals + (long long)row * T;
+    int nd = 0;
+    if (count_distinct) {
+        for (long long j = lane + 1; j < T; j += 32) nd += v[j] != v[j - 1];
+    }
+    int nk = 0;
+    double carry = 0.0;  // the last edge of the previous 32: lane 0's predecessor
+    for (int base = 0; base < nb1; base += 32) {  // warp-uniform trip count, so the shuffles see every lane
+        const int e = base + lane;
+        const double ed = e < nb1 ? edge_at(v, lo[e], hi[e], gamma[e]) : 0.0;
+        double prev = __shfl_up_sync(0xffffffffu, ed, 1);  // edge e - 1 from the lane before instead of computing it again
+        if (lane == 0) prev = carry;
+        carry = __shfl_sync(0xffffffffu, ed, 31);
+        if (e < nb1) {
+            const int kp = e == 0 || ed != prev;
+            edges[(long long)row * nb1 + e] = ed;
+            keep[(long long)row * nb1 + e] = (unsigned char)kp;
+            nk += kp;
+        }
+    }
+    #pragma unroll
+    for (int o = 16; o > 0; o >>= 1) {
+        nd += __shfl_down_sync(0xffffffffu, nd, o);
+        nk += __shfl_down_sync(0xffffffffu, nk, o);
+    }
+    if (lane == 0) {
+        counts[row] = nk - 2 > 0 ? nk - 2 : 0;
+        counts[rows + row] = 1 + nd;
+    }
+}
+"""
+_EDGES = {
+    "float": RawModuleCache(_EDGES_SRC.replace("{REAL}", "float").replace("{TAG}", "f32")),
+    "double": RawModuleCache(_EDGES_SRC.replace("{REAL}", "double").replace("{TAG}", "f64")),
+}
+
+
+def _edges_fused_on() -> bool:
+    """Whether a block's edges, keep flags, top codes and distinct counts come from one kernel (default) or from the reference chain of about fourteen cupy calls and a
+    sort (``MLFRAME_QUANTILE_EDGES_FUSED=0``); both give the same numbers."""
+    return env_flag("MLFRAME_QUANTILE_EDGES_FUSED", True)
+
+
+def _block_edges(cp: Any, vals: Any, lo_idx: Any, hi_idx: Any, gamma_dev: Any, nb1: int, count_distinct: bool) -> "tuple[Any, Any, Any]":
+    """``(edges, keep, counts)`` of the rows ``vals`` ``(rows, T)``, each sorted ascending: ``edges`` the ``(rows, nb1)`` double edges (numpy's interpolation between the
+    columns ``lo_idx`` and ``hi_idx`` with the weights ``gamma_dev``), ``keep`` their uint8 keep flags, ``counts`` int32 ``(2, rows)``: the top code of each row, then
+    (with ``count_distinct``, else unspecified) its number of distinct values. The two counts share one buffer so one copy brings both to the host."""
+    rows, T = int(vals.shape[0]), int(vals.shape[1])
+    lo_idx, hi_idx = lo_idx.astype(cp.int64, copy=False), hi_idx.astype(cp.int64, copy=False)
+    counts = cp.empty((2, rows), dtype=cp.int32)
+    if _edges_fused_on():
+        real = "float" if vals.dtype == cp.float32 else "double"
+        fn = _EDGES[real].get(cp).get_function("quantile_edges_" + ("f32" if real == "float" else "f64"))
+        # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
+        edges = cp.empty((rows, nb1), dtype=cp.float64)
+        keep = cp.empty((rows, nb1), dtype=cp.uint8)
+        args = (cp.ascontiguousarray(vals), np.int64(T), np.int32(bool(count_distinct)), lo_idx, hi_idx, gamma_dev, np.int32(nb1), np.int32(rows), edges, keep, counts)
+        fn(((rows * 32 + 127) // 128,), (128,), args)  # launch-ok: a warp per row, four rows per block (measured: the kernel reads a few hundred values per row)
+        return edges, keep, counts
+    # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
+    a = vals[:, lo_idx].astype(cp.float64)
+    # Intentional float64: same double-precision edge arithmetic as the lower order statistic
+    b = vals[:, hi_idx].astype(cp.float64)
+    diff = b - a
+    edges = cp.where(gamma_dev >= 0.5, b - diff * (1.0 - gamma_dev), a + diff * gamma_dev)
+    keep = cp.ones(edges.shape, dtype=cp.uint8)
+    keep[:, 1:] = (edges[:, 1:] != edges[:, :-1]).astype(cp.uint8)
+    counts[0] = cp.maximum(keep.sum(axis=1).astype(cp.int32) - 2, 0)
+    if count_distinct:
+        srt = device_sort(vals, axis=1)
+        counts[1] = 1 + (srt[:, 1:] != srt[:, :-1]).sum(axis=1)
+    return edges, keep, counts
+
 
 def _edge_positions(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """Lower index, upper index and gamma of every edge quantile ``b / n_bins`` (the last is 1.0), as ``_edge_value`` computes them."""
@@ -281,6 +372,7 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
     i0_dev, i1_dev, gamma_dev = cp.asarray(i0), cp.asarray(i1), cp.asarray(gamma)
     nb1 = int(n_bins) + 1
     w_unique = np.unique(np.concatenate([i0, i1]))
+    lo_idx, hi_idx = cp.asarray(np.searchsorted(w_unique, i0)), cp.asarray(np.searchsorted(w_unique, i1))
     block = min(_quantile_codes_column_block(cp, n), 256)
     for c0 in range(0, k, block):
         c1 = min(k, c0 + block)
@@ -290,29 +382,18 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
         if method == "radix" and v.dtype == np.float32 and w_unique.size <= _RADIX_MAX_RANKS:
             few = np.flatnonzero(_few_levels_mask(np.ascontiguousarray(v[c0:c1]), int(n_bins)))
             vals = _order_statistics_f32(cp, v_dev, w_unique)  # (cb, T) values at the ranks the edges read
-            # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
-            a = vals[:, cp.asarray(np.searchsorted(w_unique, i0))].astype(cp.float64)
-            # Intentional float64: same double-precision edge arithmetic as the lower order statistic
-            b = vals[:, cp.asarray(np.searchsorted(w_unique, i1))].astype(cp.float64)
+            edges, keep, counts = _block_edges(cp, vals, lo_idx, hi_idx, gamma_dev, nb1, False)
         else:
             s = device_sort(v_dev, axis=1)
             distinct = 1 + (s[:, 1:] != s[:, :-1]).sum(axis=1)
             few = np.flatnonzero(cp.asnumpy(distinct) <= int(n_bins))
-            # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
-            a = s[:, i0_dev].astype(cp.float64)
-            # Intentional float64: same double-precision edge arithmetic as the lower order statistic
-            b = s[:, i1_dev].astype(cp.float64)
-        diff = b - a
-        edges = a + diff * gamma_dev
-        edges = cp.where(gamma_dev >= 0.5, b - diff * (1.0 - gamma_dev), edges)
-        keep = cp.ones(edges.shape, dtype=cp.uint8)
-        keep[:, 1:] = (edges[:, 1:] != edges[:, :-1]).astype(cp.uint8)
-        hi_code = cp.maximum(keep.sum(axis=1).astype(cp.int32) - 2, 0).astype(cp.int32)
+            edges, keep, counts = _block_edges(cp, s, i0_dev, i1_dev, gamma_dev, nb1, False)
         out = cp.empty((c1 - c0, n), dtype=cp.int16)
         threads = block_size_for(kernel, work_items=n)  # grid-stride loop, edges staged in a table sized by the edge count: independent of the block width
         grid = (min(1024, (n + threads - 1) // threads), c1 - c0)
-        kernel(grid, (threads,), (v_dev, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out))
-        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        kernel(grid, (threads,), (v_dev, edges, keep, counts[0], np.int64(n), np.int32(nb1), out))
+        # the top code is the largest code of a finite row: its maximum equals the last edge, which every kept edge is at most
+        nx[c0:c1] = cp.asnumpy(counts[0]).astype(np.int64) + 1
         codes[c0:c1] = cp.asnumpy(
             out.astype(cp.int8) if int(n_bins) <= 127 else out
         )  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
@@ -327,7 +408,8 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
 
 
 def _resident_f32_blocks(cp: Any, v_dev: Any, n_bins: int) -> Any:
-    """Blocks of the resident coder: yields ``(c0, c1, out, rows, codes, nx)`` for each block of at most 256 columns of ``v_dev``: ``out`` the ``(c1 - c0, n)`` int16 device codes of the block, and for
+    """Blocks of the resident coder: yields ``(c0, c1, out, block_nx, rows, codes, nx)`` for each block of at most 256 columns of ``v_dev``: ``out`` the ``(c1 - c0, n)`` int16 device codes of the block,
+    ``block_nx`` the host level counts of its rows (largest code + 1), and for
     the rows that may hold at most ``n_bins`` distinct values the host's exact level codes: ``rows`` their indices in the block, ``codes`` their ``(len(rows), n)`` int16 codes, ``nx`` their level counts
     (all three empty when no row is few-valued). The caller puts the exact rows over ``out``'s own, on the host or on the device."""
     from ._numba_utils import quantile_codes_block
@@ -343,23 +425,15 @@ def _resident_f32_blocks(cp: Any, v_dev: Any, n_bins: int) -> Any:
     for c0 in range(0, k, block):
         c1 = min(k, c0 + block)
         vb = v_dev[c0:c1]
-        vals = _order_statistics_f32(cp, vb, w_unique)
-        srt = device_sort(vals, axis=1)
-        maybe_few = np.flatnonzero(cp.asnumpy(1 + (srt[:, 1:] != srt[:, :-1]).sum(axis=1)) <= int(n_bins))
-        # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
-        a = vals[:, lo_idx].astype(cp.float64)
-        # Intentional float64: same double-precision edge arithmetic as the lower order statistic
-        b = vals[:, hi_idx].astype(cp.float64)
-        diff = b - a
-        edges = cp.where(gamma_dev >= 0.5, b - diff * (1.0 - gamma_dev), a + diff * gamma_dev)
-        keep = cp.ones(edges.shape, dtype=cp.uint8)
-        keep[:, 1:] = (edges[:, 1:] != edges[:, :-1]).astype(cp.uint8)
-        hi_code = cp.maximum(keep.sum(axis=1).astype(cp.int32) - 2, 0).astype(cp.int32)
+        vals = _order_statistics_f32(cp, vb, w_unique)  # (cb, T): values at ascending ranks, so every row is sorted
+        edges, keep, counts = _block_edges(cp, vals, lo_idx, hi_idx, gamma_dev, nb1, True)
+        host_counts = cp.asnumpy(counts)
+        maybe_few = np.flatnonzero(host_counts[1] <= int(n_bins))
+        # the top code is the largest code of a finite row: its maximum equals the last edge, which every kept edge is at most
+        block_nx = host_counts[0].astype(np.int64) + 1
         out = cp.empty((c1 - c0, n), dtype=cp.int16)
         threads = block_size_for(kernel, work_items=n)
-        kernel(
-            (min(1024, (n + threads - 1) // threads), c1 - c0), (threads,), (vb, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out)
-        )
+        kernel((min(1024, (n + threads - 1) // threads), c1 - c0), (threads,), (vb, edges, keep, counts[0], np.int64(n), np.int32(nb1), out))
         rows = np.empty(0, dtype=np.int64)
         sub_codes = np.empty((0, n), dtype=np.int16)
         sub_nx = np.empty(0, dtype=np.int64)
@@ -371,15 +445,15 @@ def _resident_f32_blocks(cp: Any, v_dev: Any, n_bins: int) -> Any:
                 sub_nx = np.empty(few.size, dtype=np.int64)
                 quantile_codes_block(np.ascontiguousarray(host_rows[few]), int(n_bins), sub_codes, sub_nx)
                 rows = maybe_few[few]
-        yield c0, c1, out, rows, sub_codes, sub_nx
+        yield c0, c1, out, block_nx, rows, sub_codes, sub_nx
 
 
 def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> None:
     """``quantile_codes_block_gpu`` of a RESIDENT finite float32 block ``v_dev`` ``(columns, n)`` (C-contiguous): same edges, same code kernel, codes copied into the
     host ``codes`` / ``nx``. Only the rows that may have at most ``n_bins`` distinct values are copied to the host: a row whose order statistics already hold more
     than ``n_bins`` distinct values has more levels, the others are checked exactly by the host kernel and, when few-valued, take its exact level codes."""
-    for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
-        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+    for c0, c1, out, block_nx, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
+        nx[c0:c1] = block_nx
         codes[c0:c1] = cp.asnumpy(
             out.astype(cp.int8) if int(n_bins) <= 127 else out
         )  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
@@ -394,10 +468,10 @@ def quantile_codes_resident_f32_device(cp: Any, v_dev: Any, n_bins: int, dtype: 
     k, n = int(v_dev.shape[0]), int(v_dev.shape[1])
     codes = cp.empty((k, n), dtype=cp.dtype(dtype if dtype is not None else np.int16))
     nx = np.empty(k, dtype=np.int64)
-    for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
+    for c0, c1, out, block_nx, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
         if rows.size:
             out[cp.asarray(rows)] = cp.asarray(sub_codes)
-        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        nx[c0:c1] = block_nx
         codes[c0:c1] = out
         if rows.size:
             nx[c0 + rows] = sub_nx

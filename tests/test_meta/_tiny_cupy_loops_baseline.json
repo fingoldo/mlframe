@@ -140,7 +140,6 @@
   "src/mlframe/feature_selection/filters/_permutation_null_pair_tiles.py::_pooled_pair_null_perm_tiles",
   "src/mlframe/feature_selection/filters/_qbin_block_gpu.py::resident_qbin_codes_block",
   "src/mlframe/feature_selection/filters/_qbin_block_gpu.py::sync_free_qbin_codes_block",
-  "src/mlframe/feature_selection/filters/_quantile_codes_gpu.py::quantile_codes_resident_f32_device",
   "src/mlframe/feature_selection/filters/_resident_candidate_mi.py::_build_best_existing_op_candidates_gpu",
   "src/mlframe/feature_selection/filters/_resident_candidate_mi.py::_build_op_cands_block_cm",
   "src/mlframe/feature_selection/filters/_resident_candidate_mi.py::gate_grid_mi_resident",
