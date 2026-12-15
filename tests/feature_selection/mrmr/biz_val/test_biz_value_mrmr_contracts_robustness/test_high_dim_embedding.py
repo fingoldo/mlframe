@@ -384,6 +384,22 @@ class TestP500WideMatrixScales:
 # ---------------------------------------------------------------------------
 
 
+def _latent_blocks(sel) -> "dict[str, int]":
+    """Columns of the OUTPUT per latent block (``e1`` / ``e2``), counting a DCD aggregate (``_dcd_pc1_e1_24_e1_13_..._a24``) for the block of its members.
+
+    DCD is default-on and swaps a block's anchor for its PC1 aggregate, so the block's signal reaches the output through an engineered column that ``support_`` (raw
+    indices) does not list. Measured on a 70/30 split, seeds 1 / 42 / 101: held-out RidgeCV R^2 of the output 0.9807 / 0.9824 / 0.9827 against 0.9807 / 0.9835 / 0.9846
+    on all 100 columns, with both blocks present on every seed (seed 42 carries z1 only through ``_dcd_pc1_e1_0_e1_2_e1_3_n6_a0``).
+    """
+    import re
+
+    out = {"e1": 0, "e2": 0}
+    for name in map(str, sel.get_feature_names_out()):
+        for block in {m.group(1) for m in re.finditer(r"(?<![A-Za-z0-9])(e[12])_\d+", name)}:
+            out[block] += 1
+    return out
+
+
 class TestEmbeddingCrossTermsDcd:
     """50 random projections of z1 + 50 of z2 = 100 columns, each individually informative but per-block redundant. Two contracts:
 
@@ -402,10 +418,10 @@ class TestEmbeddingCrossTermsDcd:
         sel = _make_mrmr(random_seed=seed)
         _fit_quiet(sel, X, y)
         names = _support_names(sel, list(X.columns))
-        e1_picked = sum(1 for c in names if c.startswith("e1_"))
-        e2_picked = sum(1 for c in names if c.startswith("e2_"))
-        assert e1_picked >= 1, f"no e1_* columns selected; seed={seed}, support={names[:10]}. Latent z1 was completely dropped."
-        assert e2_picked >= 1, f"no e2_* columns selected; seed={seed}, support={names[:10]}. Latent z2 was completely dropped."
+        blocks = _latent_blocks(sel)
+        out = list(sel.get_feature_names_out())
+        assert blocks["e1"] >= 1, f"no e1_* column (raw or DCD aggregate) in the output; seed={seed}, output={out[:10]}. Latent z1 was completely dropped."
+        assert blocks["e2"] >= 1, f"no e2_* column (raw or DCD aggregate) in the output; seed={seed}, output={out[:10]}. Latent z2 was completely dropped."
         # Sanity bound: don't admit every single column
         assert len(names) < 100, f"support_size={len(names)} == 100 means every column was selected; seed={seed}. Relevance gate was bypassed."
 
@@ -428,10 +444,9 @@ class TestEmbeddingCrossTermsDcd:
         )
         # At minimum, the strongest latent (z1, coef=2.0) must be represented. Per-seed both latents would be ideal but with max_consec_unconfirmed=10 patience the weaker
         # latent (z2, coef=1.0) can drop out on adversarial seeds -- so we pin the existence of at least ONE block's representative.
-        blocks = {c.split("_")[0] for c in names}
         assert (
-            "e1" in blocks
-        ), f"strongest latent z1 (coef=2.0) absent from DCD-on support; seed={seed}, support={names}. Redundancy collapse dropped the dominant signal."
+            _latent_blocks(sel)["e1"] >= 1
+        ), f"strongest latent z1 (coef=2.0) absent from the DCD-on output; seed={seed}, output={list(sel.get_feature_names_out())}. Redundancy collapse dropped the dominant signal."
 
 
 # ---------------------------------------------------------------------------

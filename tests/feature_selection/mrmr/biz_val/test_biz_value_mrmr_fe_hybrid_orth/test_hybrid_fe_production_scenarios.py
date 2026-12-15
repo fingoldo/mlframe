@@ -252,9 +252,11 @@ class TestScenarioBSensorUShape:
         auc_b = _classifier_holdout_auc(mb, Xtr, ytr, Xte, yte)
         sup_b = list(mb.get_feature_names_out())
 
-        assert _has_univariate_basis_of(
+        # The even detector may arrive as ``temperature__He2`` or as a monotone |x|-family twin (``sq0(temperature)``, unary credit): the engineered dedup keeps the
+        # requested |x|-family column on an exact MI tie (``_engineered_dedup._eng_dedup_prefer``), so the held-out AUC below is the value contract, as in scenario C.
+        assert _engineered_uses(
             sup_b, "temperature"
-        ), f"B seed={seed}: a temperature univariate basis detector (the U-shape recoverer) must be in the DEFAULT support; got {sup_b}"
+        ), f"B seed={seed}: an engineered temperature detector (the U-shape recoverer) must be in the DEFAULT support; got {sup_b}"
         assert (
             auc_b >= 0.90
         ), f"B seed={seed}: DEFAULT AUC {auc_b:.3f} should clear 0.90 -- the univariate He_2 basis captures y = sign(temp^2-1) exactly; support={sup_b}"
@@ -343,7 +345,8 @@ class TestScenarioDPolynomialRegression:
         r2_b = _regressor_holdout_r2(mb, Xtr, ytr, Xte, yte)
         sup_b = list(mb.get_feature_names_out())
 
-        assert _has_univariate_basis_of(sup_b, "x"), f"D seed={seed}: an x univariate basis detector must enter the DEFAULT regression support; got {sup_b}"
+        # ``x__He2`` or its monotone twin ``sq(x)`` / ``sq0(x)`` (unary credit) both linearise the quadratic; the held-out R^2 below is the value contract (see B).
+        assert _engineered_uses(sup_b, "x"), f"D seed={seed}: an engineered x detector must enter the DEFAULT regression support; got {sup_b}"
         assert (
             r2_b >= 0.85
         ), f"D seed={seed}: DEFAULT R^2 {r2_b:.3f} should clear 0.85 -- the univariate-basis-augmented LR essentially fits the quadratic; support={sup_b}"

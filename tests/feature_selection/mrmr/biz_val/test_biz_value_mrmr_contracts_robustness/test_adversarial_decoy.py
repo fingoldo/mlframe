@@ -102,12 +102,13 @@ def _build_decoy_dataset(n: int = 2500, noise_scale: float = 0.25, seed: int = 6
 
 
 def _build_two_decoy_dataset(seed: int = 6002, n: int = 2500):
-    """Check build two decoy dataset."""
+    """Two near-duplicate decoys of ``x1 + x2``. Their noise sd is 0.15: at 0.25 the pair's SU under the default binning measured 0.497, BELOW the strictest tau (0.5)
+    of the pruning contract, so DCD correctly kept both and the case asserted a premise the data did not meet; at 0.15 the SU is 0.629 (0.555 at 0.2)."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
-    decoy_a = x1 + x2 + 0.25 * rng.standard_normal(n)
-    decoy_b = x1 + x2 + 0.25 * rng.standard_normal(n)
+    decoy_a = x1 + x2 + 0.15 * rng.standard_normal(n)
+    decoy_b = x1 + x2 + 0.15 * rng.standard_normal(n)
     X = pd.DataFrame(
         {
             "x1": x1,
@@ -219,6 +220,8 @@ class TestDCDDuplicateDecoyPruning:
             ).fit(X, y)
         names = list(sel.get_feature_names_out())
         decoys_picked = [c for c in names if c.startswith("decoy")]
+        pair_su = [d["min_pair_su"] for d in ((sel.dcd_ or {}).get("cluster_diagnostics") or {}).values()]
+        assert pair_su and min(pair_su) > tau, f"premise: the decoy pair's SU must exceed tau={tau}; dcd_={sel.dcd_}"
         assert len(decoys_picked) <= 1, f"DCD@tau={tau} failed to prune duplicate decoy; support={names}"
 
     def test_dcd_pruning_preserves_clean_components(self):
