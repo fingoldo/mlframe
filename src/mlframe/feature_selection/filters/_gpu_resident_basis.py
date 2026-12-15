@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import threading
+from typing import Any
 
 import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
@@ -185,28 +186,48 @@ def _get_clenshaw_fwd_kernel(real_t: str = "double"):
     return kern
 
 
-def _get_clenshaw_fwd_rcp_kernel(real_t: str = "double"):
-    """Lazily compile-and-cache the ``clenshaw_basis_fwd_rcp`` RawKernel for ``real_t`` (``"float"`` or ``"double"``)."""
+def _get_clenshaw_fwd_rcp_kernel(real_t: str = "double", acc: Any = None):
+    """Lazily compile-and-cache the ``clenshaw_basis_fwd_rcp`` RawKernel for ``real_t`` (``"float"`` or ``"double"``) and the arithmetic dtype ``acc`` (default: the factories' ``acc_dtype``)."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: built in the data's own precision
+    acc = np.dtype(_basis_factories().acc_dtype(real) if acc is None else acc)
     with _KERNEL_CACHE_LOCK:
-        kern = _CLENSHAW_FWD_RCP_KERNELS.get(real_t)
+        kern = _CLENSHAW_FWD_RCP_KERNELS.get((real_t, acc.str))
         if kern is None:
             import cupy as cp
-            kern = _basis_factories().kernel_clenshaw_fwd_rcp(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: built in the data's own precision
-            _CLENSHAW_FWD_RCP_KERNELS[real_t] = kern
+            kern = _basis_factories().kernel_clenshaw_fwd_rcp(cp, real, acc)
+            _CLENSHAW_FWD_RCP_KERNELS[(real_t, acc.str)] = kern
     return kern
 
 
-def _degree_reciprocals(cp, top: int):
-    """The device table ``1 / d`` for ``d`` up to at least ``top`` (index 0 unused), in double: one upload per device and length, at least 64 entries so the usual degrees share one table."""
+def _degree_reciprocals(cp, top: int, acc: Any = np.float64):  # Intentional float64: the strict arithmetic type is the default
+    """The device table ``1 / d`` for ``d`` up to at least ``top`` (index 0 unused), in the recurrence's arithmetic dtype ``acc`` (each the double quotient rounded once): one upload per device,
+    length and type, at least 64 entries so the usual degrees share one table."""
     length = max(65, int(top) + 1)
-    key = (int(cp.cuda.Device().id), length)
+    acc = np.dtype(acc)
+    key = (int(cp.cuda.Device().id), length, acc.str)
     with _KERNEL_CACHE_LOCK:
         table = _DEGREE_RECIPROCALS.get(key)
         if table is None:
-            # Intentional float64: the recurrence runs in double; the reciprocal must carry double precision to match the quotient
-            table = cp.asarray(np.concatenate([[0.0], 1.0 / np.arange(1, length, dtype=np.float64)]))
+            # Intentional float64: the quotients are formed in double and rounded once to the arithmetic type
+            table = cp.asarray(np.concatenate([[0.0], 1.0 / np.arange(1, length, dtype=np.float64)]).astype(acc))
             _DEGREE_RECIPROCALS[key] = table
     return table
+
+
+_DEGREE_LISTS: dict = {}
+
+
+def _degree_list(cp, degrees: "list[int]"):
+    """The device int32 array of ``degrees``, uploaded once per device and list (the routing sweep asks the same few lists for every block)."""
+    key = (int(cp.cuda.Device().id), tuple(int(d) for d in degrees))
+    with _KERNEL_CACHE_LOCK:
+        got = _DEGREE_LISTS.get(key)
+        if got is None:
+            if len(_DEGREE_LISTS) >= 64:
+                _DEGREE_LISTS.pop(next(iter(_DEGREE_LISTS)))  # evict-ok: a miss re-uploads a handful of ints
+            got = cp.asarray(np.asarray(key[1], dtype=np.int32))
+            _DEGREE_LISTS[key] = got
+    return got
 
 
 def _clenshaw_fwd_rcp_on() -> bool:
@@ -223,7 +244,7 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
     Z = cp.ascontiguousarray(Zg.astype(crit_float_dtype(), copy=False))
     n, m = int(Z.shape[0]), int(Z.shape[1])
     nd = len(degrees)
-    degs = cp.asarray(np.asarray([int(d) for d in degrees], dtype=np.int32))
+    degs = _degree_list(cp, degrees)
     out = cp.empty((n, m * nd), dtype=crit_float_dtype())
     total = n * m * nd
     dl = [int(d) for d in degrees]
@@ -231,9 +252,10 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
         real_t = "float" if Z.dtype == cp.float32 else "double"
         cells = n * m
         if _clenshaw_fwd_rcp_on():
-            fwd = _get_clenshaw_fwd_rcp_kernel(real_t)
+            acc = _basis_factories().acc_dtype(Z.dtype)
+            fwd = _get_clenshaw_fwd_rcp_kernel(real_t, acc)
             threads = block_size_for(fwd, work_items=cells)
-            fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out, _degree_reciprocals(cp, dl[-1])))
+            fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out, _degree_reciprocals(cp, dl[-1], acc)))
             return out
         fwd = _get_clenshaw_fwd_kernel(real_t)
         threads = block_size_for(fwd, work_items=cells)
@@ -541,13 +563,16 @@ def _get_basis_preprocess_nr_kernel(cp, real_t: str = "double"):
     return kern
 
 
-def _get_basis_preprocess_nr_rcp_kernel(cp, real_t: str = "double"):
-    """Lazily compile-and-cache the ``basis_preprocess_nr_rcp`` RawKernel (the non-robust rescale with the per-column double reciprocals of p1)."""
+def _get_basis_preprocess_nr_rcp_kernel(cp, real_t: str = "double", acc: Any = None):
+    """Lazily compile-and-cache the ``basis_preprocess_nr_rcp`` RawKernel (the non-robust rescale with the per-column reciprocals of p1) for ``real_t`` and the arithmetic dtype ``acc`` (default:
+    the factories' ``acc_dtype``)."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: built in the data's own precision
+    acc = np.dtype(_basis_factories().acc_dtype(real) if acc is None else acc)
     with _KERNEL_CACHE_LOCK:
-        kern = _BASIS_PREPROCESS_NR_RCP_KERNELS.get(real_t)
+        kern = _BASIS_PREPROCESS_NR_RCP_KERNELS.get((real_t, acc.str))
         if kern is None:
-            kern = _basis_factories().kernel_preprocess_nr_rcp(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: built in the data's own precision
-            _BASIS_PREPROCESS_NR_RCP_KERNELS[real_t] = kern
+            kern = _basis_factories().kernel_preprocess_nr_rcp(cp, real, acc)
+            _BASIS_PREPROCESS_NR_RCP_KERNELS[(real_t, acc.str)] = kern
     return kern
 
 
@@ -620,14 +645,14 @@ def _preprocess_params_fused_on() -> bool:
 
 def _preprocess_params_kernel(cp):
     """The elementwise kernel of the per-column preprocess parameters, the same operations in the same types as the reference chain: hermite ``p0 = (T) mean``, ``p1 = guarded_scale((T) std,
-    max(|min|, |max|))``; legendre / chebyshev ``p0 = min``, ``p1 = guarded_scale(max - min, max(|min|, |max|))``; laguerre ``p0 = p1 = min``; then ``1 / (double) p1``."""
+    max(|min|, |max|))``; legendre / chebyshev ``p0 = min``, ``p1 = guarded_scale(max - min, max(|min|, |max|))``; laguerre ``p0 = p1 = min``; then ``1 / (double) p1`` rounded to ``R``."""
     global _PREPROCESS_PARAMS
     if _PREPROCESS_PARAMS is None:
         _PREPROCESS_PARAMS = cp.ElementwiseKernel(
             # Intentional float64: the moments pass gives the mean and std in double
             "float64 mean, float64 sd, T mn, T mx, int32 code, T tol",
-            # Intentional float64: the reciprocal of the widened scale, as the dividing kernel reads it
-            "T p0, float64 rcp",
+            # R: the rescaling kernel's arithmetic type; the quotient is formed in double and rounded once to it
+            "T p0, R rcp",
             """
             T a, p1;
             if (code == 0) {
@@ -645,7 +670,7 @@ def _preprocess_params_kernel(cp):
                 p1 = mn;
             }
             p0 = a;
-            rcp = 1.0 / (double)p1;
+            rcp = (R)(1.0 / (double)p1);
             """,
             "basis_preprocess_params",
         )
@@ -664,11 +689,12 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     if _preprocess_params_fused_on() and _preprocess_nr_rcp_on() and _col_moments_fused_on() and Mc.dtype in (cp.float32, cp.float64):
         # the column statistics of one moments pass, then ONE launch for (p0, 1 / p1) in place of the cast / abs / maximum / guarded-scale / widen / divide chain below
         m64, s64, mn, mx = _col_moments(cp, Mc)
+        acc = _basis_factories().acc_dtype(Mc.dtype)
         p0c = cp.empty(g, dtype=Mc.dtype)
-        second = cp.empty(g, dtype=cp.float64)  # Intentional float64: the reciprocal the dividing kernel multiplies by
+        second = cp.empty(g, dtype=acc)  # the reciprocal the rescaling kernel multiplies by, in its arithmetic type
         _preprocess_params_kernel(cp)(m64, s64, mn, mx, np.int32(code), Mc.dtype.type(_REL_TOL), p0c, second)
         out = cp.empty((n, g), dtype=Mc.dtype)
-        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, "float" if Mc.dtype == cp.float32 else "double")
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, "float" if Mc.dtype == cp.float32 else "double", acc)
         threads = block_size_for(preprocess_nr, work_items=n * g)
         preprocess_nr(((n * g + threads - 1) // threads,), (threads,), (Mc, p0c, second, np.int32(code), np.int64(n), np.int32(g), out))
         return out
@@ -691,9 +717,10 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     real_t = "float" if Mc.dtype == cp.float32 else "double"
     p1c = cp.ascontiguousarray(p1.astype(crit_float_dtype(), copy=False))
     if _preprocess_nr_rcp_on():
-        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, real_t)
-        # Intentional float64: the reciprocal of the widened p1, the double the dividing kernel divides by
-        second = 1.0 / p1c.astype(cp.float64)
+        acc = _basis_factories().acc_dtype(Mc.dtype)
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, real_t, acc)
+        # Intentional float64: the quotient is formed in double and rounded once to the kernel's arithmetic type
+        second = (1.0 / p1c.astype(cp.float64)).astype(acc, copy=False)
     else:
         preprocess_nr = _get_basis_preprocess_nr_kernel(cp, real_t)
         second = p1c
@@ -942,6 +969,10 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         return cp.where(cp.isfinite(corr) & (cn > 1e-12), corr, -1.0)
 
 
+#: the |corr| margin a later basis needs over the best one when the cells ran in float arithmetic: above the float noise of a degree-9 recurrence (measured 1.5e-6 of the column scale)
+ROUTE_TIE_TOL_FLOAT = 2e-6
+
+
 def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_axis):
     """Device port of the no-aux ``basis_route_by_signal`` for ALL columns of finite (n, K) ``M`` at once.
     For each candidate basis it evaluates every column x degree on the device (reusing
@@ -980,12 +1011,15 @@ def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_
             if ac[j] > bcorr[ci]:
                 bcorr[ci] = ac[j]
     chosen: list = []
+    # the basis cells run in float arithmetic for float32 values (``acc_dtype``): two bases equal in exact arithmetic (P2 and T2 are both affine in x^2) differ by float noise, so a later basis
+    # must beat the best by more than that noise to take it; with double arithmetic the strict comparison of the host stands
+    tie = ROUTE_TIE_TOL_FLOAT if np.dtype(_basis_factories().acc_dtype(np.float32)) == np.float32 else 0.0
     for ci in range(K):
         best_corr = -1.0
         best_basis = None
         for basis in candidate_bases:  # candidate_bases order -> first basis wins a tie (host parity)
             bc = float(corr_by_basis[basis][ci])
-            if bc > best_corr:
+            if bc > best_corr + (tie if best_basis is not None else 0.0):
                 best_corr = bc
                 best_basis = basis
         chosen.append(best_basis)

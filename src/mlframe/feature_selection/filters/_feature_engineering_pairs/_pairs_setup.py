@@ -172,6 +172,8 @@ def _fit_prewarp_and_gate_med(
                 if _gvals is None:
                     continue
                 _gf = np.asarray(_gvals, dtype=_crit_np_dtype())
+                if _gf.size and bool(np.isnan(_gf).all()):
+                    continue  # an all-NaN operand has no median (np.nanmedian would warn and give NaN, which the finite check below skips)
                 _gmed = float(np.nanmedian(_gf)) if _gf.size else 0.0
                 if not np.isfinite(_gmed):
                     continue

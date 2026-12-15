@@ -164,20 +164,23 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
                                          const int* __restrict__ cell_deg, const long long n, const int K, const int C, {REAL}* __restrict__ out) {
     const unsigned long long UC = (unsigned long long)C;
     const unsigned long long total = (unsigned long long)n * UC;
+    const bool narrow = total < 4294967296ULL;   // a 32-bit split of the index: the 64-bit division is emulated (dozens of instructions per element)
     for (unsigned long long idx = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += (unsigned long long)gridDim.x * blockDim.x) {
-        const unsigned long long i = idx / UC;
-        const int c = (int)(idx - i * UC);
+        unsigned long long i;
+        int c;
+        if (narrow) { const unsigned int ui = (unsigned int)idx / (unsigned int)C; i = ui; c = (int)((unsigned int)idx - ui * (unsigned int)C); }
+        else { i = idx / UC; c = (int)(idx - i * UC); }
         const int kind = cell_kind[c];
         const int col = cell_col[c];
         const int d = cell_deg[c];
         const {ACC} p0 = par[4 * c];
         const {ACC} sc = par[4 * c + 2];
-        const {ACC} dv = ({ACC})x[i * K + col] - p0;
+        const {ACC} dv = (({ACC})x[i * K + col] - p0) - par[4 * c + 3];   // slot 3: the low part of the centre when {ACC} is float (0 for double)
         {REAL} r;
         switch (kind) {
         case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in {ACC}
             const {ACC} u = ({ACC})((d + 1) / 2) * (dv * sc);
-            const {REAL} t = ({REAL})(2.0 * (u - rint(u)));
+            const {REAL} t = ({REAL})(({ACC})2.0 * (u - rint(u)));
             r = (d & 1) ? sinpif(t) : cospif(t);
             break;
         }
@@ -207,6 +210,8 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
 _MODULES_BY_REAL = {
     "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")),
     "float_v3": RawModuleCache(_SRC_F32_V3.replace("{REAL}", "float").replace("{ACC}", "double")),
+    # version 3 with the centring, the phase and the scale in float (the default under the float32 criterion dtype: no double arithmetic per element; ``acc_dtype``)
+    "float_v3_accf": RawModuleCache(_SRC_F32_V3.replace("{REAL}", "float").replace("{ACC}", "float")),
     "float": RawModuleCache(_SRC_F32.replace("{REAL}", "float").replace("{ACC}", "double")),  # version 2, under MLFRAME_NONPOLY_V2=1
     "float_acc64": RawModuleCache(
         _SRC.replace("{REAL}", "float").replace("{ACC}", "double")
@@ -234,7 +239,11 @@ def _module_key(itemsize: int) -> str:
         return "double"
     if _acc64_forced():
         return "float_acc64"
-    return "float" if _v2_forced() else "float_v3"
+    if _v2_forced():
+        return "float"
+    from mlframe.feature_selection.filters._kernel_types import acc_dtype
+
+    return "float_v3_accf" if np.dtype(acc_dtype(np.float32)) == np.float32 else "float_v3"
 
 
 def _fill_cell_scale(cp: Any, par: Any, basis: str) -> None:
@@ -355,8 +364,8 @@ def _build_cells_kernel(cp: Any) -> Any:
         _BUILD_CELLS = cp.ElementwiseKernel(
             # Intentional float64: the cell parameters are double, as the cells kernel reads them
             "raw float64 p0src, raw float64 second, raw int32 degs, int32 K, int32 per_degree, int32 kind, int32 scale_mode",
-            # Intentional float64: the cell parameter rows are double
-            "raw float64 par, raw int32 cell_col, raw int32 cell_deg, raw int32 cell_kind",
+            # P: the cells kernel's arithmetic type (each double parameter rounded once to it)
+            "raw P par, raw int32 cell_col, raw int32 cell_deg, raw int32 cell_kind",
             """
             const int col = (int)(i % K);
             const int d = degs[i / K];
@@ -366,7 +375,8 @@ def _build_cells_kernel(cp: Any) -> Any:
             if (scale_mode == 0) sc = sqrt(p1);
             else if (scale_mode == 1) sc = p1;
             else sc = p1 > 0.0 ? 1.0 / p1 : 0.0;
-            par[4 * i] = p0; par[4 * i + 1] = p1; par[4 * i + 2] = sc; par[4 * i + 3] = 0.0;
+            // slot 3: what rounding the centre to the parameter type dropped (0 for double), so the cells centre as (x - hi) - lo, the double-float difference
+            par[4 * i] = p0; par[4 * i + 1] = p1; par[4 * i + 2] = sc; par[4 * i + 3] = p0 - (double)par[4 * i];
             cell_col[i] = col; cell_deg[i] = d; cell_kind[i] = kind;
             """,
             "nonpoly_build_cells",
@@ -387,11 +397,12 @@ def _degree_table(cp: Any, degs: "list[int]") -> Any:
     return got
 
 
-def _build_cells(cp: Any, basis: str, degs: "list[int]", K: int, p0src: Any, second: Any, per_degree: bool) -> tuple:
-    """``(par (C, 4), cell_col, cell_deg, cell_kind)`` for ``C = K * len(degs)`` cells in one launch, in place of the stack, tile, concatenate, fill and scale launches of the reference build."""
-    f64 = cp.float64  # Intentional float64: the cell parameters are double
+def _build_cells(cp: Any, basis: str, degs: "list[int]", K: int, p0src: Any, second: Any, per_degree: bool, par_dtype: Any = None) -> tuple:
+    """``(par (C, 4), cell_col, cell_deg, cell_kind)`` for ``C = K * len(degs)`` cells in one launch, in place of the stack, tile, concatenate, fill and scale launches of the reference build.
+    ``par_dtype`` is the cells kernel's arithmetic type (double by default); the parameters are formed in double and rounded once to it."""
+    f64 = cp.float64  # Intentional float64: the parameter statistics arrive in double
     C = int(K) * len(degs)
-    par = cp.empty((C, 4), dtype=f64)
+    par = cp.empty((C, 4), dtype=f64 if par_dtype is None else par_dtype)
     cell_col = cp.empty(C, dtype=cp.int32)
     cell_deg = cp.empty(C, dtype=cp.int32)
     cell_kind = cp.empty(C, dtype=cp.int32)
@@ -472,17 +483,23 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     cols_of_cell.extend(np.arange(K, dtype=np.int32) for _d in degs)
     deg_of_cell.extend(np.full(K, d, dtype=np.int32) for d in degs)
     C = K * len(degs)
+    key = _module_key(M.dtype.itemsize)
+    par_dtype = cp.float32 if key == "float_v3_accf" else f64  # the arithmetic type of the module the cells run in
     if fused:
-        par, cell_col, cell_deg, cell_kind = _build_cells(cp, basis, degs, K, *fused_src)
+        par, cell_col, cell_deg, cell_kind = _build_cells(cp, basis, degs, K, *fused_src, par_dtype=par_dtype)
     else:
         cell_col = cp.asarray(np.concatenate(cols_of_cell))
         cell_deg = cp.asarray(np.concatenate(deg_of_cell))
         cell_kind = cp.full(cell_col.shape, _KIND[basis], dtype=cp.int32)
         par = cp.ascontiguousarray(cp.concatenate(par_blocks, axis=0), dtype=f64)
-        if _module_key(M.dtype.itemsize) == "float_v3":
+        if key.startswith("float_v3"):
             _fill_cell_scale(cp, par, basis)
+        if par_dtype != f64:
+            narrow = par.astype(par_dtype)
+            narrow[:, 3] = (par[:, 0] - narrow[:, 0].astype(f64)).astype(par_dtype)  # the low part of the centre, as the fused builder writes it
+            par = narrow
     out = cp.empty((n, C), dtype=M.dtype)
-    kernel = _module_for(M).get(cp).get_function("nonpoly_cells")
+    kernel = _MODULES_BY_REAL[key].get(cp).get_function("nonpoly_cells")
     threads = block_size_for(kernel, work_items=n * C)
     blocks = max(1, min((n * C + threads - 1) // threads, 65535 * 4))
     kernel((blocks,), (threads,), (Mc, par, cell_col, cell_kind, cell_deg, np.int64(n), np.int32(K), np.int32(C), out))

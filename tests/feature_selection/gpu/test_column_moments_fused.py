@@ -90,7 +90,7 @@ def test_float32_nonpoly_cells_run_the_float_kernel(monkeypatch):
     from mlframe.feature_selection.filters.hermite_fe import _nonpoly_cells_gpu as nc
 
     monkeypatch.delenv("MLFRAME_NONPOLY_V2", raising=False)
-    assert nc._module_key(4) == "float_v3" and nc._module_key(8) == "double"
+    assert nc._module_key(4) in ("float_v3_accf", "float_v3") and nc._module_key(8) == "double"  # version 3, in float or (strict criterion dtype) double arithmetic
     assert "sinpif" in nc._SRC_F32_V3 and "expf" in nc._SRC_F32_V3
     monkeypatch.setenv("MLFRAME_NONPOLY_ACC64", "1")
     assert nc._module_key(4) == "float_acc64"

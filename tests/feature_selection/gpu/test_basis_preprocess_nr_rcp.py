@@ -6,6 +6,12 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 from mlframe.feature_selection.filters import _gpu_resident_basis as basis_mod
+from mlframe.feature_selection.filters import _gpu_resident_basis_factories as factories
+
+
+def _double_acc(monkeypatch):
+    """Pin the rescaling arithmetic to double (the strict criterion dtype)."""
+    monkeypatch.setattr(factories, "acc_dtype", lambda real: np.float64)
 
 
 def _pre(monkeypatch, M, basis, rcp):
@@ -17,7 +23,8 @@ def _pre(monkeypatch, M, basis, rcp):
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
 def test_reciprocal_preprocess_equals_the_dividing_one(monkeypatch, dtype, basis):
-    """Each basis code: the same values to one ulp, almost all bit for bit, including a constant column (the guarded scale)."""
+    """Double arithmetic, each basis code: the same values to one ulp, almost all bit for bit, including a constant column (the guarded scale)."""
+    _double_acc(monkeypatch)
     rng = np.random.default_rng(21)
     Mh = (rng.standard_normal((5000, 40)) * rng.uniform(0.01, 100.0, 40) + rng.uniform(-1e3, 1e3, 40)).astype(dtype)
     Mh[:, 3] = 7.0
@@ -38,7 +45,7 @@ def test_the_default_runs_the_reciprocal_kernel(monkeypatch):
     assert basis_mod._BASIS_PREPROCESS_NR_RCP_KERNELS == {}
     monkeypatch.delenv("MLFRAME_BASIS_PREPROCESS_RCP")
     basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, "hermite")
-    assert "float" in basis_mod._BASIS_PREPROCESS_NR_RCP_KERNELS
+    assert ("float", np.dtype(np.float32).str) in basis_mod._BASIS_PREPROCESS_NR_RCP_KERNELS
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -68,3 +75,18 @@ def test_fused_parameters_are_the_default(monkeypatch):
     M = cp.asarray(np.random.default_rng(24).standard_normal((300, 5)).astype(np.float32))
     out = basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, "legendre")
     assert out.shape == (300, 5)
+
+
+@pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
+def test_float_arithmetic_agrees_with_double_to_float32_rounding(monkeypatch, basis):
+    """The default float arithmetic for a float32 block: every value within float32 rounding of the column scale of the double-arithmetic output."""
+    rng = np.random.default_rng(25)
+    Mh = (rng.standard_normal((5000, 40)) * rng.uniform(0.01, 100.0, 40) + rng.uniform(-1e3, 1e3, 40)).astype(np.float32)
+    Mh[:, 3] = 7.0
+    M = cp.asarray(Mh)
+    assert np.dtype(factories.acc_dtype(np.float32)) == np.float32
+    got = cp.asnumpy(basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, basis)).astype(np.float64)
+    _double_acc(monkeypatch)
+    ref = cp.asnumpy(basis_mod._gpu_basis_preprocess_nonrobust_fused(cp, M, basis)).astype(np.float64)
+    scale = np.maximum(np.abs(ref).max(axis=0), 1.0)
+    assert float((np.abs(got - ref) / scale).max()) <= 1e-6

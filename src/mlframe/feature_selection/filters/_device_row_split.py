@@ -13,10 +13,12 @@ from typing import Any
 import numpy as np
 
 _SCATTER_SRC = r"""
-extern "C" __global__ void scatter_rows_{T}(const {T}* __restrict__ src, const unsigned long long* __restrict__ dst, const long long n, const long long total) {
-    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += (long long)gridDim.x * blockDim.x) {
-        const long long r = idx / n;
-        reinterpret_cast<{T}*>(dst[r])[idx - r * n] = src[idx];
+extern "C" __global__ void scatter_rows_{T}(const {T}* __restrict__ src, const unsigned long long* __restrict__ dst, const long long n, const int k) {
+    // a 2-D grid: rows on y (strided past 65535), elements of a row on x; no division per element (a 64-bit one is emulated)
+    for (int r = blockIdx.y; r < k; r += gridDim.y) {
+        {T}* __restrict__ out = reinterpret_cast<{T}*>(dst[r]);
+        const {T}* __restrict__ in = src + (long long)r * n;
+        for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) out[i] = in[i];
     }
 }
 """
@@ -59,9 +61,8 @@ def split_rows(cp: Any, block: Any) -> list:
     if n == 0:
         return rows
     table = cp.asarray(np.fromiter((int(r.data.ptr) for r in rows), dtype=np.uint64, count=k))
-    total = k * n
     threads = 256
-    blocks = max(1, min((total + threads - 1) // threads, 65535 * 4))
-    kernel(cp, block.dtype)((blocks,), (threads,), (block, table, np.int64(n), np.int64(total)))
+    per_row = max(1, min((n + threads - 1) // threads, max(1, 8192 // max(1, k))))  # about 8192 blocks in all: enough to fill the card, each thread a few strides of its row
+    kernel(cp, block.dtype)((per_row, min(k, 65535)), (threads,), (block, table, np.int64(n), np.int32(k)))  # launch-ok: rows on y, a row's elements on x
     del table  # the launch is ordered on the stream before any reuse of this memory
     return rows

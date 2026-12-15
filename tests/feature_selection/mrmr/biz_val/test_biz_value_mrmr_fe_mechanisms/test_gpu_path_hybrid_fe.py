@@ -302,7 +302,9 @@ class TestEnvVarFallback:
 
 
 def _build_hybrid_fixture(seed: int = 0, n: int = 1500):
-    """Quadratic He_2 signal + 4 noise columns. Hybrid recovers ``x1__He2`` reliably at n=1500 (Layer 25 calibration)."""
+    """Cubic He_3 signal + 4 noise columns: hybrid recovers ``x1__He3`` at n=1500. The target is ``He3(x1) = x1**3 - 3*x1`` (three sign changes) and not a quadratic:
+    every monotone function of ``|x1|`` (He2, ``log|x1|``, a hinge, a warp) carries a quadratic target's MI equally, so which of them the selection keeps is a tie
+    the backend round trip does not care about, while He3 has no such twin among the default univariate forms."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     X = pd.DataFrame(
@@ -314,7 +316,7 @@ def _build_hybrid_fixture(seed: int = 0, n: int = 1500):
             "noise_3": rng.standard_normal(n),
         }
     )
-    y = ((x1**2 - 1.0) + 0.2 * rng.standard_normal(n) > 0).astype(int)
+    y = ((x1**3 - 3.0 * x1) + 0.3 * rng.standard_normal(n) > 0).astype(int)
     return X, pd.Series(y, name="y")
 
 
@@ -335,11 +337,16 @@ def _mrmr_hybrid_kw():
         fe_hybrid_orth_basis="hermite",
         fe_hybrid_orth_degrees=(2, 3),
         fe_hybrid_orth_top_k=5,
-        # 2026-06-03: this suite exercises the HERMITE polyeval backend round-trip (njit / njit_par / cuda determinism), using ``x1__He2`` as the recovered-signal marker.
+        # 2026-06-03: this suite exercises the HERMITE polyeval backend round-trip (njit / njit_par / cuda determinism), using a Hermite column of x1 as the recovered-signal marker.
         # Adaptive Fourier (default ON) now wins the binarised-quadratic fixture (recovered far better in the linear-usability sense, support AUC ~0.99) and would crowd
-        # He2 out of the support. Disable the Fourier univariate basis here so the test scopes to exactly the Hermite backend path it means to verify; adaptive-Fourier
+        # the Hermite column out of the support. Disable the Fourier univariate basis here so the test scopes to exactly the Hermite backend path it means to verify; adaptive-Fourier
         # recovery has its own dedicated suite.
         fe_univariate_fourier_enable=False,
+        # The other univariate families (default ON) can carry a univariate signal and crowd the Hermite column out; each has its own suite: the out-of-fold warp (a calibrated
+        # E[rank(y) | x1] column), the MI-greedy unaries (sqrt_abs(x1)) and the hinges (x1__relu_lt...). The unary-credit forms are switched off in the test (environment only).
+        fe_oof_warp_enable=False,
+        fe_mi_greedy_enable=False,
+        fe_hinge_enable=False,
     )
 
 
@@ -370,6 +377,8 @@ class TestRoundTripAcrossBackends:
 
         X, y = _build_hybrid_fixture(seed=0)
         kw = _mrmr_hybrid_kw()
+        # the unary-credit forms (default ON) are switched by the environment only
+        monkeypatch.setenv("MLFRAME_FE_UNARY_CREDIT", "0")
 
         # Fit.
         if fit_backend == "":
@@ -379,7 +388,7 @@ class TestRoundTripAcrossBackends:
         m = MRMR(**kw).fit(X, y)
         sup_fit = list(m.get_feature_names_out())
         # Sanity: hybrid signal was recovered.
-        assert "x1__He2" in sup_fit, f"E fit_backend={fit_backend!r}: hybrid must recover x1__He2 under fit-time backend; got {sup_fit}"
+        assert "x1__He3" in sup_fit, f"E fit_backend={fit_backend!r}: hybrid must recover x1__He3 under fit-time backend; got {sup_fit}"
 
         # Transform reference under fit backend.
         X_ref = m.transform(X)

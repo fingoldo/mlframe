@@ -85,29 +85,33 @@ void clenshaw_basis_fwd_rcp(const {REAL}* __restrict__ Z, const int* __restrict_
                             const int m, const int nd, const int basis, {REAL}* __restrict__ out, const {ACC}* __restrict__ rd) {
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n * (long long)m) return;
-    int j = (int)(t % (long long)m);
-    long long i = t / (long long)m;
+    int j;
+    long long i;
+    if (n * (long long)m < 2147483648LL) { const unsigned int ut = (unsigned int)t; i = ut / (unsigned int)m; j = (int)(ut - (unsigned int)i * (unsigned int)m); }  // 32-bit split: a 64-bit division is emulated
+    else { i = t / (long long)m; j = (int)(t - i * (long long)m); }
     {ACC} x = ({ACC})Z[t];
     {REAL}* o = out + i * ((long long)m * nd) + j;
     int top = degs[nd - 1];
-    {ACC} pp = 1.0, pc = (basis == 3) ? (1.0 - x) : x;       // P_0, P_1
+    {ACC} pp = ({ACC})1.0, pc = (basis == 3) ? (({ACC})1.0 - x) : x;       // P_0, P_1
     int q = 0;
     for (int d = 0; d <= top; ++d) {
         {ACC} v;
-        if (d == 0) v = 1.0;
+        if (d == 0) v = ({ACC})1.0;
         else if (d == 1) v = pc;
         else {
             {ACC} pn;
-            if (basis == 0) pn = 2.0 * x * pc - pp;
-            else if (basis == 1) pn = ((2.0 * (d - 1) + 1.0) * x * pc - (d - 1) * pp) * rd[d];
-            else if (basis == 2) pn = x * pc - (d - 1) * pp;
-            else pn = ((2.0 * d - 1.0 - x) * pc - (d - 1) * pp) * rd[d];
+            const {ACC} dm1 = ({ACC})(d - 1);
+            if (basis == 0) pn = ({ACC})2.0 * x * pc - pp;
+            else if (basis == 1) pn = ((({ACC})2.0 * dm1 + ({ACC})1.0) * x * pc - dm1 * pp) * rd[d];
+            else if (basis == 2) pn = x * pc - dm1 * pp;
+            else pn = ((({ACC})2.0 * ({ACC})d - ({ACC})1.0 - x) * pc - dm1 * pp) * rd[d];
             pp = pc; pc = pn; v = pn;
         }
         if (d == degs[q]) { o[(long long)q * m] = ({REAL})v; ++q; }
     }
 }
-""")
+""", acc=None)  # {ACC} is the factory's: the wider of the value type and the criterion dtype (float for float32 values by default, the literals typed so no double op remains)
+
 
 _ROBUST_SCALE_COMBINE_SRC = render(r"""
 extern "C" __global__
@@ -257,16 +261,17 @@ void basis_preprocess_nr_rcp(const {REAL}* __restrict__ M, const {REAL}* __restr
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     long long total = n * (long long)K;
     if (t >= total) return;
-    int col = (int)(t % (long long)K);
+    const int col = total < 2147483648LL ? (int)((unsigned int)t % (unsigned int)K) : (int)(t % (long long)K);  // 32-bit modulo: a 64-bit one is emulated
     {ACC} x = M[t];
     {ACC} a = p0[col];
     {ACC} z;
-    if (basis_code == 0)       z = (x - a) * rp1[col];             // hermite z-score
-    else if (basis_code == 1)  z = 2.0 * (x - a) * rp1[col] - 1.0; // legendre/cheb min-max
-    else                       z = x - a + 1e-9;                   // laguerre shift (rp1 unused)
+    if (basis_code == 0)       z = (x - a) * rp1[col];                                   // hermite z-score
+    else if (basis_code == 1)  z = ({ACC})2.0 * (x - a) * rp1[col] - ({ACC})1.0;         // legendre/cheb min-max
+    else                       z = x - a + ({ACC})1e-9;                                  // laguerre shift (rp1 unused)
     out[t] = z;
 }
-""")
+""", acc=None)  # {ACC}: the wider of the value type and the criterion dtype, as for clenshaw_basis_fwd_rcp
+
 
 _COL_MEANSTD_TILED_SRC = render(r"""
 extern "C" __global__

@@ -83,9 +83,19 @@ def kernel_clenshaw_fwd(cp: Any, real: Any) -> Any:
     return cp.RawKernel(_src(_basis()._CLENSHAW_FWD_SRC, real), "clenshaw_basis_fwd")
 
 
-def kernel_clenshaw_fwd_rcp(cp: Any, real: Any) -> Any:
-    """``clenshaw_basis_fwd_rcp`` (forward recurrence with the degree reciprocals) for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._CLENSHAW_FWD_RCP_SRC, real), "clenshaw_basis_fwd_rcp")
+from ._kernel_types import acc_dtype  # re-exported: the basis kernels read it through this module (tests pin it here)
+
+
+def _src_acc(source: str, real: Any, acc: Any) -> str:
+    """``source`` with ``{REAL}`` from ``real`` and ``{ACC}`` from ``acc`` (default :func:`acc_dtype` of ``real``)."""
+    acc = acc_dtype(real) if acc is None else acc
+    return _src(source, real).replace("{ACC}", "float" if np.dtype(acc) == np.float32 else "double")
+
+
+def kernel_clenshaw_fwd_rcp(cp: Any, real: Any, acc: Any = None) -> Any:
+    """``clenshaw_basis_fwd_rcp`` (forward recurrence with the degree reciprocals) for values of dtype ``real`` and arithmetic of dtype ``acc`` (default :func:`acc_dtype`); compile point of the getter
+    and of the register-pressure registry."""
+    return cp.RawKernel(_src_acc(_basis()._CLENSHAW_FWD_RCP_SRC, real, acc), "clenshaw_basis_fwd_rcp")
 
 def kernel_robust_scale(cp: Any, real: Any) -> Any:
     """``robust_scale_combine`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
@@ -112,9 +122,10 @@ def kernel_preprocess_nr(cp: Any, real: Any) -> Any:
     return cp.RawKernel(_src(_basis()._BASIS_PREPROCESS_NR_SRC, real), "basis_preprocess_nr")
 
 
-def kernel_preprocess_nr_rcp(cp: Any, real: Any) -> Any:
-    """``basis_preprocess_nr_rcp`` (the non-robust preprocess with per-column reciprocals) for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._BASIS_PREPROCESS_NR_RCP_SRC, real), "basis_preprocess_nr_rcp")
+def kernel_preprocess_nr_rcp(cp: Any, real: Any, acc: Any = None) -> Any:
+    """``basis_preprocess_nr_rcp`` (the non-robust preprocess with per-column reciprocals) for values of dtype ``real`` and arithmetic of dtype ``acc`` (default :func:`acc_dtype`); compile point of
+    the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_acc(_basis()._BASIS_PREPROCESS_NR_RCP_SRC, real, acc), "basis_preprocess_nr_rcp")
 
 
 def kernel_meanstd(cp: Any, real: Any) -> Any:
