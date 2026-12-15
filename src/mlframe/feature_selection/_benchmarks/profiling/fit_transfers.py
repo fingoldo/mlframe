@@ -207,6 +207,10 @@ os.environ.setdefault("RSS_MIN_AVAILABLE_GB", "0.6")
 sys.argv = ["rss_scale_fit.py", rows, cols, mode]
 
 
+#: NVML reads that failed and were skipped by the utilisation sampler (reported with GPU_UTIL)
+failed_reads = [0]
+
+
 def sample_gpu_utilization(stop: threading.Event, out: list, interval: float = 0.2) -> None:
     """Append ``(seconds since start, GPU utilisation %)`` of device 0 to ``out`` every ``interval`` seconds until ``stop`` is set (NVML; the sampler reads a counter, it launches nothing on the card)."""
     import pynvml
@@ -215,7 +219,10 @@ def sample_gpu_utilization(stop: threading.Event, out: list, interval: float = 0
     handle = pynvml.nvmlDeviceGetHandleByIndex(0)
     t_start = time.perf_counter()
     while not stop.wait(interval):
-        out.append((time.perf_counter() - t_start, int(pynvml.nvmlDeviceGetUtilizationRates(handle).gpu)))
+        try:
+            out.append((time.perf_counter() - t_start, int(pynvml.nvmlDeviceGetUtilizationRates(handle).gpu)))
+        except pynvml.NVMLError:  # an occasional failed read (NVML_ERROR_UNKNOWN after a driver restart) skips that sample instead of ending the sampling
+            failed_reads[0] += 1
 
 
 def report_gpu_utilization(samples: list, wall: float) -> None:
@@ -230,7 +237,10 @@ def report_gpu_utilization(samples: list, wall: float) -> None:
         run = run + 1 if flag else 0
         longest = max(longest, run)
     step = wall / max(1, len(u))
-    print("GPU_UTIL mean=%.1f%% p25=%.0f p50=%.0f p75=%.0f idle_share(<10%%)=%.1f%% longest_idle=%.1fs samples=%d" % (float(u.mean()), *np.percentile(u, [25, 50, 75]), 100.0 * float(idle.mean()), longest * step, len(u)))
+    print(
+        "GPU_UTIL mean=%.1f%% p25=%.0f p50=%.0f p75=%.0f idle_share(<10%%)=%.1f%% longest_idle=%.1fs samples=%d failed_reads=%d"
+        % (float(u.mean()), *np.percentile(u, [25, 50, 75]), 100.0 * float(idle.mean()), longest * step, len(u), failed_reads[0])
+    )
 
 
 util_samples: list = []
