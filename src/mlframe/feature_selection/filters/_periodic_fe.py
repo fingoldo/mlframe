@@ -45,6 +45,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.log_throttle import log_throttle
 
 from ._numeric_decompose_fe import _numeric_cols, score_decompose_by_bootstrap_mi as score_modular_by_bootstrap_mi
@@ -242,7 +243,8 @@ def generate_modular_features(
         for p in periods:
             # Fused single pass: residue computed once, all three ops emitted (vs three apply_modular passes), written at the output width.
             mod_v, sin_v, cos_v = np.empty(n, dtype=out_dtype), np.empty(n, dtype=out_dtype), np.empty(n, dtype=out_dtype)
-            _modular_all_ops_into(arr, p, mod_v, sin_v, cos_v)
+            with parallel_kernel_entry():  # a parallel kernel called from the edge pool's threads: two threads inside one prange region abort the process on macOS
+                _modular_all_ops_into(arr, p, mod_v, sin_v, cos_v)
             # A column that already lies in [0, period) has its own value as residue: the ``mod`` candidate would be an exact copy of the raw column (a binary column and period 7
             # gave ``A__mod_7`` == ``A``), which the selection could then carry beside, or instead of, the column itself.
             if not (drop_copies and np.array_equal(mod_v, arr.astype(out_dtype, copy=False))):
@@ -284,7 +286,8 @@ def modular_candidate_block(X: pd.DataFrame, num_cols: Sequence[str], periods: S
         arr = np.ascontiguousarray(X[cols[j]].to_numpy(), dtype=np.float64)
         for i, p in enumerate(periods):
             r0 = j * per_col + 3 * i
-            _modular_all_ops_into(arr, p, values[r0], values[r0 + 1], values[r0 + 2])
+            with parallel_kernel_entry():  # same guard as the host generator: this runs on the edge pool's threads
+                _modular_all_ops_into(arr, p, values[r0], values[r0 + 1], values[r0 + 2])
 
     from ._edge_pool import map_on_edge_pool
 

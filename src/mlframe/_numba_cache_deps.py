@@ -386,8 +386,10 @@ def _make_locator_class() -> type:
             if not os.path.exists(py_file):
                 return None
             # numba before 0.6x names some locators with a leading underscore (_UserProvidedCacheLocator); the floor build has only those, so look up both spellings
-            bases = [getattr(caching, nm, None) or getattr(caching, "_" + nm, None) for nm in ("UserProvidedCacheLocator", "InTreeCacheLocator", "UserWideCacheLocator")]
-            for base in (b for b in bases if b is not None):
+            names = ("UserProvidedCacheLocator", "InTreeCacheLocator", "UserWideCacheLocator")
+            for base in (getattr(caching, nm, getattr(caching, "_" + nm, None)) for nm in names):
+                if base is None:
+                    continue
                 inner = _inner_locator(base, py_func, py_file)
                 if inner is not None:
                     return cls(inner, py_file)
