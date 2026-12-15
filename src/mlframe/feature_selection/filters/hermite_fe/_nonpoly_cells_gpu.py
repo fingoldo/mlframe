@@ -344,7 +344,8 @@ def _params_by_degree(cp: Any, quant: Any, second: Any, degs: "list[int]") -> An
 
 
 def _params_fused_on() -> bool:
-    """Whether the cell tables come from the one-launch builder :func:`_build_cells` (default) or the stack / concatenate / fill form (``MLFRAME_NONPOLY_PARAMS_FUSED=0``, the reference)."""
+    """Whether the per-column statistics and the cell tables come from the one-launch kernels :func:`_column_stats_kernel` and :func:`_build_cells` (default) or from the cupy chains and the
+    stack / concatenate / fill form (``MLFRAME_NONPOLY_PARAMS_FUSED=0``, the reference)."""
     import os
 
     return os.environ.get("MLFRAME_NONPOLY_PARAMS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
@@ -352,6 +353,61 @@ def _params_fused_on() -> bool:
 
 _SCALE_MODE = {"rbf": 0, "sigmoid": 1, "fourier": 2, "pade": 2}
 _BUILD_CELLS: Any = None
+_COLUMN_STATS: Any = None
+_STATS_MODE = {"fourier": 0, "pade": 1, "rbf": 2, "sigmoid": 3}
+
+
+def _column_stats_kernel(cp: Any) -> Any:
+    """The elementwise kernel that turns a basis's per-column statistics into its parameters in one launch, with the double operations of the cupy chain it replaces in the same order
+    (no multiply feeds an add, so nothing contracts into a fused multiply-add and the values are the chain's):
+
+    * fourier (``a, b`` = column min, max): ``first`` = lo, ``second`` = span or 0, ``deg`` = span <= 1e-9 (|lo| + |hi| + 1);
+    * pade (``a, b`` = mean, std): ``second`` = std or 0, ``deg`` = std <= 1e-9 (|mean| + 1);
+    * rbf (``a`` = std, ``b, c`` = column min, max, ``k1`` = the relative tolerance, ``k2`` = n ** -0.2): ``first`` = the bandwidth, ``second`` = 1 / bandwidth ** 2;
+    * sigmoid (``a, b`` = the 0.9 and 0.1 quantiles): ``second`` = 4 / (max(q9 - q1, 1e-12) / 9).
+    """
+    global _COLUMN_STATS
+    if _COLUMN_STATS is None:
+        _COLUMN_STATS = cp.ElementwiseKernel(
+            # Intentional float64: the parameters are double, as the host fit and the cell builder read them
+            "A a, B b, C c, float64 k1, float64 k2, int32 mode",
+            # Intentional float64: the outputs are the double parameters of the reference chain
+            "float64 first, float64 second, bool deg",
+            """
+            const double x = (double)a, y = (double)b;
+            if (mode == 0) {
+                const double span = y - x;
+                deg = span <= 1e-9 * (fabs(x) + fabs(y) + 1.0);
+                first = x;
+                second = deg ? 0.0 : span;
+            } else if (mode == 1) {
+                deg = y <= 1e-9 * (fabs(x) + 1.0);
+                first = x;
+                second = deg ? 0.0 : y;
+            } else if (mode == 2) {
+                const double ab = fabs(y), cb = fabs((double)c);
+                const double mag = (ab != ab || ab > cb) ? ab : cb;  // cupy's maximum: a NaN wins, as does the first of two equal values
+                const double floor1 = (mag != mag || mag > 1.0) ? mag : 1.0;
+                const double bw = x > k1 * mag ? 1.06 * x * k2 : floor1;
+                first = bw;
+                second = 1.0 / (bw * bw);
+                deg = false;
+            } else {
+                const double d = x - y;
+                const double iqr = (d != d || d > 1e-12) ? d : 1e-12;
+                first = 0.0;
+                second = 4.0 / (iqr / 9.0);
+                deg = false;
+            }
+            """,
+            "mlframe_nonpoly_column_stats",
+        )
+    return _COLUMN_STATS
+
+
+def _column_stats(cp: Any, basis: str, a: Any, b: Any, c: Any = None, k1: float = 0.0, k2: float = 0.0) -> tuple:
+    """``(first, second, deg)`` double / double / bool vectors of :func:`_column_stats_kernel` for ``basis`` (``c`` defaults to ``a`` for the two-input bases)."""
+    return _column_stats_kernel(cp)(a, b, a if c is None else c, float(k1), float(k2), np.int32(_STATS_MODE[basis]))
 _DEGREE_TABLES: dict = {}
 _DEGREE_TABLES_LOCK = threading.Lock()
 
@@ -446,16 +502,22 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     fused = _params_fused_on()
     if basis == "fourier":
         _mean, _std, mn, mx = _col_moments(cp, Mc)
-        lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the double copy
-        span = hi - lo
-        degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
-        p0, p1 = lo, cp.where(degenerate, 0.0, span)
+        if fused:  # one launch for the cast / span / degenerate / where chain below
+            lo, p1, degenerate = _column_stats(cp, basis, mn, mx)
+        else:
+            lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the double copy
+            span = hi - lo
+            degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
+            p1 = cp.where(degenerate, 0.0, span)
         stats = (lo, p1, degenerate)
-        fused_src = (p0, p1, False)
+        fused_src = (lo, p1, False)
     elif basis == "pade":
         mean, std, _mn, _mx = _col_moments(cp, Mc)  # double, one pass
-        degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
-        p1 = cp.where(degenerate, 0.0, std)
+        if fused and mean.dtype == f64 and std.dtype == f64:
+            _first, p1, degenerate = _column_stats(cp, basis, mean, std)
+        else:
+            degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
+            p1 = cp.where(degenerate, 0.0, std)
         stats = (mean, p1, degenerate)
         fused_src = (mean, p1, False)
     else:
@@ -463,11 +525,16 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         quant = memoised(("quantile_columns", tuple(fractions)), M, lambda: _quantile_columns(cp, M, fractions))  # (9, K); rbf and sigmoid share it in a routing sweep
         if basis == "rbf":
             _mean, std, mn, mx = _col_moments(cp, Mc)  # std and the column range in one pass
-            mag = cp.maximum(cp.abs(mn), cp.abs(mx)).astype(f64)  # max |v| from the column min and max, the value of cp.abs(Mf).max(axis=0)
             from mlframe.feature_selection.filters._safe_scale import _REL_TOL
 
-            bandwidth = cp.where(std > _REL_TOL * mag, 1.06 * std * (max(n, 1) ** (-0.2)), cp.maximum(mag, 1.0))
-            second = 1.0 / (bandwidth * bandwidth)
+            if fused and std.dtype == f64:  # one launch for the magnitude / bandwidth / reciprocal chain below
+                bandwidth, second, _deg = _column_stats(cp, basis, std, mn, mx, _REL_TOL, max(n, 1) ** (-0.2))
+            else:
+                mag = cp.maximum(cp.abs(mn), cp.abs(mx)).astype(f64)  # max |v| from the column min and max, the value of cp.abs(Mf).max(axis=0)
+                bandwidth = cp.where(std > _REL_TOL * mag, 1.06 * std * (max(n, 1) ** (-0.2)), cp.maximum(mag, 1.0))
+                second = 1.0 / (bandwidth * bandwidth)
+        elif fused and quant.dtype == f64:
+            _first, second, _deg = _column_stats(cp, basis, quant[8], quant[0])
         else:
             iqr = cp.maximum(quant[8] - quant[0], 1e-12)
             second = 4.0 / (iqr / 9.0)
