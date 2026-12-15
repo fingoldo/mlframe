@@ -5,7 +5,8 @@ rows: milliseconds against seconds); it loses on frames of a few thousand rows w
 
 The per-column fit statistics are computed on the device from the (finite) column block: fourier needs the column range, pade the mean and standard deviation, rbf and sigmoid the nine quantile centres /
 thresholds (a column sort and the linear interpolation numpy's ``quantile`` uses) plus the Silverman bandwidth / the interquantile slope. Float64 values are evaluated in double; float32 values
-in float with a double centring and a double fourier phase (version 2, ``_SRC_F32``; ``MLFRAME_NONPOLY_ACC64=1`` restores the double cells).
+in float with a double centring and a double fourier phase (version 3, ``_SRC_F32_V3``, the per-cell scale precomputed; ``MLFRAME_NONPOLY_V2=1`` restores version 2, ``_SRC_F32``, and
+``MLFRAME_NONPOLY_ACC64=1`` the double cells).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import numpy as np
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
+from mlframe.feature_selection.filters._operand_scope_memo import memoised
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
 
 from ._nonpoly_cells import MAX_CENTRE_DEGREE, NONPOLY_BASES
@@ -152,9 +154,59 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
 }
 """
 
+# Version 3 for float32 values (the default): the cell arithmetic of version 2, with the per-cell scale read from the spare parameter slot ``par[4 * c + 2]``, which the launcher fills with
+# ``cell_scale`` once per cell, and no shared-memory staging. Win axis: every shape; version 2 recomputed the scale per ELEMENT above 256 cells (a double sqrt for rbf, a double division for
+# fourier and pade) and its staging arrays (7 KB of shared memory per block) cut the occupancy below that. Measured at 30000 rows, degrees 2-3, GTX 1050 Ti: 882 cells rbf 9.4 -> 4.2 ms,
+# fourier 10.5 -> 6.7 ms, pade 8.1 -> 4.6 ms; 140 cells rbf 1.39 -> 0.68 ms, fourier 1.70 -> 1.10 ms. The values are those of version 2 bit for bit (the same double sqrt / division, once).
+_SRC_F32_V3 = r"""
+extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {ACC}* __restrict__ par, const int* __restrict__ cell_col, const int* __restrict__ cell_kind,
+                                         const int* __restrict__ cell_deg, const long long n, const int K, const int C, {REAL}* __restrict__ out) {
+    const unsigned long long UC = (unsigned long long)C;
+    const unsigned long long total = (unsigned long long)n * UC;
+    for (unsigned long long idx = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += (unsigned long long)gridDim.x * blockDim.x) {
+        const unsigned long long i = idx / UC;
+        const int c = (int)(idx - i * UC);
+        const int kind = cell_kind[c];
+        const int col = cell_col[c];
+        const int d = cell_deg[c];
+        const {ACC} p0 = par[4 * c];
+        const {ACC} sc = par[4 * c + 2];
+        const {ACC} dv = ({ACC})x[i * K + col] - p0;
+        {REAL} r;
+        switch (kind) {
+        case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in {ACC}
+            const {ACC} u = ({ACC})((d + 1) / 2) * (dv * sc);
+            const {REAL} t = ({REAL})(2.0 * (u - rint(u)));
+            r = (d & 1) ? sinpif(t) : cospif(t);
+            break;
+        }
+        case 1: {   // rbf: exp(-((v - centre) / bandwidth)^2)
+            const {REAL} tt = ({REAL})dv * ({REAL})sc;
+            r = expf(-tt * tt);
+            break;
+        }
+        case 2: {   // sigmoid, the sign-split form that never overflows exp
+            const {REAL} arg = ({REAL})dv * ({REAL})sc;
+            if (arg >= 0.0f) { r = 1.0f / (1.0f + expf(-arg)); } else { const {REAL} e = expf(arg); r = e / (1.0f + e); }
+            break;
+        }
+        default: {  // pade: 1 / (1 + z^d), zero within 1e-3 of a pole
+            const {REAL} z = ({REAL})dv * ({REAL})sc;
+            {REAL} zp = 1.0f;
+            for (int t = 0; t < d; ++t) zp *= z;
+            const {REAL} den = 1.0f + zp;
+            r = fabsf(den) < 1e-3f ? 0.0f : 1.0f / den;
+        }
+        }
+        out[idx] = r;
+    }
+}
+"""
+
 _MODULES_BY_REAL = {
     "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")),
-    "float": RawModuleCache(_SRC_F32.replace("{REAL}", "float").replace("{ACC}", "double")),
+    "float_v3": RawModuleCache(_SRC_F32_V3.replace("{REAL}", "float").replace("{ACC}", "double")),
+    "float": RawModuleCache(_SRC_F32.replace("{REAL}", "float").replace("{ACC}", "double")),  # version 2, under MLFRAME_NONPOLY_V2=1
     "float_acc64": RawModuleCache(
         _SRC.replace("{REAL}", "float").replace("{ACC}", "double")
     ),  # version 1 of the float cells (double arithmetic), the reference
@@ -168,11 +220,32 @@ def _acc64_forced() -> bool:
     return os.environ.get("MLFRAME_NONPOLY_ACC64", "0").strip().lower() in ("1", "true", "on", "yes")
 
 
+def _v2_forced() -> bool:
+    """Whether ``MLFRAME_NONPOLY_V2=1`` asks for version 2 of the float32 cells (the scale computed per element, the parameters staged in shared memory)."""
+    import os
+
+    return os.environ.get("MLFRAME_NONPOLY_V2", "0").strip().lower() in ("1", "true", "on", "yes")
+
+
 def _module_key(itemsize: int) -> str:
-    """The module of the element size: double for double values, version 2 for float32 (version 1 under ``MLFRAME_NONPOLY_ACC64=1``)."""
+    """The module of the element size: double for double values, version 3 for float32 (version 1 under ``MLFRAME_NONPOLY_ACC64=1``, version 2 under ``MLFRAME_NONPOLY_V2=1``)."""
     if itemsize != 4:
         return "double"
-    return "float_acc64" if _acc64_forced() else "float"
+    if _acc64_forced():
+        return "float_acc64"
+    return "float" if _v2_forced() else "float_v3"
+
+
+def _fill_cell_scale(cp: Any, par: Any, basis: str) -> None:
+    """Write the per-cell scale version 3 reads into ``par[:, 2]``: the ``cell_scale`` of version 2 (rbf ``sqrt(p1)``, sigmoid ``p1``, fourier and pade ``1 / p1`` with 0 kept for a
+    degenerate column), the same double operations, once per cell instead of once per element."""
+    p1 = par[:, 1]
+    if basis == "rbf":
+        par[:, 2] = cp.sqrt(p1)
+    elif basis == "sigmoid":
+        par[:, 2] = p1
+    else:
+        par[:, 2] = cp.where(p1 > 0.0, 1.0 / cp.where(p1 > 0.0, p1, 1.0), 0.0)
 
 
 def kernel(cp: Any, real: Any) -> Any:
@@ -220,7 +293,7 @@ def _col_moments(cp: Any, Mc: Any) -> tuple:
     try:
         from .._column_moments_fused_gpu import column_moments
 
-        return column_moments(cp, Mc)
+        return memoised("column_moments", Mc, lambda: column_moments(cp, Mc))  # shared with the basis module inside a routing sweep's operand_scope
     except Exception as _silent_exc:
         logger.warning("_nonpoly_cells_gpu.py: fused column moments failed (%r); the cupy reductions are used", _silent_exc)
         Mf = Mc.astype(cp.float64)  # Intentional float64: the fallback statistics are taken in double
@@ -301,7 +374,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
             par_blocks.append(_params_repeated(cp, mean, p1, len(degs)))
     else:
         fractions = [float(f) for f in np.linspace(0.1, 0.9, 9)]
-        quant = _quantile_columns(cp, M, fractions)  # (9, K)
+        quant = memoised(("quantile_columns", tuple(fractions)), M, lambda: _quantile_columns(cp, M, fractions))  # (9, K); rbf and sigmoid share it in a routing sweep
         if basis == "rbf":
             _mean, std, mn, mx = _col_moments(cp, Mc)  # std and the column range in one pass
             mag = cp.maximum(cp.abs(mn), cp.abs(mx)).astype(f64)  # max |v| from the column min and max, the value of cp.abs(Mf).max(axis=0)
@@ -325,6 +398,8 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     par = cp.ascontiguousarray(cp.concatenate(par_blocks, axis=0), dtype=f64)
     C = int(cell_col.shape[0])
     out = cp.empty((n, C), dtype=M.dtype)
+    if _module_key(M.dtype.itemsize) == "float_v3":
+        _fill_cell_scale(cp, par, basis)
     kernel = _module_for(M).get(cp).get_function("nonpoly_cells")
     threads = block_size_for(kernel, work_items=n * C)
     blocks = max(1, min((n * C + threads - 1) // threads, 65535 * 4))

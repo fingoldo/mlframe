@@ -83,6 +83,10 @@ def kernel_clenshaw_fwd(cp: Any, real: Any) -> Any:
     return cp.RawKernel(_src(_basis()._CLENSHAW_FWD_SRC, real), "clenshaw_basis_fwd")
 
 
+def kernel_clenshaw_fwd_rcp(cp: Any, real: Any) -> Any:
+    """``clenshaw_basis_fwd_rcp`` (forward recurrence with the degree reciprocals) for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src(_basis()._CLENSHAW_FWD_RCP_SRC, real), "clenshaw_basis_fwd_rcp")
+
 def kernel_robust_scale(cp: Any, real: Any) -> Any:
     """``robust_scale_combine`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
     return cp.RawKernel(_src(_basis()._ROBUST_SCALE_COMBINE_SRC, real), "robust_scale_combine")
@@ -106,6 +110,11 @@ def kernel_preprocess(cp: Any, real: Any) -> Any:
 def kernel_preprocess_nr(cp: Any, real: Any) -> Any:
     """``basis_preprocess_nr`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
     return cp.RawKernel(_src(_basis()._BASIS_PREPROCESS_NR_SRC, real), "basis_preprocess_nr")
+
+
+def kernel_preprocess_nr_rcp(cp: Any, real: Any) -> Any:
+    """``basis_preprocess_nr_rcp`` (the non-robust preprocess with per-column reciprocals) for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src(_basis()._BASIS_PREPROCESS_NR_RCP_SRC, real), "basis_preprocess_nr_rcp")
 
 
 def kernel_meanstd(cp: Any, real: Any) -> Any:

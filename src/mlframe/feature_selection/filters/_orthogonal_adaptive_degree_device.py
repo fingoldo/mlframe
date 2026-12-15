@@ -115,19 +115,21 @@ def adaptive_degree_cells_on_device(
         y_gpu = resident_operand(y_int, "adaptive_degree_y_int", dtype=np.int64)
         n_classes = int(y_int.max()) - int(y_int.min()) + 1
         from ._device_blocks import first_block, run_column_blocks
+        from ._operand_scope_memo import operand_scope
 
         def block_cells(lo: int, hi: int) -> "list | None":
             """``(column, degree, basis, MI)`` of the usable cells of the columns ``lo:hi`` (columns numbered as in ``cols``), or ``None`` when a routing is degenerate."""
             M = _stored_finite_block(cp, X, list(cols[lo:hi]), dt)
             if M is None:
                 M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
-            if basis == "auto":
-                chosen = _gpu_route_bases_batched(cp, M, y_route, list(evaluable_bases()), tuple(degree_range), robust_axis=robust)
-                if any(c is None for c in chosen):
-                    return None
-            else:
-                chosen = [basis] * (hi - lo)
-            cand, meta = _gpu_evaluate_basis_matrix(cp, M, chosen, list(degree_range), robust_axis=robust)
+            with operand_scope(M):  # the evaluation of the chosen bases reuses the heavy-tail verdict and the statistics the routing took of the same block
+                if basis == "auto":
+                    chosen = _gpu_route_bases_batched(cp, M, y_route, list(evaluable_bases()), tuple(degree_range), robust_axis=robust)
+                    if any(c is None for c in chosen):
+                        return None
+                else:
+                    chosen = [basis] * (hi - lo)
+                cand, meta = _gpu_evaluate_basis_matrix(cp, M, chosen, list(degree_range), robust_axis=robust)
             if cand is None:
                 return None
             usable, _col_mean = cell_validity_gpu(cp, cand)

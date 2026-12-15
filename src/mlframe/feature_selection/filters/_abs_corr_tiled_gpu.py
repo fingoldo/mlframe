@@ -9,6 +9,7 @@ chunk order, so the result does not depend on scheduling. ``{REAL}`` is the elem
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -55,18 +56,35 @@ extern "C" __global__ void abs_corr_tiled(const {REAL}* __restrict__ cand, const
 """)
 
 _MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC.replace("{REAL}", "float"))}  # double input: the group sums are double too, so that form is the exact one
-_ROWS_PER_CHUNK = 8192
+DEFAULT_ROWS_PER_CHUNK = 8192
 MIN_COLUMNS = 32
 
+logger = logging.getLogger(__name__)
 
-def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float) -> Any:
-    """``|corr|`` of each column of the row-major ``(n, m)`` block ``cand`` with the centred target ``yc``, or -1.0 for a degenerate column (the v1 convention); ``mu`` are the column means."""
+
+def _rows_per_chunk(n: int, m: int) -> int:
+    """The chunk height for an ``(n, m)`` block: the kernel-tuning cache's choice (``_abs_corr_tiled_ktc``), else the default."""
+    try:
+        from ._abs_corr_tiled_ktc import tuned_rows_per_chunk
+
+        got = tuned_rows_per_chunk(n, m)
+        if got is not None:
+            return int(got)
+    except Exception as _silent_exc:  # the cache is advisory: an unreadable entry keeps the default
+        logger.debug("_abs_corr_tiled_gpu: kernel-tuning lookup failed (%r); the default height is used", _silent_exc)
+    return DEFAULT_ROWS_PER_CHUNK
+
+
+def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float, *, rows_per_chunk: "int | None" = None) -> Any:
+    """``|corr|`` of each column of the row-major ``(n, m)`` block ``cand`` with the centred target ``yc``, or -1.0 for a degenerate column (the v1 convention); ``mu`` are the column means.
+    ``rows_per_chunk`` is the row height of a block (the tuned one by default): shorter chunks put more blocks on the card for a narrow block."""
     n, m = int(cand.shape[0]), int(cand.shape[1])
-    chunks = max(1, (n + _ROWS_PER_CHUNK - 1) // _ROWS_PER_CHUNK)
+    rows = max(8, int(rows_per_chunk)) if rows_per_chunk is not None else _rows_per_chunk(n, m)
+    chunks = max(1, (n + rows - 1) // rows)
     # Intentional float64: device accumulator for the tiled correlation sums
     part = cp.zeros((chunks, m, 2), dtype=cp.float64)
     module = _MODULES_BY_REAL["float" if cand.dtype.itemsize == 4 else "double"].get(cp)
-    module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
+    module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(rows), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
     # finished on the device (no read, no re-upload): the chunk sums in one reduction, then the same |corr| and degenerate rule as the host form; ``syy`` is a float or a 0-d device scalar
     # Intentional float64: the finish divides double column partials; the kernel signature names that accumulator type
     return _finish_kernel(cp)(

@@ -161,6 +161,7 @@ def route_columns_on_device(
         if not eligible:
             return {}
         from ._device_blocks import first_block, run_column_blocks
+        from ._operand_scope_memo import operand_scope
 
         dt = crit_float_dtype()
         y_dev = cp.asarray(yv)
@@ -170,9 +171,10 @@ def route_columns_on_device(
         def route(lo: int, hi: int) -> list:
             """The routed bases of the columns ``lo:hi``; the cells of the routed ones are built from the same upload when a sink is given."""
             dev = _upload_columns(cp, columns[lo:hi], dt, X, eligible[lo:hi])
-            routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
-            if cells_sink is not None and code is not None:
-                _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
+            with operand_scope(dev):  # the cell build of the same block reuses the heavy-tail verdict and the statistics the routing took
+                routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
+                if cells_sink is not None and code is not None:
+                    _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
             return routed
 
         multiple = (len(bases) * max(1, len(degs))) + 4

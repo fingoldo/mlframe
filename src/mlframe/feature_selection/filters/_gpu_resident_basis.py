@@ -25,9 +25,12 @@ from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
 
 from ._abs_corr_tiled_gpu import MIN_COLUMNS, abs_corr_tiled
 from ._fe_gpu_batch._devices import crit_float_dtype
+from ._operand_scope_memo import memoised, operand_scope, register
 from ._gpu_resident_basis_kernel_src import (  # noqa: F401 - kernel sources moved to the sibling module; re-exported here for the existing importers
+    _BASIS_PREPROCESS_NR_RCP_SRC,
     _BASIS_PREPROCESS_NR_SRC,
     _BASIS_PREPROCESS_SRC,
+    _CLENSHAW_FWD_RCP_SRC,
     _CLENSHAW_FWD_SRC,
     _CLENSHAW_SRC,
     _COL_MEANSTD_TILED_SRC,
@@ -147,6 +150,8 @@ _BASIS_ID = {"chebyshev": 0, "legendre": 1, "hermite": 2, "laguerre": 3}
 
 
 _CLENSHAW_FWD_KERNELS: dict = {}
+_CLENSHAW_FWD_RCP_KERNELS: dict = {}
+_DEGREE_RECIPROCALS: dict = {}  # (device id, length) -> the device table 1 / d (index 0 unused) of ``clenshaw_basis_fwd_rcp``
 _CLENSHAW_KERNELS: dict = {}
 _KERNEL_CACHE_LOCK = threading.RLock()
 
@@ -180,6 +185,35 @@ def _get_clenshaw_fwd_kernel(real_t: str = "double"):
     return kern
 
 
+def _get_clenshaw_fwd_rcp_kernel(real_t: str = "double"):
+    """Lazily compile-and-cache the ``clenshaw_basis_fwd_rcp`` RawKernel for ``real_t`` (``"float"`` or ``"double"``)."""
+    with _KERNEL_CACHE_LOCK:
+        kern = _CLENSHAW_FWD_RCP_KERNELS.get(real_t)
+        if kern is None:
+            import cupy as cp
+            kern = _basis_factories().kernel_clenshaw_fwd_rcp(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: built in the data's own precision
+            _CLENSHAW_FWD_RCP_KERNELS[real_t] = kern
+    return kern
+
+
+def _degree_reciprocals(cp, top: int):
+    """The device table ``1 / d`` for ``d`` up to at least ``top`` (index 0 unused), in double: one upload per device and length, at least 64 entries so the usual degrees share one table."""
+    length = max(65, int(top) + 1)
+    key = (int(cp.cuda.Device().id), length)
+    with _KERNEL_CACHE_LOCK:
+        table = _DEGREE_RECIPROCALS.get(key)
+        if table is None:
+            # Intentional float64: the recurrence runs in double; the reciprocal must carry double precision to match the quotient
+            table = cp.asarray(np.concatenate([[0.0], 1.0 / np.arange(1, length, dtype=np.float64)]))
+            _DEGREE_RECIPROCALS[key] = table
+    return table
+
+
+def _clenshaw_fwd_rcp_on() -> bool:
+    """Whether the forward block runs the reciprocal kernel (default); ``MLFRAME_CLENSHAW_FWD_RCP=0`` restores ``clenshaw_basis_fwd``, which divides per step."""
+    return os.environ.get("MLFRAME_CLENSHAW_FWD_RCP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
     """Fused (n, m*nd) one-hot basis block for ``basis`` over (n,m) ``Zg``, columns ordered [degrees[0]: all m][degrees[1]: ...] (== the per-degree clen()+concatenate
     layout). Returns None for an unsupported basis (caller per-degree cupy fallback). Bit-identical to clen() per degree."""
@@ -194,8 +228,14 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
     total = n * m * nd
     dl = [int(d) for d in degrees]
     if nd and dl[0] >= 0 and all(a < b for a, b in zip(dl, dl[1:])):
-        fwd = _get_clenshaw_fwd_kernel("float" if Z.dtype == cp.float32 else "double")
+        real_t = "float" if Z.dtype == cp.float32 else "double"
         cells = n * m
+        if _clenshaw_fwd_rcp_on():
+            fwd = _get_clenshaw_fwd_rcp_kernel(real_t)
+            threads = block_size_for(fwd, work_items=cells)
+            fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out, _degree_reciprocals(cp, dl[-1])))
+            return out
+        fwd = _get_clenshaw_fwd_kernel(real_t)
         threads = block_size_for(fwd, work_items=cells)
         fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out))
         return out
@@ -420,6 +460,11 @@ def _gpu_detect_heavy_tail_batched(cp, M):
     The post-quantile outlier stats + verdict (dev=|M-med|, outer mask, n_outer, bulk_edge max, outer_min,
     gap, the bool AND-chain - ~10 cuLaunchKernel) fuse into ONE block-per-column RawKernel: max/min reduce order-independently (bit-identical to cp.max/min),
     n_outer is an exact int, and thread 0 emits the final bool. Falls back to the cupy reduction chain on any kernel error."""
+    return memoised("heavy_tail", M, lambda: _detect_heavy_tail_batched(cp, M))  # once per operand inside an operand_scope (the routing and the cell build of one block)
+
+
+def _detect_heavy_tail_batched(cp, M):
+    """The body of :func:`_gpu_detect_heavy_tail_batched`."""
     n = int(M.shape[0])
     # med + q25 + q75 of M fold into ONE radix-select call (same M); MAD's median(|M-med|) stays separate
     # (needs med first). Bit-identical to cp.median(M)/cp.percentile(M,[25,75]).
@@ -463,6 +508,7 @@ _BASIS_PREPROCESS_CODE = {"hermite": 0, "legendre": 1, "chebyshev": 1, "laguerre
 # Non-robust preprocess fused: hermite z = (x-mean)/std (no clip); legendre/cheb z = 2(x-lo)/span - 1 (no
 # clip); laguerre z = x-lo+1e-9. p0/p1 are the per-column params; ONE launch vs the cupy reduction+arith chain.
 _BASIS_PREPROCESS_NR_KERNELS: dict = {}
+_BASIS_PREPROCESS_NR_RCP_KERNELS: dict = {}
 
 
 def _get_basis_preprocess_nr_kernel(cp, real_t: str = "double"):
@@ -473,6 +519,21 @@ def _get_basis_preprocess_nr_kernel(cp, real_t: str = "double"):
             kern = _basis_factories().kernel_preprocess_nr(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
             _BASIS_PREPROCESS_NR_KERNELS[real_t] = kern
     return kern
+
+
+def _get_basis_preprocess_nr_rcp_kernel(cp, real_t: str = "double"):
+    """Lazily compile-and-cache the ``basis_preprocess_nr_rcp`` RawKernel (the non-robust rescale with the per-column double reciprocals of p1)."""
+    with _KERNEL_CACHE_LOCK:
+        kern = _BASIS_PREPROCESS_NR_RCP_KERNELS.get(real_t)
+        if kern is None:
+            kern = _basis_factories().kernel_preprocess_nr_rcp(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: built in the data's own precision
+            _BASIS_PREPROCESS_NR_RCP_KERNELS[real_t] = kern
+    return kern
+
+
+def _preprocess_nr_rcp_on() -> bool:
+    """Whether the non-robust preprocess runs ``basis_preprocess_nr_rcp`` (default); ``MLFRAME_BASIS_PREPROCESS_RCP=0`` restores ``basis_preprocess_nr``, which divides per element."""
+    return os.environ.get("MLFRAME_BASIS_PREPROCESS_RCP", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
 # Tiled version: a thread's column is the block's x index, so a warp reads 32 adjacent columns of one row (one coalesced transaction);
@@ -519,9 +580,14 @@ def _centred_block(cp, M, out_dtype):
         if kern is None:
             # Intentional float64: the centring mean is a double accumulator; dtype dispatch
             kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
-    # Intentional float64: the centring mean is a double accumulator; dtype dispatch
-    mean = _col_moments(cp, cp.ascontiguousarray(M))[0] if _col_moments_fused_on() and M.dtype in (cp.float32, cp.float64) else M.mean(axis=0, dtype=cp.float64)
-    return kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype))
+
+    def _centre():
+        """The centred block, registered with the active operand scope."""
+        # Intentional float64: the centring mean is a double accumulator; dtype dispatch
+        mean = _col_moments(cp, cp.ascontiguousarray(M))[0] if _col_moments_fused_on() and M.dtype in (cp.float32, cp.float64) else M.mean(axis=0, dtype=cp.float64)
+        return register(kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype)))  # registered: the moments of the centred block are memoised in the scope too
+
+    return memoised(("centred_block", str(np.dtype(out_dtype))), M, _centre)
 
 
 def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
@@ -549,12 +615,18 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
         p0 = _col_minmax(cp, Mc)[0] if _col_moments_fused_on() else Mc.min(axis=0); p1 = p0
     out = cp.empty((n, g), dtype=crit_float_dtype())
     total = n * g
-    preprocess_nr = _get_basis_preprocess_nr_kernel(cp, "float" if Mc.dtype == cp.float32 else "double")
+    real_t = "float" if Mc.dtype == cp.float32 else "double"
+    p1c = cp.ascontiguousarray(p1.astype(crit_float_dtype(), copy=False))
+    if _preprocess_nr_rcp_on():
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, real_t)
+        # Intentional float64: the reciprocal of the widened p1, the double the dividing kernel divides by
+        second = 1.0 / p1c.astype(cp.float64)
+    else:
+        preprocess_nr = _get_basis_preprocess_nr_kernel(cp, real_t)
+        second = p1c
     threads = block_size_for(preprocess_nr, work_items=total)
     preprocess_nr(((total + threads - 1) // threads,), (threads,),
-        (Mc, cp.ascontiguousarray(p0.astype(crit_float_dtype(), copy=False)),
-         cp.ascontiguousarray(p1.astype(crit_float_dtype(), copy=False)),
-         np.int32(code), np.int64(n), np.int32(g), out))
+        (Mc, cp.ascontiguousarray(p0.astype(crit_float_dtype(), copy=False)), second, np.int32(code), np.int64(n), np.int32(g), out))
     return out
 
 
@@ -571,7 +643,7 @@ def _col_moments(cp, Mc):
     """``(mean, std, min, max)`` of the columns of the finite (n, K) ``Mc`` in ONE pass (``_column_moments_fused_gpu``): mean and std (ddof 0) in double, min and max in ``Mc``'s dtype."""
     from ._column_moments_fused_gpu import column_moments
 
-    return column_moments(cp, Mc)
+    return memoised("column_moments", Mc, lambda: column_moments(cp, Mc))  # once per operand inside a routing sweep's operand_scope
 
 
 def _col_minmax(cp, Mc):
@@ -815,11 +887,12 @@ def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_
     # corr_by_basis[basis] = (K,) host array of bcorr (max over degrees, degenerate-skipped), init 0.0
     corr_by_basis: dict = {}
     pending: list = []  # (basis, meta, device |corr| vector): every basis is launched before the one read below
-    for basis in candidate_bases:
-        cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * K, list(degrees), robust_axis=robust_axis, heavy_host=_heavy)
-        if cand is not None:
-            pending.append((basis, meta, _gpu_batched_abs_corr(cp, cand, y_cont)))
-        del cand
+    with operand_scope(M):  # the column moments, the centred block and the decile centres of M are taken once for all the bases, not once per basis
+        for basis in candidate_bases:
+            cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * K, list(degrees), robust_axis=robust_axis, heavy_host=_heavy)
+            if cand is not None:
+                pending.append((basis, meta, _gpu_batched_abs_corr(cp, cand, y_cont)))
+            del cand
     flat = cp.asnumpy(cp.concatenate([cp.asarray(ac_dev, dtype=cp.float64).ravel() for _b, _m, ac_dev in pending])) if pending else np.zeros(0, dtype=np.float64)  # Intentional float64: |corr| statistic
     offset = 0
     for basis in candidate_bases:

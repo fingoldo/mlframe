@@ -75,6 +75,40 @@ void clenshaw_basis_fwd(const {REAL}* __restrict__ Z, const int* __restrict__ de
 """)
 
 
+# WIN axis: the legendre and laguerre recurrences divide by the degree at every step, and a double division is a long instruction sequence on a card with a low double rate (1/32 of
+# single on the GTX 1050 Ti): multiplying by the double reciprocal ``rd[d] = 1 / d`` took legendre from 12.2 to 6.3 ms and laguerre from 12.3 to 7.8 ms at 30000 x 441, degrees 2-3, and halved
+# the six-degree passes. chebyshev and hermite do not divide and run as before. A product with the reciprocal differs from the quotient by at most one double ulp, so the stored float32
+# values match ``clenshaw_basis_fwd`` except where the double lies on a float32 rounding boundary (measured: 7 of 1.6e8 values, one float32 ulp). ``rd`` holds at least ``degs[nd - 1] + 1`` entries.
+_CLENSHAW_FWD_RCP_SRC = render(r"""
+extern "C" __global__
+void clenshaw_basis_fwd_rcp(const {REAL}* __restrict__ Z, const int* __restrict__ degs, const long long n,
+                            const int m, const int nd, const int basis, {REAL}* __restrict__ out, const {ACC}* __restrict__ rd) {
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= n * (long long)m) return;
+    int j = (int)(t % (long long)m);
+    long long i = t / (long long)m;
+    {ACC} x = ({ACC})Z[t];
+    {REAL}* o = out + i * ((long long)m * nd) + j;
+    int top = degs[nd - 1];
+    {ACC} pp = 1.0, pc = (basis == 3) ? (1.0 - x) : x;       // P_0, P_1
+    int q = 0;
+    for (int d = 0; d <= top; ++d) {
+        {ACC} v;
+        if (d == 0) v = 1.0;
+        else if (d == 1) v = pc;
+        else {
+            {ACC} pn;
+            if (basis == 0) pn = 2.0 * x * pc - pp;
+            else if (basis == 1) pn = ((2.0 * (d - 1) + 1.0) * x * pc - (d - 1) * pp) * rd[d];
+            else if (basis == 2) pn = x * pc - (d - 1) * pp;
+            else pn = ((2.0 * d - 1.0 - x) * pc - (d - 1) * pp) * rd[d];
+            pp = pc; pc = pn; v = pn;
+        }
+        if (d == degs[q]) { o[(long long)q * m] = ({REAL})v; ++q; }
+    }
+}
+""")
+
 _ROBUST_SCALE_COMBINE_SRC = render(r"""
 extern "C" __global__
 void robust_scale_combine(const {REAL}* __restrict__ mad, const {REAL}* __restrict__ q25,
@@ -211,6 +245,28 @@ void basis_preprocess_nr(const {REAL}* __restrict__ M, const {REAL}* __restrict_
 }
 """)
 
+
+# WIN axis: every shape (GTX 1050 Ti, 30000 rows: 441 columns 4.7 -> 2.3 ms, 70 columns 0.79 -> 0.40 ms for the hermite and legendre / chebyshev codes; laguerre does not divide). The double
+# division per element of ``basis_preprocess_nr`` becomes a product with the per-column double reciprocal ``rp1 = 1 / p1``, computed once per column from the same widened ``p1``. The product
+# differs from the quotient by at most one double ulp, so the float32 output equals the dividing kernel's except where the double lies on a float32 rounding boundary (measured: 1 of 1.3e7).
+_BASIS_PREPROCESS_NR_RCP_SRC = render(r"""
+extern "C" __global__
+void basis_preprocess_nr_rcp(const {REAL}* __restrict__ M, const {REAL}* __restrict__ p0,
+                             const {ACC}* __restrict__ rp1, const int basis_code,
+                             const long long n, const int K, {REAL}* __restrict__ out) {
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long total = n * (long long)K;
+    if (t >= total) return;
+    int col = (int)(t % (long long)K);
+    {ACC} x = M[t];
+    {ACC} a = p0[col];
+    {ACC} z;
+    if (basis_code == 0)       z = (x - a) * rp1[col];             // hermite z-score
+    else if (basis_code == 1)  z = 2.0 * (x - a) * rp1[col] - 1.0; // legendre/cheb min-max
+    else                       z = x - a + 1e-9;                   // laguerre shift (rp1 unused)
+    out[t] = z;
+}
+""")
 
 _COL_MEANSTD_TILED_SRC = render(r"""
 extern "C" __global__
