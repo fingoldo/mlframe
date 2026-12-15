@@ -23,6 +23,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 - `fe_stability_vote_enable`, `fe_escalation_underdelivery_enable` and `fe_pair_prewarp_enable` default to `None` (auto, resolves on), so an explicit `True` is honoured under `fe_fast_search=True`.
 - `fe_pair_usability_prescan_max_pairs` and `fe_binned_numeric_agg_max_pairs` default to `None` (score every pair); integer caps are still accepted.
 - The unary and interaction credit tests use at most 10000 rows by default (`MLFRAME_FE_CREDIT_MAX_ROWS`, `=0` uses all rows).
+- While an `MRMR` fit runs, the Python heap that existed before it is frozen (`gc.freeze`) and the generation-0 GC threshold is raised; both are restored when the last concurrent fit ends. A caller's own freeze or a disabled collector is left alone; `MLFRAME_FIT_GC_FREEZE=0` turns this off.
 - Rank binning keeps a run of tied values in one bin; scores of tied columns change and the CPU and GPU paths agree.
 - `select_features_noise_floor` defaults to `stop_rule="band"`; `stop_rule="plateau"` restores the previous rule.
 - MDLP on a continuous target (`mdlp`, `mdlp_validated`) uses 16 pseudo-classes and 15 permutation shuffles; `y_pseudo_classes=64` and `mdlp_n_permutations` restore the old search.
