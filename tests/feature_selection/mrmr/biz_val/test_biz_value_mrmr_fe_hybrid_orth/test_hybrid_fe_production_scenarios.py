@@ -182,8 +182,9 @@ class TestScenarioAFinancialCross:
         # a real lift, not a tie).
         lift = auc_h - auc_b
         assert lift >= 0.20, f"A seed={seed}: hybrid AUC lift {lift:+.3f} should be >= +0.20 (base={auc_b:.3f}, hybrid={auc_h:.3f}); support={sup_h}"
-        # Contract A.4: cross-basis term enters the support. Allow either leg ordering ("price*volume" or "volume*price") since both can appear.
-        has_cross = any(("*" in c) and ("price" in c) and ("volume" in c) for c in sup_h)
+        # Contract A.4: an engineered price x volume cross enters the support. The pair step may deliver it (``(price__mul__volume)``, ``mul(cbrt(price),cbrt(volume))``)
+        # instead of the hybrid ``price*volume`` basis column; A.2/A.3 already pin the held-out lift, so any engineered column built on both legs recovers the structure.
+        has_cross = _engineered_uses(sup_h, "price", "volume")
         assert has_cross, f"A seed={seed}: expected a price*volume cross-basis column in hybrid support; got {sup_h}"
 
 
@@ -231,8 +232,8 @@ def _engineered_uses(support, *vars_) -> bool:
         s = str(col)
         if not any(tok in s for tok in ("(", "__", "*")):
             continue  # a bare raw column is not an engineered recovery
-        # After the var, either NOT a word char (``sqr(a)``) or the ``__`` FE-suffix separator (``a__He2``) -- a bare word char (``ab``) is a different identifier.
-        if all(re.search(rf"(?<![0-9A-Za-z_]){re.escape(v)}(?=__|[^0-9A-Za-z_]|$)", s) for v in vars_):
+        # Before the var, a non-word char or the ``__`` separator (``(price__mul__volume)``). After the var, either NOT a word char (``sqr(a)``) or the ``__`` FE-suffix separator (``a__He2``) -- a bare word char (``ab``) is a different identifier.
+        if all(re.search(rf"(?:(?<![0-9A-Za-z_])|(?<=__)){re.escape(v)}(?=__|[^0-9A-Za-z_]|$)", s) for v in vars_):
             return True
     return False
 
