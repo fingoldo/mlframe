@@ -150,6 +150,7 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
     _host_free_bytes_safe,
     _collect_prescan_pair_keys,
     pair_key_table,
+    value_ordered_view,
     _PairKeyList,
     _dominant_pair_by_linear_corr,
     _maybe_relax_prevalence_for_tail_concentrated_pool,
@@ -510,7 +511,7 @@ def _pair_gate_setup(
     # anywhere between here and the main loop below, so re-sorting it a second or third time was a pure duplicate O(n log n) sort + O(n) dict-copy of the whole
     # candidate pool (singles + all pairs) for no reason. This same view also gives the dominant-pair prescan below a principled top-K-by-MI candidate source instead
     # of raw insertion order, at zero extra sort cost.
-    _sorted_pairs = sort_dict_by_value(cached_MIs)
+    _sorted_pairs = value_ordered_view(cached_MIs, sort_dict_by_value)  # the sort's order without its new dict of every item
     # See _maybe_relax_prevalence_for_tail_concentrated_pool's docstring for the full rationale (moved out
     # of this function to keep score_prospective_pairs' own cyclomatic complexity manageable).
     # the 2-tuple keys of the sorted view parsed once for the prescan and the eligible-pair filter below (each parsed them: 0.2 s apiece at 500000 pairs); a view they cannot parse leaves

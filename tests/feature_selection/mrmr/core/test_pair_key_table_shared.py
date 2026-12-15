@@ -125,3 +125,53 @@ def test_the_prescan_timer_wraps_the_prescan_and_leaves_the_key_list_a_class():
     """The ``stage:pair_prescan_keys`` timer wraps ``_collect_prescan_pair_keys``; the key list stays a class (a timer on it made every construction a timed stage and broke ``isinstance``)."""
     assert isinstance(sp._PairKeyList, type) and issubclass(sp._PairKeyList, list)
     assert getattr(sp._collect_prescan_pair_keys, "__wrapped__", None) is not None
+
+
+def _mi_dict(n: int, seed: int, mixed: bool = False) -> dict:
+    """A pool of ``n`` pair keys and a few single and triple keys with rounded MI values (ties), Python floats unless ``mixed`` puts numpy floats among them."""
+    rng = np.random.default_rng(seed)
+    keys = [(int(a), int(b)) for a, b in rng.integers(0, 400, (n, 2))] + [(3,), (1, 2, 3)]
+    vals = np.round(rng.random(len(keys)), 3).tolist()
+    if mixed:
+        vals[5], vals[9] = np.float32(0.5), np.float64(0.25)
+    return dict(zip(keys, vals))
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_value_ordered_view_reads_like_the_sorted_dict(mixed):
+    """The view gives what ``sort_dict_by_value`` gives to every reader of the pair scans: iteration, keys (also reversed), values (the same objects' types), items, lookups and the pair key table."""
+    from pyutilz.pythonlib import sort_dict_by_value
+
+    d = _mi_dict(5000, 4, mixed)
+    view = sp.value_ordered_view(d, sort_dict_by_value)
+    want = sort_dict_by_value(d)
+    assert isinstance(view, sp._ValueOrderedPairs), "a large float pool did not get the view"
+    assert len(view) == len(want) and list(view) == list(want)
+    assert list(reversed(view.keys())) == list(reversed(want.keys()))
+    assert list(view.items()) == list(want.items())
+    assert [type(v) for v in view.values()] == [type(v) for v in want.values()]
+    key = next(iter(d))
+    assert view[key] == want[key] and key in view and (10**9, 10**9) not in view
+    got_t, want_t = sp.pair_key_table(view), sp.pair_key_table(want)
+    assert got_t[0] == want_t[0]
+    np.testing.assert_array_equal(got_t[1], want_t[1])
+    np.testing.assert_array_equal(got_t[2], want_t[2])
+    assert got_t[2].dtype == want_t[2].dtype
+
+
+def test_value_ordered_view_leaves_other_pools_and_sorts_to_the_sort():
+    """A small pool, a NaN value, a non-float value or another sort function get the sort's own dict."""
+    from pyutilz.pythonlib import sort_dict_by_value
+
+    small = _mi_dict(100, 5)
+    with_nan = _mi_dict(5000, 6)
+    with_nan[next(iter(with_nan))] = float("nan")
+    with_int = _mi_dict(5000, 7)
+    with_int[next(iter(with_int))] = 3
+    for d in (small, with_nan, with_int):
+        got = sp.value_ordered_view(d, sort_dict_by_value)
+        assert type(got) is dict
+        assert list(got.items()) == list(sort_dict_by_value(d).items())
+    calls = []
+    other = sp.value_ordered_view(_mi_dict(5000, 8), lambda dd: (calls.append(1), dict(dd))[1])
+    assert calls == [1] and type(other) is dict
