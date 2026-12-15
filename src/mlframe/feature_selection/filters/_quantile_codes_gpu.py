@@ -308,13 +308,15 @@ def _block_edges(cp: Any, vals: Any, lo_idx: Any, hi_idx: Any, gamma_dev: Any, n
     lo_idx, hi_idx = lo_idx.astype(cp.int64, copy=False), hi_idx.astype(cp.int64, copy=False)
     counts = cp.empty((2, rows), dtype=cp.int32)
     if _edges_fused_on():
-        real = "float" if vals.dtype == cp.float32 else "double"
+        rows_c = cp.ascontiguousarray(vals)  # the launched buffer: its type picks the kernel
+        real = "float" if rows_c.dtype == cp.float32 else "double"
         fn = _EDGES[real].get(cp).get_function("quantile_edges_" + ("f32" if real == "float" else "f64"))
         # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
         edges = cp.empty((rows, nb1), dtype=cp.float64)
         keep = cp.empty((rows, nb1), dtype=cp.uint8)
-        args = (cp.ascontiguousarray(vals), np.int64(T), np.int32(bool(count_distinct)), lo_idx, hi_idx, gamma_dev, np.int32(nb1), np.int32(rows), edges, keep, counts)
-        fn(((rows * 32 + 127) // 128,), (128,), args)  # launch-ok: a warp per row, four rows per block (measured: the kernel reads a few hundred values per row)
+        fn(
+            ((rows * 32 + 127) // 128,), (128,), (rows_c, np.int64(T), np.int32(bool(count_distinct)), lo_idx, hi_idx, gamma_dev, np.int32(nb1), np.int32(rows), edges, keep, counts)
+        )  # launch-ok: a warp per row, four rows per block (measured: the kernel reads a few hundred values per row)
         return edges, keep, counts
     # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
     a = vals[:, lo_idx].astype(cp.float64)

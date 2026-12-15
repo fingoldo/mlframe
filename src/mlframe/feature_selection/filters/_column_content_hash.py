@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+
 from ._raw_module_cache import RawModuleCache
 
 try:
@@ -98,12 +100,14 @@ def column_hashes_host(X: np.ndarray) -> np.ndarray:
     layout in transposed column blocks (see ``_orth_scoring_memo._column_blocks``; a column-major block needs no copy)."""
     out = np.empty((int(X.shape[1]), 2), dtype=np.uint64)
     if X.ndim == 2 and X.flags.c_contiguous and X.shape[1] > 1 and X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
-        _matrix_column_hashes_njit(X, out)
+        with parallel_kernel_entry():  # a prange kernel: callers run in thread pools (the k-fold OOF MI scorer), and two threads inside one prange region abort on macOS
+            _matrix_column_hashes_njit(X, out)
         return out
     from ._orthogonal_univariate_fe._orth_scoring_memo import _column_blocks
 
     for j0, rows in _column_blocks(X):
-        _row_hashes_njit(np.ascontiguousarray(rows), out[j0 : j0 + rows.shape[0]])
+        with parallel_kernel_entry():
+            _row_hashes_njit(np.ascontiguousarray(rows), out[j0 : j0 + rows.shape[0]])
     return out
 
 

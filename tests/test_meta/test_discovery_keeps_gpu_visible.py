@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 _PROBE = textwrap.dedent(
     """
@@ -23,7 +24,14 @@ _PROBE = textwrap.dedent(
 
 def test_importing_every_filters_module_leaves_cuda_visible_devices_alone():
     """The environment variable is unset after discovery when it was unset before."""
-    env = {k: v for k, v in __import__("os").environ.items() if k != "CUDA_VISIBLE_DEVICES"}
+    import os
+
+    import mlframe
+
+    env = {k: v for k, v in os.environ.items() if k != "CUDA_VISIBLE_DEVICES"}
+    # the child imports the mlframe this test runs against: a bare ``python`` resolves the installed (editable) checkout, which is another tree in a worktree
+    src_root = str(Path(mlframe.__file__).resolve().parent.parent)
+    env["PYTHONPATH"] = src_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     out = subprocess.run([sys.executable, "-c", _PROBE], capture_output=True, text=True, env=env, timeout=600)
     line = next((x for x in out.stdout.splitlines() if x.startswith("CVD=")), None)
     assert line is not None, out.stderr[-2000:]
