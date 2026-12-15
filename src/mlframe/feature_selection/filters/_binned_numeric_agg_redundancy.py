@@ -80,6 +80,29 @@ def _labels_for_pair(cache: dict, key: tuple, y_cls, strata, n_perm: int, seed: 
     return matrix
 
 
+def _conditioning_codes(nm: str, srcs, raw: dict, X, src_bins, cache: dict) -> list:
+    """The codes ``CMI(candidate; y | z)`` conditions on: the quantile bins of the sources plus the candidate's OWN cells of its group column (the recipe's edges).
+
+    A binned aggregate is a function of its own cells and the fold. Its edges are not the gate's ``nbins_base`` quantile bins, so conditioning on those bins
+    alone left the column carrying which side of its own edges the group value falls on: real information about the group column, not about the aggregate.
+    On ``y = sign(x1**2 - 1)`` ten of sixteen aggregates of pure-noise columns over ``qbin(x1)`` cleared the null that way (CMI 0.07-0.09 against ceilings near
+    0.07); one of them displaced ``x1__He2`` and the held-out AUC of a linear model fell from 0.99 to 0.54."""
+    codes = [src_bins(c) for c in srcs]
+    r = raw.get(nm) or {}
+    gcol, edges = r.get("group_col"), r.get("edges")
+    if gcol is not None and edges is not None and gcol in X.columns:
+        key = (gcol, len(edges), float(np.sum(edges)) if len(edges) else 0.0)
+        own = cache.get(key)
+        if own is None:
+            from ._binned_numeric_agg_fe import searchsorted_right
+
+            # Intentional float64: the group column is binned against the recipe's float64 edges, as the replay does
+            own = np.asarray(searchsorted_right(np.asarray(edges, dtype=np.float64), np.asarray(X[gcol].to_numpy(), dtype=np.float64)), dtype=np.int64)
+            cache[key] = own
+        codes.append(own)
+    return codes
+
+
 def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
     """``CMI(candidate; y | z)`` of every candidate, the statistics of one (group, aggregate) pair sharing their conditioning code, for ALL pairs in one device workload and two reads.
 
@@ -103,8 +126,9 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
 
         names_of: list = []
         groups: list = []
+        own_cache: dict = {}
         for srcs, names in pairs.items():
-            z_joint, z_card = _renumber_joint(*[_src_bins(c) for c in srcs])
+            z_joint, z_card = _renumber_joint(*_conditioning_codes(names[0], srcs, raw, X, _src_bins, own_cache))
             if not isinstance(z_card, (int, np.integer)) or int(z_card) <= 0:
                 return {}
             cols = [cp.asarray(cands.codes(nm, nbins_base)).ravel() for nm in names]  # resident codes stay on the card; host ones go up once
@@ -130,6 +154,7 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
 
     rejected: dict = {}
     labels_cache: dict = {}
+    own_cache: dict = {}
     _grouped_cmi = _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls)
     # One draw from `_rng` for the permutation seed of EVERY (group, agg) pair, in pair order, before any candidate is scored:
     # the seeds do not depend on which candidates pass the CMI floor, on the device path or on a host fallback, so the null of a pair
@@ -139,7 +164,7 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
     pair_seeds = {key: int(seed) for key, seed in zip(pair_keys, pair_seed_draws)}
     for nm in cands.names:
         srcs = [c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns]
-        z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0] if srcs else None
+        z_joint = _renumber_joint(*_conditioning_codes(nm, srcs, raw, X, _src_bins, own_cache))[0] if srcs else None
         # bench-attempt-rejected (2026-07-02): routing this binning through batched_quantile_bin_gpu (with a _renumber_joint_gpu joint) FAILED the redundancy suite - its
         # partition differs from _quantile_bin (a genuinely redundant binagg column survived). Unnecessary anyway: _quantile_bin itself already routes large columns to
         # its device twin under the STRICT-resident path (size-gated _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
