@@ -20,7 +20,6 @@ On by default since 2026-11-03 (``MLFRAME_FE_STAGE_CONCURRENCY=0`` turns it off)
 from __future__ import annotations
 
 import contextlib
-import copy
 import logging
 import os
 import time
@@ -93,8 +92,12 @@ def memory_allows_concurrency(n_rows: int, n_cols: int) -> bool:
 
 
 def private_copy(estimator: Any) -> Any:
-    """A shallow copy of ``estimator`` whose lists, dicts and sets are copies too, so a stage that mutates them does not touch the original or its siblings."""
-    clone = copy.copy(estimator)
+    """A shallow copy of ``estimator`` whose lists, dicts and sets are copies too, so a stage that mutates them does not touch the original or its siblings.
+
+    The copy is made from ``__dict__`` directly, not through ``copy.copy``: that route calls ``MRMR.__setstate__``, which injects the legacy-pickle roster (fitted
+    attributes such as ``multioutput_supports_ = None``) into the copy, and the merge back then wrote them onto the fitted estimator as stage results."""
+    clone = object.__new__(type(estimator))
+    clone.__dict__.update(vars(estimator))
     for name, value in vars(clone).items():
         if isinstance(value, (list, dict, set)):
             setattr(clone, name, type(value)(value))

@@ -117,7 +117,7 @@ def credit_unary_forms(
     from ._unary_credit_stats import credit_columns, has_continuous_target_values
     from .engineered_recipes import build_unary_credit_recipe
 
-    if not unary_credit_enabled() or y_continuous is None or not isinstance(X, pd.DataFrame):
+    if not unary_credit_enabled() or not bool(getattr(mrmr, "fe_unary_credit_enable", True)) or y_continuous is None or not isinstance(X, pd.DataFrame):
         return []
     y = np.asarray(y_continuous)
     if y.ndim != 1 or y.shape[0] != len(X) or not np.issubdtype(y.dtype, np.number):

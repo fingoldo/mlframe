@@ -44,6 +44,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Added
 
+- MRMR `fe_unary_credit_enable` turns the unary-transform and interaction credit off per estimator; `MLFRAME_FE_UNARY_CREDIT=0` still works process-wide.
 - Unary-transform credit (default on): a selected column's credited form (`sin(x1)`, `log(x1)`, ...) is appended as a replayable `unary_credit` recipe; `MLFRAME_FE_UNARY_CREDIT=0` turns it off.
 - Interaction credit for regression: products of unary forms become `unary_credit_product` recipes (`mul(sin(x1),log(x2))`); `MRMR.unary_forms_` and `unary_forms_tied_` report detected forms.
 - Credit parsimony removes columns a credited form makes redundant; `MLFRAME_FE_CREDIT_PARSIMONY=0` turns it off.
@@ -134,6 +135,8 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR no longer gains fitted attributes it never computed (such as `multioutput_supports_` under `multioutput_strategy=None`) when its FE stages run concurrently.
+- MRMR with `verbose` no longer raises `KeyError` at the end of a fit whose screen made a DCD swap.
 - MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
 - SIR direction features of MRMR no longer mix in noise columns whose loading is estimation noise.
 - MRMR no longer loses a small real input term when the engineered columns that carried it are pruned as redundant with a credited form.

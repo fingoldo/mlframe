@@ -529,6 +529,13 @@ def _finalise_fs_results(
     )
 
 
+def predictors_summary(predictors: Any, limit: int = 50, width: int = 300) -> str:
+    """``name: gain`` of the first ``limit`` selection entries of the screen's log, shortened to ``width``. DCD swap records (``{"dcd_swap": True, ...}``) share the
+    list and carry no name or gain; they are skipped, where indexing them raised KeyError and failed every verbose fit whose screen made a swap."""
+    parts = [f"{el['name']}: {float(el['gain']):.4f}" for el in list(predictors or [])[:limit] if isinstance(el, dict) and "name" in el and "gain" in el]
+    return textwrap.shorten(", ".join(parts), width=width)
+
+
 def _finalise_fs_results_part1(
     align_mrmr_gains: Any, hashable_params_signature: Any, mrmr_cache_bytes_total: Any, cache_key: Any, fit_cache_lock: Any, verbose: Any, predictors: Any,
     self: Any, signature: Any, start_time: Any, ran_out_of_time: Any, cols: Any, classes_y: Any, data: Any, nbins: Any, X: Any, MRMR: Any,
@@ -540,8 +547,7 @@ def _finalise_fs_results_part1(
     _cache_key = cache_key
     _MRMR_FIT_CACHE_LOCK = fit_cache_lock
     if verbose:
-        predictors_str = ", ".join([f"{el['name']}: {el['gain']:.4f}" for el in predictors[:50]])
-        predictors_str = textwrap.shorten(predictors_str, width=300)
+        predictors_str = predictors_summary(predictors)
         logger.debug("MRMR+ selected %d out of %d features: %s", self.n_features_, self.n_features_in_, predictors_str)
 
     # Refresh the params slot with POST-fit values before storing: should fit ever resolve/normalise a param in place (RFECV does this with ``scoring``), the

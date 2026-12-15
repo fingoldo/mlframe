@@ -545,6 +545,7 @@ class MRMRParams(BaseModel):
     fe_offset_product_scan_rows: int = 100000
     fe_offset_product_min_relative_gain: float = 0.05
     fe_oof_warp_enable: bool = True
+    fe_unary_credit_enable: bool = True
     fe_oof_warp_cols: tuple = ()
     fe_oof_warp_top_k: int = 5
     fe_oof_warp_scan_rows: int = 100000

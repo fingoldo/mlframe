@@ -2058,6 +2058,10 @@ class MRMR(
         # ``fe_oof_warp_min_relative_gain`` of the raw MI (a column that matters through a sine or a bump becomes monotone in the target; nominal-like columns are skipped). The accepted
         # warps are also offered to the usability pool of the linear-downstream list. Default ON (corrective); replay (kind ``oof_warp1d``) stores the bin table, no y reference.
         fe_oof_warp_enable: bool = True,
+        # UNARY-TRANSFORM AND INTERACTION CREDIT (``_fe_unary_credit``): a selected numeric column's credited form (``sin(x1)``, ``log(x1)``) and, for regression, products of
+        # credited forms are appended as replayable ``unary_credit`` / ``unary_credit_product`` recipes. Default ON; ``MLFRAME_FE_UNARY_CREDIT=0`` still turns it off process-wide.
+        # A constructor switch so one estimator (an isolated FE-family fit, a grid search arm) can turn the pass off without touching the environment.
+        fe_unary_credit_enable: bool = True,
         fe_oof_warp_cols: tuple = (),
         fe_oof_warp_top_k: int = 5,
         fe_oof_warp_scan_rows: int = 100_000,

@@ -284,6 +284,8 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_offset_product_min_relative_gain": 0.05,
     # Out-of-fold warp. Pre-warp pickles default OFF so the legacy reload path is byte-identical (the live default is ON for new fits via __init__).
     "fe_oof_warp_enable": False,
+    # Unary credit ran by default before its constructor switch existed (env-only), so a pickle without the attribute keeps it on.
+    "fe_unary_credit_enable": True,
     "fe_oof_warp_cols": (),
     "fe_oof_warp_top_k": 5,
     "fe_oof_warp_scan_rows": 100_000,
