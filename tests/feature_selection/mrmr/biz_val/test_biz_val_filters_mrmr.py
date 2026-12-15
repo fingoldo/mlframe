@@ -420,9 +420,11 @@ def test_biz_val_mrmr_fe_polynomial_basis_chebyshev_default_runs():
     sel.fe_polynomial_basis = "chebyshev"
     sel.fit(df, ys)
     names = list(sel.get_feature_names_out())
-    # (a) The chebyshev basis actually engineered a polynomial feature
-    # (real marker ``_polynom_chebyshev_`` emitted by the basis dispatch).
-    assert any("chebyshev" in n for n in names), f"chebyshev basis FE must emit a _polynom_chebyshev_ feature; got names={names}"
+    # (a) The chebyshev basis actually engineered a polynomial feature (real marker ``_polynom_chebyshev_`` emitted by the basis dispatch). It is read from the
+    # provenance, not the output: the dispatch is the contract, and the pair step now has stronger composites to choose from (measured: four _polynom_chebyshev_
+    # columns engineered, none selected, selected-set AUC 0.983 against 0.482 raw).
+    engineered = [str(n) for n in sel.fe_provenance_["feature_name"]]
+    assert any(n.startswith("_polynom_chebyshev_") for n in engineered), f"chebyshev basis FE must engineer a _polynom_chebyshev_ feature; got {engineered}"
     # (b) Both signal columns are referenced by the selected set, and the
     # engineered feature lifts the selected-set AUC far above the near-chance raw-signal baseline. Measured: auc_sel~0.973, auc_base~0.482 (delta ~0.49); floors leave
     # wide margin.
