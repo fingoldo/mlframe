@@ -157,6 +157,9 @@ except Exception as e:
 # Device launches by calling site: the cupy functions that fill a new array (a memset) and the ndarray methods that run a kernel, counted per ``module:function:line``. Not every launch of cupy goes
 # through these (indexing, operators and the numba kernels are not counted), so the table ranks the known loops; ``nvprof --print-gpu-summary`` has the exact totals.
 launches: "dict[str, int]" = collections.defaultdict(int)
+# Depth of wrapped calls on this thread: cupy's own implementations call other wrapped entry points (``copy`` calls ``astype``, ``stack`` calls ``concatenate``), and the site of the inner
+# call is the same caller line, so only the outermost call of a nest is counted.
+_nest = threading.local()
 
 
 def _count_launch(kind: str) -> None:
@@ -166,14 +169,25 @@ def _count_launch(kind: str) -> None:
         launches["%s|%s" % (kind, s)] += 1
 
 
+def _outermost(count: bool, kind: str, call: Any) -> Any:
+    """Run ``call()``, counting it as one launch of ``kind`` when ``count`` and no wrapped call encloses it on this thread."""
+    depth = getattr(_nest, "depth", 0)
+    if count and depth == 0:
+        _count_launch(kind)
+    _nest.depth = depth + 1
+    try:
+        return call()
+    finally:
+        _nest.depth = depth
+
+
 def _wrap_launch_fn(mod: Any, name: str) -> None:
     """Wrap the function ``name`` of ``mod`` so each call is counted as one launch."""
     orig = getattr(mod, name)
 
     def w(*a, **k):
         """Count one launch, then delegate."""
-        _count_launch(name)
-        return orig(*a, **k)
+        return _outermost(True, name, lambda: orig(*a, **k))
 
     setattr(mod, name, w)
 
@@ -184,9 +198,8 @@ def _wrap_launch_method(name: str) -> None:
 
     def w(self, *a, **k):
         """Count one launch (an ``astype`` that returns its input, ``copy=False`` with the same dtype, launches nothing and is not counted), then delegate."""
-        if not (name == "astype" and (k.get("copy") is False or (len(a) > 1 and a[1] is False)) and np.dtype(a[0] if a else k.get("dtype")) == self.dtype):
-            _count_launch("ndarray." + name)
-        return orig(self, *a, **k)
+        noop = name == "astype" and (k.get("copy") is False or (len(a) > 1 and a[1] is False)) and np.dtype(a[0] if a else k.get("dtype")) == self.dtype
+        return _outermost(not noop, "ndarray." + name, lambda: orig(self, *a, **k))
 
     try:
         setattr(cp.ndarray, name, w)
