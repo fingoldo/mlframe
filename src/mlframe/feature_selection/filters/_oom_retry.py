@@ -54,6 +54,9 @@ def room_scale() -> float:
 #: retries still available to the innermost :func:`oom_resilient` call (0 outside one, and in its last attempt)
 _LEFT: ContextVar[int] = ContextVar("mlframe_oom_retries_left", default=0)
 
+#: True inside an :func:`oom_resilient` call: a nested one then makes a single attempt under the enclosing call's scale and retry count instead of its own retry loop
+_ACTIVE: ContextVar[bool] = ContextVar("mlframe_oom_resilient_active", default=False)
+
 
 def reraise_oom(exc: BaseException) -> None:
     """First line of a host-fallback ``except``: raises ``exc`` again when it is an out-of-memory and an enclosing :func:`oom_resilient` call still has an attempt left, so the retry sees it; otherwise returns and the
@@ -64,13 +67,14 @@ def reraise_oom(exc: BaseException) -> None:
 
 def _scaled_attempt(cp: Any, fn: Callable[..., T], scale: float, left: int, args: tuple, kwargs: dict) -> "tuple[bool, T | None]":
     """One call of ``fn`` with the room scale ``scale`` and ``left`` retries after it: ``(True, result)``, or ``(False, None)`` after an out-of-memory (pools released)."""
-    scale_token, left_token = _ROOM_SCALE.set(scale), _LEFT.set(left)
+    scale_token, left_token, active_token = _ROOM_SCALE.set(scale), _LEFT.set(left), _ACTIVE.set(True)
     try:
         return True, fn(*args, **kwargs)
     except cp.cuda.memory.OutOfMemoryError:
         _release_pools(cp)
         return False, None
     finally:
+        _ACTIVE.reset(active_token)
         _LEFT.reset(left_token)
         _ROOM_SCALE.reset(scale_token)
 
@@ -87,12 +91,20 @@ def oom_resilient(fn: Callable[..., T]) -> Callable[..., T]:
             import cupy as cp
         except ImportError:
             return fn(*args, **kwargs)
+        if _ACTIVE.get():
+            # Nested in another oom_resilient call: one attempt under its scale and retry count. Its own loop here multiplied the attempts (4 x 4 device runs, each
+            # sized for a near-full device, before the host fallback) and a fit on a shared GPU sat in these retries for over ten minutes.
+            return fn(*args, **kwargs)
         base, last = room_scale(), len(_WAITS) - 1
         for k, wait in enumerate(_WAITS):
             done, res = _scaled_attempt(cp, fn, base / (2**k), last - k, args, kwargs)
             if done:
                 return res  # type: ignore[return-value]
             time.sleep(wait)
-        return fn(*args, **kwargs)
+        active_token = _ACTIVE.set(True)  # the final attempt: nested calls take their host fallback (no retries are left) instead of retrying on their own
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _ACTIVE.reset(active_token)
 
     return wrapper
