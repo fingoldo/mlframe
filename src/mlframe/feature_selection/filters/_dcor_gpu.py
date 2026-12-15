@@ -56,7 +56,6 @@ _MAX_BLOCK = 256  # widest block the kernel's dynamic partials allow
 _MAX_M = 4096  # shared memory: m doubles + 4 x 256 partials (40 KB at m = 4096)
 _KERNEL: list = []
 _DCOR_DEVICE_MIN_WORK = 1_000_000  # k * m * m pair terms from which the device wins without a tuning-cache measurement (GTX 1050 Ti)
-_DCOR_CODE_VERSION = "dcor_columns_backend-v1"
 
 
 def _dcor_kernel() -> Any:
@@ -141,7 +140,7 @@ def dcor_backend(m: int, k: int) -> str:
             tuner=_run_dcor_sweep,
             axes=["m", "k"],
             fallback={"kernel_choice": fallback},
-            code_version=_DCOR_CODE_VERSION,
+            code_version=_SPEC.code_version(),  # the registry entry's version: the fit's lookup and retune_all read and write one entry
             async_sweep=True,
         )
         if isinstance(res, str):
@@ -182,7 +181,7 @@ def _run_dcor_sweep():
     return list(
         sweep_backend_grid(
             {"cpu": _cpu, "device": _device},
-            {"m": [200, 500, 1000], "k": [8, 100, 400]},
+            {"m": [200, 500, 1000], "k": [8, 100, 400, 1000]},
             _make_inputs,
             reference="cpu",
             repeats=2,
@@ -201,10 +200,11 @@ from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 _SPEC = kernel_tuner(
     kernel_name="dcor_columns_backend",
     variant_fns=(),  # the two backends are timed by the sweep callable
+    extra_fns=(_run_dcor_sweep,),  # the sweep and its grid: an edit of either re-tunes
     tuner=_run_dcor_sweep,
-    axes={"m": [200, 500, 1000], "k": [8, 100, 400]},
+    axes={"m": [200, 500, 1000], "k": [8, 100, 400, 1000]},
     fallback={"kernel_choice": "cpu"},
     gpu_capable=True,
-    salt=2,
+    salt=3,
     cli_label="dcor_columns_backend",
 )
