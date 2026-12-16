@@ -82,3 +82,49 @@ def test_renumber_runs_no_chained_kernel(monkeypatch):
     monkeypatch.undo()
     inv, k = S._dense_renumber_device(cp, cp.asarray(np.array([5, 1, 5, 9, 1], dtype=np.int16)))  # no warp shuffle for 16-bit keys: the chained route
     assert cp.asnumpy(inv).tolist() == [1, 0, 1, 2, 0] and int(k) == 3
+
+
+@pytest.mark.parametrize("epochs", [None, 3])
+def test_epoch_route_reuses_the_state_with_no_memset(monkeypatch, epochs):
+    """The default route reuses the stream's tile statuses across calls of changing shapes (a grown table, rows of one and of many tiles) without a ``cupy.zeros``; the ranks equal the
+    memset route's on every call, also when the epochs wrap every few calls (the state is zeroed on the wrap)."""
+    if epochs is not None:
+        monkeypatch.setattr(D, "_EPOCHS", epochs)
+    shapes = [(100000, 3), (31, 2), (2049, 70), (100000, 1), (7000, 9), (2048, 40), (100000, 3)]
+    want = []
+    monkeypatch.setenv("MLFRAME_DENSE_RANK_EPOCH", "0")
+    for i, (n, w) in enumerate(shapes):
+        want.append(T.device_dense_ranks(cp, _matrix(n, w, i)))
+    monkeypatch.setenv("MLFRAME_DENSE_RANK_EPOCH", "1")
+    real_zeros, real_levels = cp.zeros, D.dense_rank_levels
+    inside, zeros, launches = [False], [], []
+
+    def levels_spy(*a, **k):
+        """Run ``dense_rank_levels``, marking the zeros calls made inside it."""
+        inside[0] = True
+        launches.append(1)
+        try:
+            return real_levels(*a, **k)
+        finally:
+            inside[0] = False
+
+    monkeypatch.setattr(cp, "zeros", lambda *a, **k: (inside[0] and zeros.append(a), real_zeros(*a, **k))[1])
+    monkeypatch.setattr(D, "dense_rank_levels", levels_spy)
+    for _rep in range(2):
+        for i, (n, w) in enumerate(shapes):
+            rk, levels, ok = T.device_dense_ranks(cp, _matrix(n, w, i))
+            np.testing.assert_array_equal(cp.asnumpy(rk), cp.asnumpy(want[i][0]))
+            np.testing.assert_array_equal(levels, want[i][1])
+            np.testing.assert_array_equal(ok, want[i][2])
+    assert launches and not zeros
+
+
+def test_epoch_route_renumber_equals_unique():
+    """The 1-D renumber on the epoch route equals ``cupy.unique``'s inverse and count, called repeatedly on the same stream."""
+    rng = np.random.default_rng(4)
+    for n in (5, 4097, 100000, 17):
+        keys = cp.asarray(rng.integers(0, max(2, n // 3), n).astype(np.int64))
+        got = D.dense_renumber(cp, keys, cp.argsort(keys, kind="stable"))
+        uniq, inv = cp.unique(keys, return_inverse=True)
+        np.testing.assert_array_equal(cp.asnumpy(got[0]), cp.asnumpy(inv.ravel()))
+        assert int(got[1]) == int(uniq.shape[0])

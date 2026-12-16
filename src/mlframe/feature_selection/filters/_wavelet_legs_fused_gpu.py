@@ -20,6 +20,8 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from typing import Any, Optional
 
+import numpy as np
+
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
 
 _SRC = r"""
@@ -51,6 +53,30 @@ extern "C" __global__ void leg_supports(const {REAL}* __restrict__ z, const long
     }
     __syncthreads();
     for (int c = threadIdx.x; c < n_counters; c += blockDim.x) if (sh_counts[c]) atomicAdd(&counts[c], sh_counts[c]);
+}
+// leg_supports of several axes of one length in one launch: grid row y counts axis zs[y] into its own counters (counts + y * n_counters). The levels come from integer bits: with
+// m = floor(z * 2^(max_scale+1)) (exact: a power-of-two scale and a floor), level j's cell is m >> (max_scale+1-j) and its sign slot (the fraction at or above one half) is bit
+// max_scale-j of m, the same cells and slots as the {ACC} floor of every level in leg_supports, with one {ACC} multiply a row instead of one a level.
+extern "C" __global__ void leg_supports_many(const unsigned long long* __restrict__ zs, const long long n, const int max_scale, int* __restrict__ counts) {
+    extern __shared__ int sh_counts[];
+    const int n_counters = 2 * ((1 << (max_scale + 1)) - 1);
+    const {REAL}* __restrict__ z = (const {REAL}*)zs[blockIdx.y];
+    const {ACC} scale = ({ACC})(1LL << (max_scale + 1));
+    for (int c = threadIdx.x; c < n_counters; c += blockDim.x) sh_counts[c] = 0;
+    __syncthreads();
+    for (long long i = blockIdx.x * (long long)blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        const {ACC} zi = z[i];
+        if (!(zi >= 0.0 && zi < 1.0)) continue;
+        const long long m = (long long)floor(zi * scale);
+        for (int j = 0; j <= max_scale; ++j) {
+            const int leg = (1 << j) - 1 + (int)(m >> (max_scale + 1 - j));
+            const int sign_slot = (int)((m >> (max_scale - j)) & 1LL);
+            atomicAdd(&sh_counts[2 * leg + sign_slot], 1);
+        }
+    }
+    __syncthreads();
+    int* out = counts + (long long)blockIdx.y * n_counters;
+    for (int c = threadIdx.x; c < n_counters; c += blockDim.x) if (sh_counts[c]) atomicAdd(&out[c], sh_counts[c]);
 }
 extern "C" __global__ void leg_codes(const {REAL}* __restrict__ z, const long long n, const int* __restrict__ eligible_j, const int* __restrict__ eligible_k, const int n_legs,
                                      long long* __restrict__ tr, long long* __restrict__ va) {
@@ -85,13 +111,28 @@ def launch_leg_supports(cp: Any, z: Any, max_scale: int) -> Any:
 
 def leg_support_counts_many(cp: Any, z_list: list, max_scale: int) -> "list | None":
     """The support counts of several columns with ONE read: ``[(n_legs, 2) host array, ...]`` in the order of ``z_list`` (double precision device axes of one length), or ``None`` when the fused path does not
-    apply (``max_scale`` outside 0..10)."""
+    apply (``max_scale`` outside 0..10).
+
+    Axes of one length are counted by one ``leg_supports_many`` launch into one zeroed buffer. GTX 1050 Ti (66 C, 1746 MHz), 6 axes of 100000 rows, max_scale 6: 201 us on the
+    card against 6 x 128 us of ``leg_supports`` (the integer level bits drop the double floor a level: IPC 2.08 against 0.52, occupancy 0.95, 28 registers); the call 397 us against
+    1040 us. A copy of the counters per warp (2, 4, 8 copies) ran 196 / 204 / 223 us against 190 us for one block copy, so the kernel keeps one."""
     if max_scale < 0 or max_scale > 10 or not z_list:
         return None
     n_legs_all = (1 << (int(max_scale) + 1)) - 1
-    launched = [launch_leg_supports(cp, cp.ascontiguousarray(z, dtype=cp.float64), int(max_scale)) for z in z_list]  # Intentional float64: the device comparison runs at double
-    flat = cp.asnumpy(cp.concatenate(launched))
     width = 2 * n_legs_all
+    zs = [cp.ascontiguousarray(z, dtype=cp.float64) for z in z_list]  # Intentional float64: the device comparison runs at double
+    n = int(zs[0].shape[0])
+    if any(int(z.shape[0]) != n for z in zs) or len(zs) > 65535:
+        flat = cp.asnumpy(cp.concatenate([launch_leg_supports(cp, z, int(max_scale)) for z in zs]))  # axes of different lengths: one launch each
+    else:
+        counts = cp.zeros(len(zs) * width, dtype=cp.int32)  # one memset and one launch for every axis (a memset and a launch per axis and a join before)
+        many = _MODULE_DOUBLE.get(cp).get_function("leg_supports_many")
+        threads = block_size_for(many, dyn_smem=width * 4, work_items=n)
+        blocks = max(1, min(4096, (n + threads - 1) // threads, -(-4096 // len(zs))))
+        ptrs = cp.asarray(np.array([z.data.ptr for z in zs], dtype=np.uint64))
+        many((blocks, len(zs)), (threads,), (ptrs, cp.int64(n), cp.int32(max_scale), counts), shared_mem=width * 4)  # launch-ok: row blocks on x, one grid row per axis
+        flat = cp.asnumpy(counts)
+        del ptrs, zs
     return [flat[k * width : (k + 1) * width].reshape(n_legs_all, 2) for k in range(len(z_list))]
 
 

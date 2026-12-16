@@ -208,6 +208,8 @@ _RECIPES: dict = {
             ("unsigned int", "long long", "long long", "8"),
         )
     ],
+    # the code types ``_column_bounds_gpu`` builds the in-place column min / max for
+    "_column_bounds_gpu.py::_SRC": lambda s: [(dt, _fill(s, **{"{CODE}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "unsigned short", "int", "long long")],
     "_fe_batched_cmi_groups.py::_SEG_COUNT_SRC": lambda s: [("default", _fill(s, **{"{XT}": "long long"}), ())],
     "_fe_batched_mi_cmi.py::_BATCHED_JOINT_ENTROPY_SRC": lambda s: [(xt, _fill(s, **{"{ACC}": "double", "{XT}": xt}), ()) for xt in ("long long", "unsigned char")],
     "_parity_gpu.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],

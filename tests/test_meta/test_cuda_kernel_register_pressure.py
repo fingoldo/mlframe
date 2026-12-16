@@ -85,6 +85,31 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_radii",
         ("float32", "float64"),
     ),
+    "column_bounds_gpu.column_bounds": (
+        "mlframe.feature_selection.filters._column_bounds_gpu",
+        "kernel",
+        ("int8", "int16", "int32", "int64"),
+    ),
+    "cell_moments_kernel.fold_cell_sums_once": (
+        "mlframe.feature_selection.filters._cell_moments_kernel",
+        "kernel_sums_once",
+        ("float64",),
+    ),
+    "family_maxt_gate_device.px_stats_warp": (
+        "mlframe.feature_selection.filters._family_maxt_gate_device",
+        "kernel_px_stats_warp",
+        ("float32", "float64"),
+    ),
+    "qbin_codes_fused_gpu.qbin_edges": (
+        "mlframe.feature_selection.filters._qbin_codes_fused_gpu",
+        "kernel_edges",
+        ("float32", "float64"),
+    ),
+    "fe_batched_cmi_groups.seg_cmi_finish_lut_clear": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish_lut_clear",
+        ("float64",),
+    ),
     "fe_batched_cmi_groups.seg_cmi_finish_lut": (
         "mlframe.feature_selection.filters._fe_batched_cmi_groups",
         "kernel_finish_lut",
@@ -163,6 +188,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "pointwise_mi_gpu.pointwise_gather": (
         "mlframe.feature_selection.filters._pointwise_mi_gpu",
         "kernel",
+        ("float64",),
+    ),
+    "pointwise_mi_gpu.pointwise_gather_clear": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel_gather_clear",
         ("float64",),
     ),
     "pointwise_mi_gpu.pointwise_counts": (
@@ -574,6 +604,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "mlframe.feature_selection.filters._cell_validity_gpu",
         "kernel_finish",
         ("float32", "float64"),
+    ),
+    "pairs_analytic_gpu.analytic_obs_mi_bins_i8_split_once": (
+        "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_analytic_gpu",
+        "kernel_split_once",
+        ("float64",),
     ),
     "pairs_analytic_gpu.minmax_i8": (
         "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_analytic_gpu",

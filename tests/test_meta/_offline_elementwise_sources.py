@@ -45,6 +45,7 @@ _TEMPLATED: dict = {
         {"ctype": "short", "cname": "short"},
     ],
     "feature_selection/filters/_resident_bincount.py::_exact_kernels#0": [{}],
+    "feature_selection/filters/_qbin_codes_fused_gpu.py::_search_kernel#0": [{}],
     "feature_selection/filters/_resident_bincount.py::_exact_kernels#1": [{}],
     "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#0": [
         {"out_ctype": "float", "decl": "float32"},

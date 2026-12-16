@@ -1,4 +1,5 @@
-"""``fold_cell_moments`` forms the (fold, cell) means inside its second pass: the means equal the host-side division bit for bit, the centred moments a numpy count."""
+"""``fold_cell_moments`` forms the (fold, cell) means inside its second pass: the means equal the host-side division bit for bit, the centred moments a numpy count; its first pass
+runs on the stream's zeroed accumulators with no memset (default) or into one zeroed buffer (``MLFRAME_FOLD_SUMS_ONCE=0``)."""
 
 import numpy as np
 import pytest
@@ -40,9 +41,11 @@ def _reference(codes, v, fin, fold, nf, nc):
     return cnt, mean, cm
 
 
+@pytest.mark.parametrize("once", ["1", "0"])
 @pytest.mark.parametrize("n,nf,nc", [(1, 2, 1), (5000, 5, 12), (40000, 10, 30), (20000, 5, 400)])
-def test_moments_match_numpy_and_means_are_the_division(n, nf, nc):
+def test_moments_match_numpy_and_means_are_the_division(n, nf, nc, once, monkeypatch):
     """Shapes on both sides of the shared limit of the in-kernel means (4 * folds * cells doubles): same results either way."""
+    monkeypatch.setenv("MLFRAME_FOLD_SUMS_ONCE", once)
     codes, v, fin, fold = _inputs(n + nf + nc, n, nf, nc)
     out = mod.fold_cell_moments(cp, cp.asarray(codes), cp.asarray(v), cp.asarray(fin), cp.asarray(fold), nf, nc)
     assert out is not None
@@ -71,3 +74,22 @@ def test_the_mean_pass_runs_and_skips_the_host_division(monkeypatch):
     codes, v, fin, fold = _inputs(1, 3000, 5, 12)
     mod.fold_cell_moments(cp, cp.asarray(codes), cp.asarray(v), cp.asarray(fin), cp.asarray(fold), 5, 12)
     assert ran == [True]
+
+
+def test_first_pass_needs_no_memset_and_leaves_its_accumulators_zero(monkeypatch):
+    """Repeated calls of changing shapes on the default route: no ``cupy.zeros``, the counts equal numpy's every time, and the stream's accumulators and arrival counter are zero after each."""
+    from mlframe.feature_selection.filters._zeroed_workspace import zeroed_workspace
+
+    monkeypatch.setenv("MLFRAME_FOLD_SUMS_ONCE", "1")
+    calls = []
+    real = cp.zeros
+    monkeypatch.setattr(cp, "zeros", lambda *a, **k: (calls.append(a), real(*a, **k))[1])
+    for seed, (n, nf, nc) in enumerate(((5000, 5, 12), (300, 3, 40), (40000, 10, 30), (5000, 5, 12))):
+        codes, v, fin, fold = _inputs(seed, n, nf, nc)
+        out = mod.fold_cell_moments(cp, cp.asarray(codes), cp.asarray(v), cp.asarray(fin), cp.asarray(fold), nf, nc)
+        ref_cnt, _m, ref_cm = _reference(codes, v, fin, fold, nf, nc)
+        np.testing.assert_array_equal(cp.asnumpy(out[0]), ref_cnt)
+        np.testing.assert_allclose(cp.asnumpy(out[2]), ref_cm[0], rtol=1e-9, atol=1e-9)
+        assert float(cp.abs(zeroed_workspace(cp, "fold_cell_sums_acc", 1, np.float64)).sum()) == 0.0
+        assert int(zeroed_workspace(cp, "fold_cell_sums_arrivals", 1, np.uint32).sum()) == 0
+    assert not calls

@@ -8,6 +8,8 @@ its running total when known, so a block waits only on tiles that already run) a
 
 from __future__ import annotations
 
+import os
+import threading
 from typing import Any, Optional, Tuple
 
 import numpy as np
@@ -20,7 +22,8 @@ _SRC = r"""
 #define WARPS (THREADS / 32)
 #define TILE (THREADS * ITEMS)
 #define PER_LANE (ITEMS * WARPS / 32)  // ITEMS * WARPS a multiple of 32
-#define VALUE_MASK ((1ULL << 62) - 1ULL)
+#define VALUE_MASK ((1ULL << 40) - 1ULL)  // a status word: 2 flag bits, 22 epoch bits, 40 count bits
+#define EPOCH_MASK (((1ULL << 22) - 1ULL) << 40)
 
 typedef {T} T;
 typedef {I} I;
@@ -32,15 +35,18 @@ template <> __device__ __forceinline__ bool finite_of<double>(double x) { return
 
 // grid (rows * tiles), block THREADS: v (rows, n) of T, order (rows, n) of I the ascending argsort of every row; out (rows, n): out[r, order[r, j]] = the number of positions 0 < i <= j
 // whose sorted value differs from the one before (!=: -0.0 equals +0.0, every NaN differs), the dense rank; count[r] = the last rank + 1, the number of distinct values;
-// nonfinite[r] = 1 when a value of row r is not finite. state (rows * tiles), ticket and nonfinite are zeroed by the caller.
+// nonfinite[r] = 1 when a value of row r is not finite (zeroed by the caller). A tile takes ticket - ticket_base (the ticket counter is never reset: the caller knows how many tickets
+// the launches before took); a status is valid only when it carries this launch's epoch (bits 40..61 of ``epoch``), so the statuses of earlier launches read as unpublished and the
+// state needs no zeroing between launches (epoch 0 with a zeroed state and ticket is the memset route).
 extern "C" __global__ void __launch_bounds__(THREADS) dense_rank_levels(const T* __restrict__ v, const I* __restrict__ order, const long long n, const int tiles,
-                                                                         unsigned long long* state, unsigned int* ticket, O* __restrict__ out, long long* __restrict__ count,
+                                                                         unsigned long long* state, unsigned long long* ticket, const unsigned long long ticket_base,
+                                                                         const unsigned long long epoch, O* __restrict__ out, long long* __restrict__ count,
                                                                          long long* __restrict__ nonfinite) {
     __shared__ unsigned int s_ticket;
     __shared__ int s_warp[ITEMS * WARPS];
     __shared__ long long s_excl;
     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
-    if (tid == 0) s_ticket = atomicAdd(ticket, 1u);  // tiles are taken in ticket order: a tile's predecessors in its row already hold an SM, so the look-back cannot wait on an unscheduled block
+    if (tid == 0) s_ticket = (unsigned int)(atomicAdd(ticket, 1ULL) - ticket_base);  // tiles are taken in ticket order: a tile's predecessors in its row already hold an SM, so the look-back cannot wait on an unscheduled block
     __syncthreads();
     const unsigned int t = s_ticket;
     const long long row = t / (unsigned int)tiles;
@@ -86,16 +92,16 @@ extern "C" __global__ void __launch_bounds__(THREADS) dense_rank_levels(const T*
             volatile unsigned long long* st = state + row * tiles;
             long long excl = 0;
             if (tile == 0) {
-                st[0] = (2ULL << 62) | (unsigned long long)total;
+                st[0] = (2ULL << 62) | epoch | (unsigned long long)total;
             } else {
-                st[tile] = (1ULL << 62) | (unsigned long long)total;  // this tile's own count, published before the look-back so its successors need not wait for it
+                st[tile] = (1ULL << 62) | epoch | (unsigned long long)total;  // this tile's own count, published before the look-back so its successors need not wait for it
                 for (int p = tile - 1;; --p) {
                     unsigned long long s;
-                    do { s = st[p]; } while ((s >> 62) == 0ULL);
+                    do { s = st[p]; } while ((s >> 62) == 0ULL || (s & EPOCH_MASK) != epoch);
                     excl += (long long)(s & VALUE_MASK);
                     if ((s >> 62) == 2ULL) break;  // a running total: nothing before it is needed
                 }
-                st[tile] = (2ULL << 62) | (unsigned long long)(excl + total);
+                st[tile] = (2ULL << 62) | epoch | (unsigned long long)(excl + total);
             }
             s_excl = excl;
         }
@@ -128,6 +134,32 @@ _INDEX_CTYPES = {np.dtype(np.int32): "int", np.dtype(np.int64): "long long"}
 _MODULES: dict = {}
 
 
+#: Epochs a stream's state tells apart (22 bits of a status word); on the wrap the state is zeroed once.
+_EPOCHS = 1 << 22
+_STATES: dict = {}
+_STATE_LOCK = threading.Lock()
+
+
+def _epoch_on() -> bool:
+    """Whether the launches reuse a per-stream state told apart by epochs (default, no memset a call) or zero a fresh state each call (``MLFRAME_DENSE_RANK_EPOCH=0``)."""
+    return os.environ.get("MLFRAME_DENSE_RANK_EPOCH", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _stream_state(cp: Any, slots: int) -> dict:
+    """The tile-status table (at least ``slots`` words), the ticket counter, the tickets taken and the last epoch of the current device and stream; the caller holds ``_STATE_LOCK``
+    from reading the base and the epoch until its launch is queued, so the launches of a stream take their tickets in the order they were given their bases. A grown table is
+    a new zeroed one (its old statuses would carry valid-looking epochs of nothing). The memory is a direct device allocation, not a pool chunk (it outlives any stage's pool)."""
+    key = (int(cp.cuda.Device().id), int(cp.cuda.get_current_stream().ptr))
+    ws = _STATES.get(key)
+    if ws is None or int(ws["state"].shape[0]) < slots:
+        cap = max(int(slots), 1024, 2 * int(ws["state"].shape[0]) if ws is not None else 0)
+        mem = cp.cuda.Memory((cap + 1) * 8)
+        whole = cp.ndarray((cap + 1,), dtype=cp.uint64, memptr=cp.cuda.MemoryPointer(mem, 0))
+        whole.fill(0)
+        ws = _STATES[key] = {"state": whole[:cap], "ticket": whole[cap:], "base": 0, "epoch": 0}
+    return ws
+
+
 def _items_for(rows: int) -> int:
     """Sorted positions a thread: 4 when several rows give parallel look-back chains (1.33 ms against 1.46 for 32 x 100000 float32 rows), 8 for one row, whose single chain the larger tile
     halves (0.142 ms against 0.149 for 100000 int64 keys)."""
@@ -137,10 +169,11 @@ def _items_for(rows: int) -> int:
 def _module(t: str, i: str, o: str, items: int) -> RawModuleCache:
     """The compiled module for value type ``t``, order type ``i``, rank type ``o`` (CUDA names) and ``items`` sorted positions a thread."""
     key = (t, i, o, items)
-    mod = _MODULES.get(key)
-    if mod is None:
-        mod = _MODULES[key] = RawModuleCache(_SRC.replace("{T}", t).replace("{I}", i).replace("{O}", o).replace("{ITEMS}", str(items)))
-    return mod
+    with _STATE_LOCK:
+        mod = _MODULES.get(key)
+        if mod is None:
+            mod = _MODULES[key] = RawModuleCache(_SRC.replace("{T}", t).replace("{I}", i).replace("{O}", o).replace("{ITEMS}", str(items)))
+        return mod
 
 
 def kernel(cp: Any, real: Any = np.float32) -> Any:
@@ -155,22 +188,39 @@ def supports(v: Any, order: Any) -> bool:
 
 def dense_rank_levels(cp: Any, v: Any, order: Any, out: Any, count: Any, nonfinite: Optional[Any] = None) -> None:
     """Write the dense ranks of the rows of ``v`` (``(rows, n)`` C-contiguous) into ``out`` (``(rows, n)`` int32 or int64, C-contiguous) from their argsort ``order``, the number of distinct
-    values of every row into ``count`` (int64, rows) and 1 into the zeroed ``nonfinite`` (int64, rows; ``None``: not kept) for a row holding a non-finite value. One memset and one launch.
+    values of every row into ``count`` (int64, rows) and 1 into the zeroed ``nonfinite`` (int64, rows; ``None``: not kept) for a row holding a non-finite value. One launch (the
+    state of the stream is reused, told apart by an epoch; ``MLFRAME_DENSE_RANK_EPOCH=0``: one memset and one launch).
 
     Profiled (nvprof and interleaved warm timings, GTX 1050 Ti at 1746 MHz, 51 to 59 C): 32 x 100000 float32 rows 1.33 ms against 4.23 ms for the chained finite reduction, value-change
     kernel, cumsum, scatter and top copy; 100000 int64 keys 0.142 ms against 0.168 ms for the run-start kernel, cumsum and scatter. With 8 items a thread the ranks ran at SM efficiency 99.6
     percent, warp efficiency 98.5 percent, occupancy 0.49 (64 registers), 55 percent memory-dependency stalls on the gather of the values through the order and the scatter of the ranks
-    (load efficiency 30 percent, store 13 percent: both scattered by the sort, as in the chained route); no local memory. Forcing 6 or 8 blocks an SM spilled and ran 1.9 to 3.4 times slower."""
+    (load efficiency 30 percent, store 13 percent: both scattered by the sort, as in the chained route); no local memory. Forcing 6 or 8 blocks an SM spilled and ran 1.9 to 3.4 times slower.
+
+    The epoch route (67 C, 1733 MHz; interleaved, medians of 760 calls): 32 x 100000 float32 rows 138 us of host and a 1200 us event span against 212 and 1266 us with the memset,
+    100000 int64 keys 73 and 125 us against 100 and 152; the kernel itself 1.09 ms for the 32 rows at occupancy 0.73, IPC 0.88, SM efficiency 99.7 percent, warp efficiency 96.3
+    percent, 40 registers, no local memory."""
     rows, n = (1, int(v.shape[0])) if v.ndim == 1 else (int(v.shape[0]), int(v.shape[1]))
     if rows == 0 or n == 0:
         return
     items = _items_for(rows)
     tiles = -(-n // (_THREADS * items))
+    ker = _module(_CTYPES[np.dtype(v.dtype)], _INDEX_CTYPES[np.dtype(order.dtype)], "int" if out.dtype == cp.int32 else "long long", items).get(cp).get_function("dense_rank_levels")
+    if _epoch_on():
+        if nonfinite is None:
+            nonfinite = cp.empty(rows, dtype=cp.int64)  # written, never read: no zeroing
+        with _STATE_LOCK:
+            ws = _stream_state(cp, rows * tiles)
+            epoch = ws["epoch"] + 1
+            if epoch >= _EPOCHS:
+                ws["state"].fill(0)  # every status of the stream back to unpublished before the epochs wrap
+                epoch = 1
+            ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), ws["state"], ws["ticket"], np.uint64(ws["base"]), np.uint64(epoch << 40), out, count, nonfinite))
+            ws["epoch"], ws["base"] = epoch, ws["base"] + rows * tiles  # only after the launch was queued: a refused launch took no tickets
+        return
     state = cp.zeros(rows * tiles + 1 + (rows if nonfinite is None else 0), dtype=cp.uint64)  # the tile statuses, the ticket counter and the unkept flags: one memset
     if nonfinite is None:
         nonfinite = state[rows * tiles + 1 :].view(cp.int64)
-    ker = _module(_CTYPES[np.dtype(v.dtype)], _INDEX_CTYPES[np.dtype(order.dtype)], "int" if out.dtype == cp.int32 else "long long", items).get(cp).get_function("dense_rank_levels")
-    ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), state, state[rows * tiles : rows * tiles + 1].view(cp.uint32), out, count, nonfinite))
+    ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), state, state[rows * tiles : rows * tiles + 1], np.uint64(0), np.uint64(0), out, count, nonfinite))
 
 
 def dense_renumber(cp: Any, keys: Any, order: Any) -> "Optional[Tuple[Any, Any]]":

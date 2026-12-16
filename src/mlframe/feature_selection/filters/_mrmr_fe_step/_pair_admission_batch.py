@@ -112,8 +112,7 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
         # support were 2 * (blocks + supports) reductions (a block's bound is the bound of its columns' bounds, the same integers)
         union = sorted({int(c) for _z, cols, _s in blocks for c in cols} | {int(k) for k in keys})
         pos = {c: i for i, c in enumerate(union)}
-        sub = data_dev[:, union]
-        lo_hi = cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)])).astype(np.int64)
+        lo_hi = _union_bounds(cp, data_dev, union)
         lo, hi = lo_hi[0], lo_hi[1]
         bounds = np.array(
             [lo[[pos[int(c)] for c in cols]].min() for _z, cols, _s in blocks]
@@ -141,6 +140,21 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
                 floor[j], mean[j] = _conditional_perm_null(x_j, y, z_h, seed=seeds[j], precomp_cards=(int(k_z), int(k_xz[j]), int(k_yz), int(k_xyz[j])))
         out.append((np.asarray(cmi, dtype=np.float64), floor, mean))  # Intentional float64: statistic vectors
     return out
+
+
+def _union_bounds(cp: Any, data_dev: Any, union: list) -> np.ndarray:
+    """``(2, len(union))`` int64 min and max of the columns ``union`` of the resident codes: read in place by one ``column_bounds`` launch, or (a matrix that kernel does not
+    take) a gather, a min, a max and a stack."""
+    from .._column_bounds_gpu import column_bounds
+
+    if isinstance(data_dev, _ResidentColumns):
+        got = column_bounds(cp, data_dev.dev, [data_dev.position[c] for c in union])
+    else:
+        got = column_bounds(cp, data_dev, union)
+    if got is not None:
+        return got
+    sub = data_dev[:, union]
+    return cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)])).astype(np.int64)
 
 
 def _support_column(data_dev: Any, col: int) -> Any:

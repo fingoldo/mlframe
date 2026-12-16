@@ -76,6 +76,54 @@ extern "C" __global__ void pointwise_gather(const int* __restrict__ codes, const
         out[base + r] = (mask != nullptr && !mask[base + r]) ? 0.0 : table[codes[base + r] * ky + y[r]];
     }
 }
+// pointwise_gather on the stream's zeroed counts (no memset before pointwise_counts): once every chunk block of a column has built its table (``arrivals``, one counter a column, zero on
+// entry), the last one puts the column's counts and its counter back to zero. Otherwise the same table and rows as pointwise_gather.
+// grid (row chunks, columns): the column's table log(joint * n / (px * py)) (0 where the joint count is 0) in shared memory, then out[row] = table[code, class] (0 off the mask)
+extern "C" __global__ void pointwise_gather_clear(const int* __restrict__ codes, const int* __restrict__ y, const bool* __restrict__ mask, int* __restrict__ counts, const long long rows,
+                                            const int n_codes, const int ky, {ACC}* __restrict__ out, unsigned int* __restrict__ arrivals) {
+    extern __shared__ unsigned char smem[];
+    const int cells = n_codes * ky;
+    {ACC}* table = ({ACC}*)smem;
+    {ACC}* px = table + cells;
+    {ACC}* py = px + n_codes;
+    __shared__ {ACC} total;
+    const int col = blockIdx.y;
+    int* c = counts + (long long)col * cells;
+    const int tid = threadIdx.x;
+    for (int k = tid; k < n_codes; k += blockDim.x) {
+        long long s = 0;
+        for (int j = 0; j < ky; ++j) s += c[k * ky + j];
+        px[k] = ({ACC})s;
+    }
+    for (int j = tid; j < ky; j += blockDim.x) {
+        long long s = 0;
+        for (int k = 0; k < n_codes; ++k) s += c[k * ky + j];
+        py[j] = ({ACC})s;
+    }
+    if (tid == 0) {
+        long long s = 0;
+        for (int i = 0; i < cells; ++i) s += c[i];
+        total = ({ACC})s;
+    }
+    __syncthreads();
+    for (int i = tid; i < cells; i += blockDim.x) {
+        const {ACC} joint = ({ACC})c[i];
+        const {ACC} den = px[i / ky] * py[i - (i / ky) * ky];
+        table[i] = joint > 0.0 ? log((joint * total) / (den > 0.0 ? den : 1.0)) : 0.0;
+    }
+    __syncthreads();
+    __shared__ int s_last;
+    if (tid == 0) s_last = (atomicAdd(arrivals + col, 1u) == gridDim.x - 1);  // every block before it has read the counts into its table
+    __syncthreads();
+    if (s_last) {
+        for (int i = tid; i < cells; i += blockDim.x) if (c[i]) c[i] = 0;
+        if (tid == 0) arrivals[col] = 0u;
+    }
+    const long long base = (long long)col * rows;
+    for (long long r = (long long)blockIdx.x * blockDim.x + tid; r < rows; r += (long long)gridDim.x * blockDim.x) {
+        out[base + r] = (mask != nullptr && !mask[base + r]) ? 0.0 : table[codes[base + r] * ky + y[r]];
+    }
+}
 """
 _MODULE = RawModuleCache(render(_SRC, real=np.float32, acc=np.float64))  # Intentional float64: the counts' log ratios are doubles, as _pointwise forms them
 _THREADS = 256
@@ -109,7 +157,13 @@ def pointwise_mi(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Optio
     codes = cp.ascontiguousarray(codes)
     y = cp.ascontiguousarray(y)
     mask_arg = cp.ascontiguousarray(mask) if mask is not None else np.uint64(0)  # a null pointer: every row counts
-    counts = cp.zeros(n_cols * n_codes * ky, dtype=cp.int32)
+    clearing = _counts_workspace_on()
+    if clearing:
+        from ._zeroed_workspace import zeroed_workspace
+
+        counts = zeroed_workspace(cp, "pointwise_counts", n_cols * n_codes * ky, np.int32)  # zero on entry; pointwise_gather_clear leaves it zero
+    else:
+        counts = cp.zeros(n_cols * n_codes * ky, dtype=cp.int32)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
     chunks = max(1, min(-(-rows // _THREADS), -(-(sms * _BLOCKS_PER_SM) // n_cols)))
     mod = _MODULE.get(cp)
@@ -117,5 +171,27 @@ def pointwise_mi(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Optio
         (chunks, n_cols), (_THREADS,), (codes, y, mask_arg, np.int64(rows), np.int32(n_codes), np.int32(ky), counts), shared_mem=n_codes * ky * 4
     )
     out = cp.empty((n_cols, rows), dtype=cp.float64)  # Intentional float64: pointwise MI in double, as _pointwise returns it
-    mod.get_function("pointwise_gather")((chunks, n_cols), (_THREADS,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out), shared_mem=shared)
+    if clearing:
+        arrivals = zeroed_workspace(cp, "pointwise_arrivals", n_cols, np.uint32)
+        kernel_gather_clear(cp)(
+            (chunks, n_cols), (_THREADS,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out, arrivals), shared_mem=shared
+        )
+    else:
+        mod.get_function("pointwise_gather")((chunks, n_cols), (_THREADS,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out), shared_mem=shared)
     return out
+
+
+def _counts_workspace_on() -> bool:
+    """Whether the counts go into the stream's zeroed workspace, cleared by the gather (default), or into a fresh zeroed buffer (``MLFRAME_POINTWISE_WORKSPACE=0``).
+
+    GTX 1050 Ti (62 C, 1733 MHz), 600 interleaved calls: ``pointwise_gather_clear`` 162.4 us on the card against 156.0 us for ``pointwise_gather`` plus a 0.66 us memset (the
+    arrival count adds a barrier a block); the call's event span 348 against 362 us at 30 x 50000 (16 codes, 2 classes) and 226 against 232 us at 8 x 100000, host 133 against
+    149 and 122 against 129 us (no ``cupy.zeros`` on the host)."""
+    import os
+
+    return os.environ.get("MLFRAME_POINTWISE_WORKSPACE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def kernel_gather_clear(cp: Any, real: Any = None) -> Any:
+    """``pointwise_gather_clear``; registry factory."""
+    return _MODULE.get(cp).get_function("pointwise_gather_clear")

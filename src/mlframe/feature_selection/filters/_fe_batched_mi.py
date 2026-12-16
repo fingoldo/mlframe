@@ -270,6 +270,35 @@ void mi_from_counts_col(const int* __restrict__ gcounts, const int K, const int 
     }
     mi_out[c] = mi > 0.0 ? mi : 0.0;
 }
+// mi_from_counts_col on the stream's zeroed counts (no memset before mi_hist_split): the block loads its column's counts into shared memory, putting each counted word back to
+// zero, and thread 0 reduces them with the loops and the order of mi_from_counts_col (the same MI bits). Needs nbins * Ky ints of dynamic shared memory.
+extern "C" __global__
+void mi_from_counts_col_clear(int* __restrict__ gcounts, const int K, const int nbins, const int Ky,
+                              const {ACC} inv_n, {ACC}* __restrict__ mi_out) {
+    extern __shared__ int sc[];
+    int c = blockIdx.x;
+    if (c >= K) return;
+    const int M = nbins * Ky;
+    int* gc = gcounts + (long long)c * M;
+    for (int s = threadIdx.x; s < M; s += blockDim.x) { const int v = gc[s]; sc[s] = v; if (v) gc[s] = 0; }
+    __syncthreads();
+    if (threadIdx.x != 0) return;
+    {ACC} mi = 0.0;
+    for (int xx = 0; xx < nbins; ++xx) {
+        long long rx = 0;
+        for (int yy = 0; yy < Ky; ++yy) rx += sc[xx * Ky + yy];
+        if (rx == 0) continue;
+        {ACC} px = ({ACC})rx * inv_n;
+        for (int yy = 0; yy < Ky; ++yy) {
+            long long nxy = sc[xx * Ky + yy];
+            if (nxy == 0) continue;
+            long long ry = 0;
+            for (int xx2 = 0; xx2 < nbins; ++xx2) ry += sc[xx2 * Ky + yy];
+            mi += ({ACC})nxy * inv_n * log((({ACC})nxy * inv_n) / (px * (({ACC})ry * inv_n)));
+        }
+    }
+    mi_out[c] = mi > 0.0 ? mi : 0.0;
+}
 """
 _MI_FROM_VALUES_KERNEL = None
 _MI_SPLIT_KERNELS = None
@@ -289,6 +318,7 @@ _MI_FROM_VALUES_F32_SRC = (
     .replace("void mi_from_values(", "void mi_from_values_f32(")
     .replace("void mi_hist_split(", "void mi_hist_split_f32(")
     .replace("void mi_from_counts_col(", "void mi_from_counts_col_f32(")
+    .replace("void mi_from_counts_col_clear(", "void mi_from_counts_col_clear_f32(")
 )
 _MI_FROM_VALUES_F32_KERNEL = None
 _MI_SPLIT_F32_KERNELS = None
@@ -328,6 +358,17 @@ from ._fe_batched_mi_mm_values import (  # noqa: F401  -- carved: the Miller-Mad
 )
 
 
+def _split_counts_workspace_on() -> bool:
+    """Whether the split-n MI counts into the stream's zeroed workspace, cleared by its reduce (default), or into a fresh zeroed buffer (``MLFRAME_MI_SPLIT_WORKSPACE=0``).
+
+    GTX 1050 Ti (65 C, 1733 MHz), float32 100000 x 8 and x 32, 10 bins x 2 classes, 600 interleaved calls: ``mi_from_counts_col_clear`` 33.8 us on the card against 37.7 us for
+    ``mi_from_counts_col`` plus a 1.0 us memset (the reduce reads shared memory); event span per call 380 against 414 us at 8 columns, 765 against 811 us at 32, host 214 against
+    226 and 222 against 235 us."""
+    import os
+
+    return os.environ.get("MLFRAME_MI_SPLIT_WORKSPACE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _get_mi_from_values_kernel():
     """Lazy-compile + cache the plug-in ``mi_from_values`` RawKernel (one block per column, f64 X)."""
     global _MI_FROM_VALUES_KERNEL
@@ -342,7 +383,7 @@ def _get_mi_split_kernels(cp):
     global _MI_SPLIT_KERNELS
     if _MI_SPLIT_KERNELS is None:
         mod = cp.RawModule(code=_MI_FROM_VALUES_SRC)
-        _MI_SPLIT_KERNELS = (mod.get_function("mi_hist_split"), mod.get_function("mi_from_counts_col"))
+        _MI_SPLIT_KERNELS = (mod.get_function("mi_hist_split"), mod.get_function("mi_from_counts_col"), mod.get_function("mi_from_counts_col_clear"))
     return _MI_SPLIT_KERNELS
 
 
@@ -361,7 +402,7 @@ def _get_mi_split_f32_kernels(cp):
     global _MI_SPLIT_F32_KERNELS
     if _MI_SPLIT_F32_KERNELS is None:
         mod = cp.RawModule(code=_MI_FROM_VALUES_F32_SRC)
-        _MI_SPLIT_F32_KERNELS = (mod.get_function("mi_hist_split_f32"), mod.get_function("mi_from_counts_col_f32"))
+        _MI_SPLIT_F32_KERNELS = (mod.get_function("mi_hist_split_f32"), mod.get_function("mi_from_counts_col_f32"), mod.get_function("mi_from_counts_col_clear_f32"))
     return _MI_SPLIT_F32_KERNELS
 
 
@@ -452,11 +493,20 @@ def binned_mi_from_values_gpu(
         try:
             S = max(2, min(64, (48 + K - 1) // max(1, K)))
             M = int(nbins) * Ky
-            gcounts = cp.zeros(K * M, dtype=cp.int32)
-            _hist, _mi = _get_mi_split_f32_kernels(cp) if _is_f32 else _get_mi_split_kernels(cp)
+            _hist, _mi, _mi_clear = _get_mi_split_f32_kernels(cp) if _is_f32 else _get_mi_split_kernels(cp)
+            clearing = _split_counts_workspace_on()
+            if clearing:
+                from ._zeroed_workspace import zeroed_workspace
+
+                gcounts = zeroed_workspace(cp, "mi_split_counts", K * M, np.int32)  # zero on entry; mi_from_counts_col_clear leaves it zero
+            else:
+                gcounts = cp.zeros(K * M, dtype=cp.int32)
             hist_threads = block_size_for(_hist, dyn_smem=M * 4, work_items=n)
             _hist((K, S), (hist_threads,), (Xc, E, yv, np.int64(n), np.int32(K), np.int32(int(nbins)), np.int32(Ky), np.int32(S), gcounts), shared_mem=M * 4)
-            _mi((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out))  # launch-ok: only thread 0 of each block works (a ~100-cell serial reduce), the block width has no effect
+            if clearing:
+                _mi_clear((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out), shared_mem=M * 4)  # launch-ok: 32 lanes load and clear the counts, thread 0 reduces
+            else:
+                _mi((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out))  # launch-ok: only thread 0 of each block works (a ~100-cell serial reduce), the block width has no effect
             return mi_out if return_device else np.asarray(cp.asnumpy(mi_out))
         except Exception as exc:
             log_throttle(logger, "mi_split_n_failed", logging.WARNING, "mi split-n launch failed (%s: %s); using the single-launch mi_from_values", type(exc).__name__, exc)

@@ -149,7 +149,60 @@ extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const 
         REM[(long long)col * T + t] = r - acc;
     }
 }
+// radix_pick on a histogram table that must be zero again when the select ends (the zeroed workspace of the stream): a block whose histogram row is its own (per_column_row 0) puts
+// each counted word back to zero as it loads it, and the blocks together clear the CLR words (the per-column rows an earlier select read; a later launch runs after that select ended).
+extern "C" __global__ void radix_pick_clear(unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB,
+                                            const int per_column_row, unsigned int* __restrict__ CLR, const long long clr_n) {
+    __shared__ long long part[128];
+    __shared__ unsigned int sh[2048];
+    const int t = blockIdx.x, col = blockIdx.y;
+    unsigned int* h = H + (per_column_row ? (long long)col : (long long)col * T + t) * NB;
+    const long long r = R[(long long)col * T + t];
+    const int per = NB / 128;
+    for (int i = threadIdx.x; i < NB; i += 128) { const unsigned int c = h[i]; sh[i] = c; if (c && !per_column_row) h[i] = 0u; }  // the second and third digit rows are mostly empty: store only where counted
+    for (long long i = ((long long)blockIdx.y * gridDim.x + blockIdx.x) * 128 + threadIdx.x; i < clr_n; i += (long long)gridDim.x * gridDim.y * 128) CLR[i] = 0u;
+    __syncthreads();
+    long long s = 0;
+    for (int k = 0; k < per; ++k) s += sh[threadIdx.x * per + (k + threadIdx.x) % per];
+    part[threadIdx.x] = s;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        long long acc = 0;
+        int owner = 128;
+        for (int j = 0; j < 128; ++j) {
+            if (acc + part[j] > r) { owner = j; break; }
+            acc += part[j];
+        }
+        int bin = NB;
+        if (owner < 128) {
+            for (int k = 0; k < per; ++k) {
+                const long long c = sh[owner * per + k];
+                if (acc + c > r) { bin = owner * per + k; break; }
+                acc += c;
+            }
+        }
+        BIN[(long long)col * T + t] = bin;
+        REM[(long long)col * T + t] = r - acc;
+    }
+}
 """
+
+#: Words of the radix histograms (``cb * (2048 + T * 3072)``) up to which a select runs on the stream's zeroed workspace, its picks clearing what they read (no memset); a larger table
+#: takes a zeroed allocation of its own, so the workspace kept for the stream stays at most 4 MB.
+_RADIX_WORKSPACE_WORDS = 1 << 20
+
+
+def _radix_workspace_on() -> bool:
+    """Whether a small select runs on the stream's self-clearing histogram workspace (default) or zeroes its own tables (``MLFRAME_RADIX_WORKSPACE=0``).
+
+    GTX 1050 Ti (68 C, 1733 MHz), 8 and 32 float32 rows of 100000 values, 9 ranks, 600 interleaved calls: the self-clearing picks spent 48.1 ms on the card against 39.6 ms of
+    plain picks and 12.4 ms of memsets (about 6.5 us less a call, and one memset less); host time 526 against 528 us and 571 against 571 us. Clearing every word of the digit
+    rows rather than the counted ones cost 4 to 20 us a call more than the memset.
+    """
+    import os
+
+    return os.environ.get("MLFRAME_RADIX_WORKSPACE", "1").strip().lower() not in ("0", "false", "off", "no")
+
 
 #: the radix kernels keep one chain link per rank in shared memory
 _RADIX_MAX_RANKS = 512
@@ -168,30 +221,43 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
     # the histograms use fixed shared tables and a grid-stride loop: any block width gives the same counts, so each launch takes its own from the device
     t1, t2, t3 = (block_size_for(k, work_items=n) for k in (hist1, hist2, hist3))
 
-    pick = mod.get_function("radix_pick")
+    words = cb * 2048 + cb * T * (2048 + 1024)
+    self_clearing = words <= _RADIX_WORKSPACE_WORDS and _radix_workspace_on()
+    pick = mod.get_function("radix_pick_clear" if self_clearing else "radix_pick")
 
-    def select(h, rank, per_column_row: bool, nb: int):
-        """``(bin, rank left within the bin)`` of every (column, rank) of the histograms ``h``, one launch."""
+    def select(h, rank, per_column_row: bool, nb: int, clear: Any = None):
+        """``(bin, rank left within the bin)`` of every (column, rank) of the histograms ``h``, one launch; on the workspace the pick also clears its own rows and the ``clear`` view."""
         bins = cp.empty((cb, T), dtype=cp.int32)
         left = cp.empty((cb, T), dtype=cp.int64)
-        pick(
-            (T, cb), (128,), (h, rank, bins, left, np.int32(T), np.int32(nb), np.int32(1 if per_column_row else 0))
-        )  # launch-ok: 128 threads scan 16 bins each, the block is fixed by the kernel
+        args = (h, rank, bins, left, np.int32(T), np.int32(nb), np.int32(1 if per_column_row else 0))
+        if self_clearing:
+            args += (clear if clear is not None else h, np.int64(0 if clear is None else clear.size))
+        pick((T, cb), (128,), args)  # launch-ok: 128 threads scan 16 bins each, the block is fixed by the kernel
         return bins, left
 
-    # the three histograms are views of one zeroed buffer: one memset instead of three (they are all alive until the last select anyway)
-    hbuf = cp.zeros(cb * 2048 + cb * T * (2048 + 1024), dtype=cp.uint32)
-    h1 = hbuf[: cb * 2048].reshape(cb, 2048)
-    hist1((min(64, (n + t1 - 1) // t1), cb), (t1,), (v_dev, np.int64(n), h1))
-    bin1, r1 = select(h1, cp.ascontiguousarray(cp.broadcast_to(w[None, :], (cb, T))), True, 2048)  # (cb, T): first bin whose running count passes the rank
+    if self_clearing:
+        from ._zeroed_workspace import zeroed_workspace
 
-    h2 = hbuf[cb * 2048 : cb * 2048 + cb * T * 2048].reshape(cb, T, 2048)
-    hist2((min(64, (n + t2 - 1) // t2), cb), (t2,), (v_dev, np.int64(n), bin1, np.int32(T), h2))
-    bin2, r2 = select(h2, r1, False, 2048)
+        hbuf = zeroed_workspace(cp, "radix_hist", words, np.uint32)[:words]  # zero on entry; the three picks leave it zero
+    else:
+        # the three histograms are views of one zeroed buffer: one memset instead of three (they are all alive until the last select anyway)
+        hbuf = cp.zeros(words, dtype=cp.uint32)
+    try:
+        h1 = hbuf[: cb * 2048].reshape(cb, 2048)
+        hist1((min(64, (n + t1 - 1) // t1), cb), (t1,), (v_dev, np.int64(n), h1))
+        bin1, r1 = select(h1, cp.ascontiguousarray(cp.broadcast_to(w[None, :], (cb, T))), True, 2048)  # (cb, T): first bin whose running count passes the rank
 
-    h3 = hbuf[cb * 2048 + cb * T * 2048 :].reshape(cb, T, 1024)
-    hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), bin1, bin2, np.int32(T), h3))
-    bin3, _ = select(h3, r2, False, 1024)
+        h2 = hbuf[cb * 2048 : cb * 2048 + cb * T * 2048].reshape(cb, T, 2048)
+        hist2((min(64, (n + t2 - 1) // t2), cb), (t2,), (v_dev, np.int64(n), bin1, np.int32(T), h2))
+        bin2, r2 = select(h2, r1, False, 2048, clear=h1)  # the per-column rows of the first select are read: this pick clears them
+
+        h3 = hbuf[cb * 2048 + cb * T * 2048 :].reshape(cb, T, 1024)
+        hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), bin1, bin2, np.int32(T), h3))
+        bin3, _ = select(h3, r2, False, 1024)
+    except BaseException:
+        if self_clearing:
+            hbuf.fill(0)  # a select cut short leaves counts behind: the workspace must be zero for the next call
+        raise
 
     if _join_fused_on():
         return _join_kernel(cp)(bin1, bin2, bin3)  # one launch: the three digits joined and mapped back from the sortable key to the float

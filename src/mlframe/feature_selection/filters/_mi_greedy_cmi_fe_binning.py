@@ -71,8 +71,13 @@ def _sync_free_qbin_codes(cp, xd, nbins: int):
     # faster than cp.sort). The content-keyed code cache below (resident_qbin_codes) removes the sort ENTIRELY on the ~half of calls that re-bin an already-seen
     # column - a strictly larger, sync-free, bit-identical win than shaving a partial-sort constant off every call. Keep the simple full sort here.
     n = int(xd.size)
-    qs = cp.linspace(0.0, 100.0, int(nbins) + 1)
     xs = device_sort(xd.ravel())
+    from ._qbin_codes_fused_gpu import qbin_codes_fused
+
+    fused = qbin_codes_fused(cp, xd.ravel(), xs, int(nbins))  # the edges in one block and the search in one launch: the same codes as the cupy chain below, which stays for other dtypes
+    if fused is not None:
+        return fused
+    qs = cp.linspace(0.0, 100.0, int(nbins) + 1)
     pos = qs / 100.0 * (n - 1)
     lo = cp.floor(pos).astype(cp.int64)
     hi = cp.minimum(lo + 1, n - 1)
