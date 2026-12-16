@@ -283,7 +283,8 @@ def test_grand_fused_pair_mi_bit_identical_to_cpu():
     assert int(np.argmax(gf)) == int(np.argmax(ref))
 
 
-def test_grand_fusion_fused_bit_identical_to_nonfused():
+@pytest.mark.parametrize("relaxed", ["0", "1"])
+def test_grand_fusion_fused_bit_identical_to_nonfused(relaxed, monkeypatch):
     """GRAND FUSION (never materialise (n,K)): the fully-fused histogram path must produce the SAME noise-gated MI as the non-fused grand_fused_pair_mi (same
     percentile edges -> same codes -> same counts), so the FE selection is preserved while the (n,K) float/codes/disc/d_base are eliminated.
 
@@ -296,12 +297,18 @@ def test_grand_fusion_fused_bit_identical_to_nonfused():
     regression: with ``use_su=True`` (which the resident kernel does not support, so it still takes the
     old CPU-bit-exact route unchanged) maxdiff is 0.0 exactly. This mirrors the project's documented FE/ MRMR exception (selection-equivalence, not bit-identical
     MI, is the bar for GPU-resident entropy reduction -- see e.g. ``_pairs_dispatch.py``'s resident gate, verified maxdiff ~1e-18 there). Argmax match is still
-    required (selection-bearing)."""
+    required (selection-bearing).
+
+    CRIT DTYPE (2026-12-16): under the default ``MLFRAME_CRIT_DTYPE_RELAXED`` the non-fused leg returns its MI in float32 (the crit dtype; every value is a float32 number), while the fused kernel
+    returns double, so the two differ by the float32 rounding of the output (measured 5.4e-8 relative, argmax equal). Strict (``=0``) keeps the 1e-9 bar (measured 2.8e-14). Both modes are run.
+    """
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import (
         grand_fused_pair_mi,
         grand_fused_pair_mi_fused,
     )
+
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", relaxed)
 
     rng = np.random.default_rng(1)
     n = 40_000
@@ -326,7 +333,13 @@ def test_grand_fusion_fused_bit_identical_to_nonfused():
             _os.environ["MLFRAME_FE_GPU_GRAND_FUSION"] = prev
     _, fused = grand_fused_pair_mi_fused(a, b, yc, yc, fy, nbins=20, npermutations=25)
 
-    np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
+    fused, nonfused = np.asarray(fused, dtype=np.float64), np.asarray(nonfused, dtype=np.float64)
+    if relaxed == "1":
+        # the non-fused MI is in the float32 crit dtype: each value is a float32 number, and the fused double values round to within one float32 step of it
+        np.testing.assert_array_equal(nonfused, nonfused.astype(np.float32).astype(np.float64))
+        np.testing.assert_allclose(fused, nonfused, rtol=2.0 * np.finfo(np.float32).eps, atol=1e-12)
+    else:
+        np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
     assert int(np.argmax(fused)) == int(np.argmax(nonfused))
 
 

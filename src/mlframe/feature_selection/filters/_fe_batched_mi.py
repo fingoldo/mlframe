@@ -712,7 +712,9 @@ def _device_label_codes(cp: Any, y: Any, n: int) -> Any:
     else:
         from ._fe_resident_operands import resident_code_operand
 
-        dy = resident_code_operand(np.asarray(y).ravel(), "cmi_y")
+        # a 1-D host array goes in as it is: the memo matches the array object, and a ravel view is a new object on every call (the memo never hit, each call scanned, hashed and cast)
+        y_codes = y if isinstance(y, np.ndarray) and y.ndim == 1 else np.asarray(y).ravel()
+        dy = resident_code_operand(y_codes, "cmi_y", keep_wide=True)  # read only: the cast is kept with the memo entry
     if int(dy.size) != n:
         raise ValueError("batched_cmi_gpu: y has %d rows but x_cols has %d" % (int(dy.size), n))
     return dy

@@ -85,6 +85,21 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_radii",
         ("float32", "float64"),
     ),
+    "fe_batched_cmi_groups.seg_cmi_finish_lut": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish_lut",
+        ("float64",),
+    ),
+    "fe_batched_cmi_groups.seg_cmi_finish": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish",
+        ("float64",),
+    ),
+    "cmi_null_strata_gpu.strata_cmi_assemble": (
+        "mlframe.feature_selection.filters._cmi_null_strata_gpu",
+        "kernel_assemble",
+        ("float64",),
+    ),
     "cmi_null_strata_gpu.strata_xy_entropy_rows": (
         "mlframe.feature_selection.filters._cmi_null_strata_gpu",
         "kernel_rows",
