@@ -838,20 +838,20 @@ def _get_radix_select_f32_bsearch_kernel():
 # KTC-tuned per host (the sweep probe forces a choice via this override; the production launch reads the per-host tuned variant). Both produce BIT-IDENTICAL order
 # statistics (the binary search only changes HOW a row finds its window) -> the sweep ranks by WALL only and the base stays the fallback on any compile/launch
 # failure. f64 is unaffected.
-_RADIX_F32_VARIANT_OVERRIDE: str | None = None  # "linear" / "bsearch" set by the KTC sweep probe; None -> per-host KTC
+_RADIX_F32_VARIANT_OVERRIDE: str | None = None  # "linear" / "bsearch" / "v3" / "v5" set by the KTC sweep probe; None -> per-host KTC
 
 
 def _resolve_radix_f32_variant(n: int) -> str:
-    """Which f32 radix-select variant to launch: the sweep override when active, else the per-host KTC-tuned choice ("linear" / "bsearch" / "v3"; falls back to "v3" -
-    the measured-fastest default - on lookup failure). All three are bit-identical in the produced order statistics."""
+    """Which f32 radix-select variant to launch: the sweep override when active, else the per-host KTC-tuned choice ("linear" / "bsearch" / "v3" / "v5"; falls back to
+    "v5", the measured-fastest default, on lookup failure). All four are bit-identical in the produced order statistics."""
     if _RADIX_F32_VARIANT_OVERRIDE is not None:
         return str(_RADIX_F32_VARIANT_OVERRIDE)
     try:
         from ._gpu_resident_radix_ktc import radix_select_f32_variant
         return str(radix_select_f32_variant(int(n)))
     except Exception:
-        logging.getLogger(__name__).warning("radix-select f32 variant KTC lookup failed; using fixed default 'v3'", exc_info=True)
-        return "v3"
+        logging.getLogger(__name__).warning("radix-select f32 variant KTC lookup failed; using fixed default 'v5'", exc_info=True)
+        return "v5"
 
 
 def _get_radix_select_f32_dispatch(n: int):
@@ -859,6 +859,8 @@ def _get_radix_select_f32_dispatch(n: int):
     and it compiles, else the binary-search variant, else the base linear-scan kernel; each falls back to the previous on a compile failure - all three produce
     bit-identical order statistics."""
     variant = _resolve_radix_f32_variant(n)
+    if variant == "v5":
+        variant = "v3"  # the compaction kernel takes a scratch buffer and is launched by ``launch_radix_f32_select``; a kernel object stands in with v3
     if variant == "v3":
         try:
             return _get_radix_select_f32_v3_kernel()

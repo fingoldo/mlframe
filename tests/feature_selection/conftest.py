@@ -92,6 +92,7 @@ def _reset_fe_module_memos_between_tests():
         ("mlframe.feature_selection.filters._dense_rank_levels_gpu", ("_STATES",)),
         ("mlframe.feature_selection.filters._cell_moments_kernel", ("_FOLD_ONCE",)),
         ("mlframe.feature_selection.filters._code_range_gpu", ("_MODULES",)),
+        ("mlframe.feature_selection.filters._pair_mi_perm_cuda_bin", ("_KERNELS_WARP",)),
         ("mlframe.feature_selection.filters._cmi_null_strata_wide_gpu", ("_LONG_CACHE",)),
         ("mlframe.feature_selection.filters._fe_plan._machines", ("_LINK",)),
         ("mlframe.feature_selection.filters._gain_stats_codes_gpu", ("_CODES_MEMO",)),

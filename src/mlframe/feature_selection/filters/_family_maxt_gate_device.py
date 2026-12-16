@@ -341,6 +341,26 @@ def _multi_layout(cp: Any, parts: "list", n: int) -> "tuple | None":
     return _C_TYPES[parts[0].dtype], cp.asarray(ptrs), cp.asarray(ld), cp.asarray(bstart), widths
 
 
+#: words a thread of ``pack_bins_multi_wpt`` packs: the ``WPT`` default of ``_batch_mi_noise_gate_bits._PACK_SRC``
+_PACK_WPT = 4
+
+
+def _pack_wpt_on() -> bool:
+    """Whether a family's bit sets are packed by ``pack_bins_multi_wpt`` (``_PACK_WPT`` words a thread, one px atomic a bin a thread; default) or the kept
+    ``pack_bins_multi`` (a word a thread, one px atomic a bin a word; ``MLFRAME_PACK_WPT=0``).
+
+    GTX 1050 Ti (66 C, 1746 MHz), 100000 rows, 180 int8 columns in 30 batches, 10 bins: 1495 us a call against 1806 us (2 words 1535, 8 1516, 16 1613, 32 1811);
+    atomic transactions 227562 against 909666. Both read at 15% load efficiency (a lane walks the rows of its column): that, not the atomics, bounds the pack.
+
+    Tried and not kept: staging a tile (up to 32 columns of one batch, the rows of a group of words) in shared memory first. Loads reached 95% efficiency, but on
+    these 3- to 12-column batches the kernel ran 1939 to 2612 us (stage 4 to 16 KB, 128 or 256 threads, bank-skewed word blocks, four loads in flight): a block
+    cannot overlap its load and pack phases, and 64 registers a thread keep occupancy near 0.4.
+    """
+    import os
+
+    return os.environ.get("MLFRAME_PACK_WPT", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _colmax_cap_on() -> bool:
     """Whether the level counts of a family and their maximum come from ``colmax_rows_cap`` (rows split over the blocks; default) or from the kept ``colmax_multi`` (a thread a
     column) and a reduction (``MLFRAME_COLMAX_CAP=0``)."""
@@ -436,11 +456,12 @@ class _FamilyOnDevice:
             px = cp.zeros((kg, cap), dtype=cp.int64)
             if layout is not None:
                 # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
+                _wpt = _PACK_WPT if _pack_wpt_on() else 1  # words a thread packs (the bin counts reach px once per WPT words)
                 for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
-                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi")
+                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi_wpt" if _wpt > 1 else "pack_bins_multi")
                     _bb = block_size_for(_pack_multi, work_items=kg)
                     _pack_multi(
-                        ((kg + _bb - 1) // _bb, words),
+                        ((kg + _bb - 1) // _bb, -(-words // _wpt)),
                         (_bb,),
                         (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
                     )

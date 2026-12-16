@@ -97,7 +97,8 @@ def _order_statistics_rows(cp, xd, n: int, nbins: int):
     if os.environ.get("MLFRAME_QBIN_BLOCK_RADIX", "1").strip() == "0" or xd.dtype not in (cp.float32, cp.float64) or not xd.flags.c_contiguous or n < 1:  # Intentional float64: the quantile-bin block kernel reads float32 or float64 columns
         return None
     try:
-        from ._gpu_resident_select_kernels import _RADIX_SELECT_MAXR, _RADIX_STATIC_SHARED_BYTES, _get_radix_select_f32_dispatch, _get_radix_select_kernel, _resolve_radix_threads
+        from ._gpu_resident_select import launch_radix_f32_select
+        from ._gpu_resident_select_kernels import _RADIX_SELECT_MAXR, _RADIX_STATIC_SHARED_BYTES, _get_radix_select_kernel, _resolve_radix_threads
 
         pos = np.linspace(0.0, 1.0, nbins + 1) * (n - 1)  # the same positions as the device expression above
         lo = np.floor(pos).astype(np.int64)
@@ -110,9 +111,11 @@ def _order_statistics_rows(cp, xd, n: int, nbins: int):
             return None
         k = int(xd.shape[0])
         osv = cp.empty((R, k), dtype=xd.dtype)
-        is_f32 = xd.dtype == cp.float32
-        ker = _get_radix_select_f32_dispatch(n) if is_f32 else _get_radix_select_kernel(False)
-        ker((k,), (_resolve_radix_threads(n),), (xd, np.int64(n), np.int32(k), cp.asarray(uniq, dtype=cp.int64), np.int32(R), osv), shared_mem=shmem)
+        ranks_g = cp.asarray(uniq, dtype=cp.int64)
+        if xd.dtype == cp.float32:
+            launch_radix_f32_select(cp, xd, n, k, ranks_g, R, osv, _resolve_radix_threads(n), shmem)
+        else:
+            _get_radix_select_kernel(False)((k,), (_resolve_radix_threads(n),), (xd, np.int64(n), np.int32(k), ranks_g, np.int32(R), osv), shared_mem=shmem)
         row = {int(r): i for i, r in enumerate(uniq)}
         lo_rows = cp.asarray([row[int(v)] for v in lo], dtype=cp.int64)
         hi_rows = cp.asarray([row[int(v)] for v in hi], dtype=cp.int64)

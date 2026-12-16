@@ -18,9 +18,9 @@ class TestNoKtcEntryFallsBackToHistoricalDefault:
         assert radix_ktc.radix_select_threads(100_000) == radix_ktc._RADIX_THREADS_DEFAULT == 512
 
     def test_radix_select_f32_variant_falls_back_when_spec_is_none(self, monkeypatch):
-        """spec=None -> the historical 'v3' variant."""
+        """spec=None -> the measured-fastest 'v5' variant (the compaction kernel)."""
         monkeypatch.setattr(radix_ktc, "_RADIX_F32_VARIANT_SPEC", None)
-        assert radix_ktc.radix_select_f32_variant(100_000) == radix_ktc._RADIX_F32_VARIANT_DEFAULT == "v3"
+        assert radix_ktc.radix_select_f32_variant(100_000) == radix_ktc._RADIX_F32_VARIANT_DEFAULT == "v5"
 
     def test_radix_select_threads_falls_back_when_choose_raises(self, monkeypatch):
         """A .choose() lookup failure must be swallowed, not propagated, and fall back to the default."""

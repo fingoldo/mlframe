@@ -44,8 +44,8 @@ def test_radix_select_threads_returns_int_and_defaults_safely():
         assert n == rx._RADIX_THREADS_DEFAULT
 
 
-def test_radix_select_f32_variant_fallback_choice_is_v3():
-    """Pre-sweep / no-cache fallback returns the historical default f32 variant ('v3')."""
+def test_radix_select_f32_variant_fallback_choice_is_v5():
+    """Pre-sweep / no-cache fallback returns the measured-fastest f32 variant ('v5', the compaction kernel)."""
     assert rx._radix_f32_variant_fallback_choice(100_000) == rx._RADIX_F32_VARIANT_DEFAULT
 
 

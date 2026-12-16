@@ -51,6 +51,9 @@ _PACK_SRC = r"""
 #ifndef B0
 #define B0 0
 #endif
+#ifndef WPT
+#define WPT 4
+#endif
 // coalescing-ok: the strided access is the per-column bin count px[kl * CAP + a], updated once per bin after the word loop: CAP atomics per thread against CAP times words coalesced bit-set writes
 extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long long n, const int k_total, const int k0, const int kg, const int words,
                                      const int kout, const int o0, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
@@ -74,6 +77,38 @@ extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long l
         bits[((long long)(a + B0) * words + w) * kout + o0 + kl] = acc[a];  // kout columns per bit-set row, this launch fills columns o0 .. o0 + kg
         atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a + B0], (unsigned long long)__popcll(acc[a]));
     }
+}
+// pack_bins with WPT words a thread: the bin counts of a column's words add up in registers and reach px in one atomicAdd a bin a thread (pack_bins made one a bin a word)
+// coalescing-ok: as pack_bins, lanes read adjacent columns of one row and write adjacent bit-set words; px takes one atomicAdd a bin a thread
+extern "C" __global__ void pack_bins_wpt(const {DT}* __restrict__ disc, const long long n, const int k_total, const int k0, const int kg, const int words,
+                                         const int kout, const int o0, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
+    const int kl = blockIdx.x * blockDim.x + threadIdx.x;
+    if (kl >= kg) return;
+    const int col = k0 + kl;
+    unsigned int cnt[CAPT];
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a) cnt[a] = 0u;
+    const int w_end = min(words, (int)(blockIdx.y + 1) * WPT);
+    for (int w = blockIdx.y * WPT; w < w_end; ++w) {
+        unsigned long long acc[CAPT];
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
+        const long long r0 = (long long)w * 64;
+        const int rows = (int)min(64LL, n - r0);
+        for (int r = 0; r < rows; ++r) {
+            const int code = (int)disc[(r0 + r) * k_total + col];
+            #pragma unroll
+            for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
+        }
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) {
+            bits[((long long)(a + B0) * words + w) * kout + o0 + kl] = acc[a];
+            cnt[a] += (unsigned int)__popcll(acc[a]);
+        }
+    }
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a)
+        if (cnt[a]) atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a + B0], (unsigned long long)cnt[a]);
 }
 extern "C" __global__ void pack_cls(const int* __restrict__ y_all, const long long n, const int words, const int n_y,
                                     unsigned long long* __restrict__ cls, long long* __restrict__ cnt) {
@@ -156,6 +191,43 @@ extern "C" __global__ void colmax_multi(const unsigned long long* __restrict__ p
     }
     m0 = m1 > m0 ? m1 : m0; m2 = m3 > m2 ? m3 : m2; m0 = m2 > m0 ? m2 : m0;
     out[g] = (long long)m0 + 1;  // the level count: one more than the largest code
+}
+// coalescing-ok: as pack_bins_multi, lanes read adjacent columns of a batch row and write adjacent bit-set words; px takes one atomicAdd a bin a thread
+// pack_bins_multi with WPT words a thread: the bin counts of a column's words add up in registers and reach px in one atomicAdd a bin a thread (pack_bins_multi made one a
+// bin a word: 100000 rows, 180 columns of 10 bins were 2.8 million atomics on 1800 counters)
+extern "C" __global__ void pack_bins_multi_wpt(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ ld, const int* __restrict__ bstart, const int nb, const long long n,
+                                               const int words, const int g0, const int kg, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
+    const int kl = blockIdx.x * blockDim.x + threadIdx.x;
+    if (kl >= kg) return;
+    const int g = g0 + kl;
+    const int b = batch_of(bstart, nb, g);
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long ldb = ld[b];
+    const int col = g - bstart[b];
+    unsigned int cnt[CAPT];
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a) cnt[a] = 0u;
+    const int w_end = min(words, (int)(blockIdx.y + 1) * WPT);
+    for (int w = blockIdx.y * WPT; w < w_end; ++w) {
+        unsigned long long acc[CAPT];
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
+        const long long r0 = (long long)w * 64;
+        const int rows = (int)min(64LL, n - r0);
+        for (int r = 0; r < rows; ++r) {
+            const int code = (int)disc[(r0 + r) * ldb + col];
+            #pragma unroll
+            for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
+        }
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) {
+            bits[((long long)(a + B0) * words + w) * kg + kl] = acc[a];
+            cnt[a] += (unsigned int)__popcll(acc[a]);
+        }
+    }
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a)
+        if (cnt[a]) atomicAdd((unsigned long long*)&px[(long long)kl * CAP + a + B0], (unsigned long long)cnt[a]);
 }
 // colmax_multi read every column by one thread walking all n rows (k threads in all: 180 columns kept 6 SMs at about 3 GB/s). colmax_rows_cap splits the rows: block
 // (x, b) reads row chunk x of batch b, its lanes laid over (row, column) so that neighbouring lanes read neighbouring codes of a row (a batch of w <= blockDim columns
