@@ -81,6 +81,9 @@ def _reset_fe_module_memos_between_tests():
         ("mlframe.feature_selection.filters._gpu_resident_extval", ("_STACKED_EXT",)),
         ("mlframe.feature_selection.filters._cmi_null_strata_wide_gpu", ("_LONG_CACHE",)),
         ("mlframe.feature_selection.filters._fe_plan._machines", ("_LINK",)),
+        ("mlframe.feature_selection.filters._gain_stats_codes_gpu", ("_CODES_MEMO",)),
+        ("mlframe.feature_selection.filters._feature_engineering_pairs._pairs_sufficiency_gpu", ("_SHARED",)),
+        ("mlframe.feature_selection.filters._batch_mi_noise_gate_bits", ("_GATE_MEMO",)),
     ):
         mod = sys.modules.get(mod_name)
         if mod is None:

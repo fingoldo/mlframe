@@ -20,10 +20,9 @@ import numpy as np
 from mlframe.feature_selection.cv_policy import get_cv_policy
 
 from mlframe.feature_selection.filters._mrmr_fit_impl._friend_graph_and_redundancy._heldout_gate import (
-    build_heldout_incr_probe,
+    LazyHeldoutProbe,
     candidate_values,
     coerce_gate_target,
-    selected_design_columns,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,11 +46,12 @@ def _readd_adaptive_fourier_legs(self, *, X, cols, data, selected_vars, _eng_con
         _cols_index = {c: i for i, c in enumerate(cols)}
         _sv_set = set(selected_vars)
         _y_gate_af = coerce_gate_target(_y_np, data.shape[0])
-        _af_probe = build_heldout_incr_probe(
+        _af_probe = LazyHeldoutProbe(  # built on its first call: the selected columns are read only when a column is tested
+            X=X,
+            cols=cols,
+            selected_vars=selected_vars,
+            eng_continuous_snapshot=_eng_continuous_snapshot,
             y_gate=_y_gate_af,
-            sel_value_cols=selected_design_columns(
-                X=X, cols=cols, selected_vars=selected_vars, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_gate_af
-            ),
             random_seed=getattr(self, "random_seed", 0),
             cv_policy=get_cv_policy(self),
         )
@@ -123,11 +123,12 @@ def _readd_missingness_indicators(self, *, X, cols, data, selected_vars, _eng_co
         _sv_set = set(selected_vars)
         _sel_names_now = {cols[i] for i in selected_vars if 0 <= i < len(cols)}
         _y_gate_mi = coerce_gate_target(_y_np, data.shape[0])
-        _miss_probe = build_heldout_incr_probe(
+        _miss_probe = LazyHeldoutProbe(  # built on its first call: the selected columns are read only when a column is tested
+            X=X,
+            cols=cols,
+            selected_vars=selected_vars,
+            eng_continuous_snapshot=_eng_continuous_snapshot,
             y_gate=_y_gate_mi,
-            sel_value_cols=selected_design_columns(
-                X=X, cols=cols, selected_vars=selected_vars, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_gate_mi
-            ),
             random_seed=getattr(self, "random_seed", 0),
             cv_policy=get_cv_policy(self),
         )

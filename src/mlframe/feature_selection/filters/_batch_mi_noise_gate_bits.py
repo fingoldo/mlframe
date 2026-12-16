@@ -15,8 +15,11 @@ whole matrix never exist at once; only the ``(P, K)`` MI, or the ``(K,)`` gated 
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import threading
+from collections import OrderedDict
 from typing import Any, Optional
 
 import numpy as np
@@ -242,6 +245,75 @@ def recall_observed(codes: Any, key: str) -> Optional[np.ndarray]:
     return entry[2]
 
 
+# GATE MEMO: the external-value route scores the same candidate chunk again when two base columns hold equal values (the pool keeps equal columns under different indices), and the
+# gated vector is a pure function of the codes, the shuffled targets, the bin counts and the confidence. Keyed by device content keys of the codes and the targets (16 bytes each cross the
+# bus), a repeat costs two hash launches instead of the gate, and its scores are not copied back a second time. The keys cost about a sixth of a gate per column, so only a caller whose
+# chunks do repeat opens a :func:`gate_memo_scope`: the pair-search chunks never repeat in a fit, and hashing them would cost more than every hit saves.
+_GATE_MEMO_LOCK = threading.Lock()
+_GATE_MEMO: "OrderedDict[tuple, tuple[np.ndarray, Optional[np.ndarray]]]" = OrderedDict()
+_GATE_MEMO_MAX_BYTES = 32 << 20
+_GATE_MEMO_SCOPE: "contextvars.ContextVar[bool]" = contextvars.ContextVar("mlframe_gate_memo_scope", default=False)
+
+
+@contextlib.contextmanager
+def gate_memo_scope() -> Any:
+    """Gate calls made inside the block (on this thread or task) look up and store their results in the gate memo."""
+    token = _GATE_MEMO_SCOPE.set(True)
+    try:
+        yield
+    finally:
+        _GATE_MEMO_SCOPE.reset(token)
+
+
+def _gate_memo_key(cp: Any, codes: Any, y_all: Any, nbins: np.ndarray, n_y: int, gate: tuple) -> Optional[tuple]:
+    """The memo key of one gate call, or ``None`` when an operand has no content key (a non-contiguous view)."""
+    from ._fe_gpu_batch._devices import crit_float_dtype
+    from ._fe_resident_operands import _content_hash
+    from ._resident_content_key import device_content_key
+
+    codes_key = device_content_key(cp, codes)
+    if codes_key is None:
+        return None
+    y_key = device_content_key(cp, y_all)
+    if y_key is None:
+        return None
+    return (codes_key, y_key, _content_hash(np.ascontiguousarray(nbins)), int(n_y), float(gate[0]), np.dtype(crit_float_dtype()).str)
+
+
+def _gate_memo_get(key: tuple, need_observed: bool) -> "Optional[tuple[np.ndarray, Optional[np.ndarray]]]":
+    """Copies of the stored ``(gated, observed)`` for ``key``; ``None`` on a miss, or when the caller needs the observed vector and the entry has none."""
+    with _GATE_MEMO_LOCK:
+        hit = _GATE_MEMO.get(key)
+        if hit is None or (need_observed and hit[1] is None):
+            return None
+        _GATE_MEMO.move_to_end(key)
+    return hit[0].copy(), None if hit[1] is None else hit[1].copy()
+
+
+def _gate_memo_put(key: Optional[tuple], gated: np.ndarray, observed: Optional[np.ndarray]) -> None:
+    """Store copies of one call's vectors and evict the oldest entries beyond the byte bound."""
+    if key is None:
+        return
+    entry = (gated.copy(), None if observed is None else observed.copy())
+    with _GATE_MEMO_LOCK:
+        _GATE_MEMO[key] = entry
+        _GATE_MEMO.move_to_end(key)
+        total = sum(g.nbytes + (0 if o is None else o.nbytes) for g, o in _GATE_MEMO.values())
+        while total > _GATE_MEMO_MAX_BYTES and len(_GATE_MEMO) > 1:
+            _, (g, o) = _GATE_MEMO.popitem(last=False)  # evict-ok: memo; a miss recomputes the gate
+            total -= g.nbytes + (0 if o is None else o.nbytes)
+
+
+def crit_scores_to_host(cp: Any, vec: Any) -> np.ndarray:
+    """Host double precision copy of the device MI vector ``vec``, carried in the criterion dtype: float32 by default (half the bytes), the values the float32 rounding of the double ones.
+    Rounding is monotone, so equal values stay equal and an ordering never reverses; two values within one float32 step may become equal."""
+    from ._fe_gpu_batch._devices import crit_float_dtype
+
+    # Intentional float64: MI output contract of the gate is double precision (the values carried in the criterion dtype)
+    out: np.ndarray = cp.asnumpy(vec.astype(crit_float_dtype(), copy=False)).astype(np.float64, copy=False)
+    return out
+
+
 def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gate: "Optional[tuple]" = None, observed_key: Optional[str] = None) -> Optional[np.ndarray]:
     """``(P, K)`` plug-in MI (host double precision) of every column of the resident ``(n, K)`` codes against every row of the resident ``(P, n)`` target matrix, or ``None`` when the bit-set kernel does not apply.
 
@@ -250,6 +322,9 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
 
     ``observed_key`` (a :func:`labels_key`) makes the call keep the UNGATED observed MI of every column for :func:`recall_observed`: the vector and the zeroing mask (one bit per column) cross the bus
     instead of the gated vector alone, and the next stage that needs the observed MI of the same columns (the family max-T gate) reads it instead of computing and copying it again.
+
+    The MI vector crosses in the criterion dtype (float32 by default, half the bytes) and is widened on the host: one copy serves the pair search and the family gate, and the family gate
+    rounds its own statistics to the same dtype (``_FamilyOnDevice``), so a tie in double precision is a tie here too.
 
     It declines a code type it has no packing kernel for, more bins than ``MAX_BINS``, class bit sets that do not fit a block's shared memory, and any device failure (the caller then runs the histogram gate).
     """
@@ -272,6 +347,13 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         if y_all.dtype != cp.int32:
             y_all = y_all.astype(cp.int32)
         n_perm = int(y_all.shape[0])
+        memo_key = _gate_memo_key(cp, codes, y_all, nbins, n_y, gate) if gate is not None and _GATE_MEMO_SCOPE.get() else None
+        if memo_key is not None:
+            hit = _gate_memo_get(memo_key, observed_key is not None)
+            if hit is not None:
+                if observed_key is not None:
+                    remember_observed(d_disc, observed_key, hit[1])
+                return hit[0]
         mod = _pack_module(cp, cap, n_y, _C_TYPES[codes.dtype])
         cls = cp.empty((n_perm, n_y, words), dtype=cp.uint64)
         cnt = cp.zeros((n_perm, n_y), dtype=cp.int64)
@@ -313,17 +395,24 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
                 failed = ((out[1:] >= original[None, :]) & (original[None, :] > 0)).sum(axis=0)
                 zeroed = (original > 0) & (failed >= max_failed)
                 kept = cp.where(zeroed, 0.0, original)
-            if observed_key is not None:
-                # The ungated vector and the zeroing mask cross the bus (an eighth of a byte per column more than the gated vector alone); the gated vector is rebuilt on the host with the same values.
-                observed: np.ndarray = cp.asnumpy(original).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
-                gated_host: np.ndarray = observed.copy()
-                if zeroed is not None:
-                    # the mask crosses packed, one bit per column
-                    packed = cp.asnumpy(cp.packbits(zeroed))
-                    gated_host[np.unpackbits(packed, count=int(zeroed.shape[0])).astype(np.bool_)] = 0.0
-                remember_observed(d_disc, observed_key, observed)
-                return gated_host
-            gated: np.ndarray = cp.asnumpy(kept).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
+            from ._gpu_strict_fe._audit import audit_tag
+
+            # The score table the host search ranks its candidates on: a documented host handoff of one criterion-dtype number (and one mask bit) per scored column, filed
+            # under its own tag so the residency audit bounds it per column instead of counting it as an intermediate.
+            with audit_tag("noise_gate_scores_host"):
+                if observed_key is not None:
+                    # The ungated vector and the zeroing mask cross the bus (an eighth of a byte per column more than the gated vector alone); the gated vector is rebuilt on the host with the same values.
+                    observed: np.ndarray = crit_scores_to_host(cp, original)
+                    gated_host: np.ndarray = observed.copy()
+                    if zeroed is not None:
+                        # the mask crosses packed, one bit per column
+                        packed = cp.asnumpy(cp.packbits(zeroed))
+                        gated_host[np.unpackbits(packed, count=int(zeroed.shape[0])).astype(np.bool_)] = 0.0
+                    remember_observed(d_disc, observed_key, observed)
+                    _gate_memo_put(memo_key, gated_host, observed)
+                    return gated_host
+                gated: np.ndarray = crit_scores_to_host(cp, kept)
+            _gate_memo_put(memo_key, gated, None)
             return gated
         host: np.ndarray = cp.asnumpy(out).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
         return host

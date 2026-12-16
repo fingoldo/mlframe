@@ -20,9 +20,9 @@ from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
 from mlframe.feature_selection.cv_policy import get_cv_policy
 
 from mlframe.feature_selection.filters._mrmr_fit_impl._friend_graph_and_redundancy._heldout_gate import (
+    LazyHeldoutProbe,
     build_heldout_incr_probe,
     coerce_gate_target,
-    selected_design_columns,
 )
 import pandas as pd
 
@@ -167,14 +167,14 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         # a genuine slope-change leg with no competing composite clears the floor (the hidden-champion win is kept). y is read only here at fit.
         _y_for_hinge_gate = coerce_gate_target(_y_np, data.shape[0])
         # Continuous values of the currently-selected columns -> the baseline design the leg must beat OOS.
-        _sel_value_cols = selected_design_columns(
-            X=X, cols=cols, selected_vars=selected_vars, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_for_hinge_gate
-        )
-
+        # built on its first call: the selected columns are read only when a hinge leg or an orth-basis column is actually tested
         _heldout_gate_ready = True
-        _heldout_incr_over_selected = build_heldout_incr_probe(
+        _heldout_incr_over_selected = LazyHeldoutProbe(
+            X=X,
+            cols=cols,
+            selected_vars=selected_vars,
+            eng_continuous_snapshot=_eng_continuous_snapshot,
             y_gate=_y_for_hinge_gate,
-            sel_value_cols=_sel_value_cols,
             random_seed=getattr(self, "random_seed", 0),
             cv_policy=get_cv_policy(self),
         )
@@ -212,7 +212,10 @@ def _friend_graph_and_redundancy_passes_group2_part1(
             # Greedy over the gated legs: the strongest leg first, then each further leg judged over the selected set PLUS the legs already re-added. Judged one by
             # one against the same base, two legs of one source (``x__relu_lt2.6`` and ``x__relu_lt1.5``) each lift it and both came back, though either carries
             # what the other adds; the re-added legs are part of the surviving set the next leg must beat.
-            _readd_hinge.extend(_greedy_hinge_readds(_gated_legs, _heldout_incr_over_selected, _sel_value_cols, _y_for_hinge_gate, self, _HINGE_PROTECT_MIN_INCR_R2))
+            if _gated_legs:
+                _readd_hinge.extend(
+                    _greedy_hinge_readds(_gated_legs, _heldout_incr_over_selected, _heldout_incr_over_selected.sel_value_cols, _y_for_hinge_gate, self, _HINGE_PROTECT_MIN_INCR_R2)
+                )
             _sv_set.update(_readd_hinge)
             if _readd_hinge:
                 selected_vars = list(selected_vars) + _readd_hinge

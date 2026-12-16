@@ -2,7 +2,7 @@
 
 The test fits three ridge smooths out of fold. Only the 1-D smooth ``g`` reads the winning column, and only through the average ranks of its subsampled rows. On the deferred pair-search path
 the column lives on the device, and the host form copied it back for every tested pair (9.6 MB of the 16 MB the strict pair-search audit copied back). Here the ranks, the per-fold moments of the
-hat basis and the out-of-fold errors stay on the device: the fold moments (5 x 82 doubles) cross back for the host's Cholesky solves, the solved weights go up, and four sums come back.
+hat basis, the held-out ridge solves and the out-of-fold error sums stay on the device: six doubles come back per tested pair.
 
 The moments are summed in a fixed order (a thread per (fold, hat) cell walks its row segment in order, the segments are then added in order), so a call returns the same bits every time. The host
 form accumulates the sparse products in float32 over a whole fold; here a segment of at most 1024 rows is summed in float32 and the segments in double, so the statistics agree to float32 rounding of
@@ -104,6 +104,163 @@ extern "C" __global__ void hat_oof_errors(const {REAL}* __restrict__ u, const {R
     absolute[r] = fabs(res);
     squared[r] = __dmul_rn(res, res);
 }
+
+#define MAX_W 32
+// one thread per fold: the ridge normal equations of the g basis without that fold, A = (sum of the fold Gram matrices - the fold's) + penalty I, b likewise from the moments, in the host's order
+// (the folds added first to last, the fold subtracted, the ridge added); the Gram matrix is the intercept row and column and the tridiagonal hats. Solved by Cholesky; a pivot that is not
+// positive sets out[4] (the host route then answers, as the host LU fallback would)
+extern "C" __global__ void hat_fold_solve(const {ACC}* __restrict__ moments, const int k, const int nf, const {ACC} penalty, {ACC}* __restrict__ weights, {ACC}* __restrict__ out) {
+    const int f = threadIdx.x;
+    if (f >= nf) return;
+    const int w = k + 1, stride = 2 + 4 * k;
+    {ACC} a[MAX_W * MAX_W];
+    {ACC} b[MAX_W];
+    for (int i = 0; i < w * w; ++i) a[i] = 0.0;
+    for (int i = 0; i < w; ++i) b[i] = 0.0;
+    for (int g = 0; g <= nf; ++g) {  // g == nf: the held-out fold, subtracted
+        const {ACC}* m = moments + (long long)(g == nf ? f : g) * stride;
+        const {ACC} sgn = g == nf ? -1.0 : 1.0;
+        a[0] += sgn * m[0];
+        b[0] += sgn * m[1];
+        for (int j = 0; j < k; ++j) {
+            a[1 + j] += sgn * m[2 + j];
+            a[(1 + j) * w + 1 + j] += sgn * m[2 + k + j];
+            if (j + 1 < k) a[(1 + j) * w + 2 + j] += sgn * m[2 + 2 * k + j];
+            b[1 + j] += sgn * m[2 + 3 * k + j];
+        }
+    }
+    for (int i = 0; i < w; ++i) a[i * w + i] += penalty;
+    for (int i = 0; i < w; ++i)  // the upper triangle holds the matrix; mirror it for the factorisation
+        for (int j = i + 1; j < w; ++j) a[j * w + i] = a[i * w + j];
+    for (int j = 0; j < w; ++j) {  // lower Cholesky in place: A = L L^T
+        {ACC} d = a[j * w + j];
+        for (int p = 0; p < j; ++p) d -= a[j * w + p] * a[j * w + p];
+        if (!(d > 0.0)) { out[4] = 1.0; return; }
+        const {ACC} l = sqrt(d);
+        a[j * w + j] = l;
+        for (int i = j + 1; i < w; ++i) {
+            {ACC} v = a[i * w + j];
+            for (int p = 0; p < j; ++p) v -= a[i * w + p] * a[j * w + p];
+            a[i * w + j] = v / l;
+        }
+    }
+    for (int i = 0; i < w; ++i) {  // L z = b
+        {ACC} v = b[i];
+        for (int p = 0; p < i; ++p) v -= a[i * w + p] * b[p];
+        b[i] = v / a[i * w + i];
+    }
+    for (int i = w - 1; i >= 0; --i) {  // L^T x = z
+        {ACC} v = b[i];
+        for (int p = i + 1; p < w; ++p) v -= a[p * w + i] * b[p];
+        b[i] = v / a[i * w + i];
+    }
+    for (int i = 0; i < w; ++i) weights[(long long)f * w + i] = b[i];
+}
+
+// hat_fold_solve on the structure of the system: the hats block is tridiagonal and only the intercept row and column are dense, so with the intercept ordered LAST the Cholesky factor is
+// bidiagonal over the hats plus one dense last row, O(k) work in a few short arrays (hat_fold_solve keeps the dense w x w matrix in local memory and does O(w^3) work). The same Gram
+// sums, the same ridge, and a pivot that is not positive sets out[4]; the weights equal hat_fold_solve's by rounding (a symmetric reordering of the same factorisation).
+extern "C" __global__ void hat_fold_solve_arrow(const {ACC}* __restrict__ moments, const int k, const int nf, const {ACC} penalty, {ACC}* __restrict__ weights, {ACC}* __restrict__ out) {
+    // shared: tot[stride] (every moment summed over the folds, first to last), then per fold four k-long arrays (diagonal, subdiagonal, last row, right-hand side)
+    extern __shared__ {ACC} sh[];
+    const int stride = 2 + 4 * k;
+    {ACC}* tot = sh;
+    for (int i = threadIdx.x; i < stride; i += blockDim.x) {  // a thread per moment, the folds added in order (the sums hat_fold_solve forms)
+        {ACC} v = 0.0;
+        for (int g = 0; g < nf; ++g) v += moments[(long long)g * stride + i];
+        tot[i] = v;
+    }
+    __syncthreads();
+    const int f = threadIdx.x;
+    if (f >= nf) return;
+    const {ACC}* m = moments + (long long)f * stride;  // the held-out fold, subtracted
+    {ACC}* dg = sh + stride + (long long)f * 4 * k;
+    {ACC}* up = dg + k;
+    {ACC}* c = up + k;
+    {ACC}* bt = c + k;
+    const {ACC} a00 = (tot[0] - m[0]) + penalty;
+    const {ACC} b0 = tot[1] - m[1];
+    for (int j = 0; j < k; ++j) {
+        c[j] = tot[2 + j] - m[2 + j];
+        dg[j] = tot[2 + k + j] - m[2 + k + j];
+        up[j] = j + 1 < k ? tot[2 + 2 * k + j] - m[2 + 2 * k + j] : 0.0;
+        bt[j] = tot[2 + 3 * k + j] - m[2 + 3 * k + j];
+    }
+    // the hats block T = L_T L_T^T, L_T bidiagonal: dg[] becomes the RECIPROCAL of its diagonal (one rsqrt a pivot, no division on the serial chain), up[] its subdiagonal
+    for (int j = 0; j < k; ++j) {
+        {ACC} d = dg[j] + penalty;
+        if (j > 0) {
+            up[j - 1] = up[j - 1] * dg[j - 1];
+            d -= up[j - 1] * up[j - 1];
+        }
+        if (!(d > 0.0)) { out[4] = 1.0; return; }
+        dg[j] = rsqrt(d);
+    }
+    // the last row l of the factor: L_T l = c (stored over c), and its diagonal entry
+    {ACC} last = a00;
+    for (int j = 0; j < k; ++j) {
+        {ACC} v = c[j];
+        if (j > 0) v -= up[j - 1] * c[j - 1];
+        c[j] = v * dg[j];
+        last -= c[j] * c[j];
+    }
+    if (!(last > 0.0)) { out[4] = 1.0; return; }
+    const {ACC} r_last = rsqrt(last);
+    // L z = b (z over bt, then the intercept's), L^T x = z
+    {ACC} z0 = b0;
+    for (int j = 0; j < k; ++j) {
+        {ACC} v = bt[j];
+        if (j > 0) v -= up[j - 1] * bt[j - 1];
+        bt[j] = v * dg[j];
+        z0 -= c[j] * bt[j];
+    }
+    const {ACC} x0 = (z0 * r_last) * r_last;  // the last component of z, then of x
+    for (int j = k - 1; j >= 0; --j) {
+        {ACC} v = bt[j] - c[j] * x0;
+        if (j + 1 < k) v -= up[j] * bt[j + 1];
+        bt[j] = v * dg[j];
+    }
+    weights[(long long)f * (k + 1)] = x0;
+    for (int j = 0; j < k; ++j) weights[(long long)f * (k + 1) + 1 + j] = bt[j];
+}
+
+// thread per row: the out-of-fold residual as hat_oof_errors computes it, and the block's sums of |r|, r^2, d - d0 and (d - d0)^2 (d = |r| - ten_abs[r], d0 the d of row 0, a shift that keeps the
+// variance of d from cancelling) by a fixed tree: partial[block][4]; thread 0 writes d0 to out[5]
+extern "C" __global__ void hat_oof_error_sums(const {REAL}* __restrict__ u, const {REAL}* __restrict__ y, const signed char* __restrict__ fold, const {ACC}* __restrict__ weights,
+                                              const {ACC}* __restrict__ ten_abs, const int n, const int k, {ACC}* __restrict__ partial, {ACC}* __restrict__ out) {
+    __shared__ {ACC} red[4][256];
+    const int r = blockIdx.x * blockDim.x + threadIdx.x;
+    {ACC} s_abs = 0.0, s_sq = 0.0, s_d = 0.0, s_d2 = 0.0;
+    if (r < n) {
+        int f; {REAL} w1, w2;
+        hat_cell(u[0], k, &f, &w1, &w2);
+        const {ACC}* w0 = weights + (long long)fold[0] * (k + 1);
+        {ACC} fit0 = w0[0];
+        fit0 = __dadd_rn(fit0, __dmul_rn(({ACC})w1, w0[1 + f]));
+        fit0 = __dadd_rn(fit0, __dmul_rn(({ACC})w2, w0[2 + f]));
+        const {ACC} d0 = fabs(__dsub_rn(({ACC})y[0], fit0)) - ten_abs[0];
+        if (r == 0) out[5] = d0;
+        hat_cell(u[r], k, &f, &w1, &w2);
+        const {ACC}* w = weights + (long long)fold[r] * (k + 1);
+        {ACC} fit = w[0];
+        fit = __dadd_rn(fit, __dmul_rn(({ACC})w1, w[1 + f]));
+        fit = __dadd_rn(fit, __dmul_rn(({ACC})w2, w[2 + f]));
+        const {ACC} res = __dsub_rn(({ACC})y[r], fit);
+        const {ACC} a = fabs(res);
+        const {ACC} d = a - ten_abs[r] - d0;
+        s_abs = a;
+        s_sq = __dmul_rn(res, res);
+        s_d = d;
+        s_d2 = d * d;
+    }
+    red[0][threadIdx.x] = s_abs; red[1][threadIdx.x] = s_sq; red[2][threadIdx.x] = s_d; red[3][threadIdx.x] = s_d2;
+    __syncthreads();
+    for (int h = blockDim.x >> 1; h > 0; h >>= 1) {
+        if (threadIdx.x < h) for (int v = 0; v < 4; ++v) red[v][threadIdx.x] += red[v][threadIdx.x + h];
+        __syncthreads();
+    }
+    if (threadIdx.x < 4) partial[(long long)blockIdx.x * 4 + threadIdx.x] = red[threadIdx.x][0];
+}
 """
 # {REAL}: the float32 ranks and target rows the host form also reads (the round-to-nearest intrinsics below are the float32 ones); {ACC}: the double sums
 _MODULE = RawModuleCache(render(_MOMENTS_SRC, real=np.float32, acc=np.float64))  # Intentional float64: the moments and residuals are double sums, as on the host
@@ -113,6 +270,7 @@ _SHARED_MAX = 2
 _MAX_SEG_LEN = 1024  # rows of one segment at most (13 KB of shared memory; a float32 count stays exact and a float32 sum of so few terms keeps 7 digits)
 _SEGMENTS = 64  # row segments of the moments pass: 64 blocks of folds x hats threads (100 at the defaults) fill a small card; more segments add partials to sum and no speed
 _RANK_FINISH: Any = None
+_MAX_SOLVE_WIDTH = 32  # MAX_W of the solve kernels: the intercept and up to 31 hats in a thread's local arrays
 
 
 def _rank_finish_kernel(cp: Any) -> Any:
@@ -168,12 +326,18 @@ def _shared_rows(cp: Any, y_std: np.ndarray, folds: np.ndarray) -> "tuple[Any, A
     return y_dev, fold_dev
 
 
-def g_errors_device(cp: Any, u_win: Any, y_std: np.ndarray, folds: np.ndarray, ten_abs: np.ndarray, k: int, n_folds: int, ridge: float, solve: Any) -> dict:
+def g_errors_device(cp: Any, u_win: Any, y_std: np.ndarray, folds: np.ndarray, ten_abs: np.ndarray, k: int, n_folds: int, ridge: float) -> "dict | None":
     """``{"mae_g", "se_g", "t_g_vs_ten"}``: the mean absolute and squared out-of-fold errors of the 1-D smooth of the device ranks ``u_win`` (float32, the subsampled rows) against the standardised
     target ``y_std`` (float32) with the fold ids ``folds``, and the paired t statistic of its absolute errors against the tensor smooth's ``ten_abs``, as
-    :func:`_pairs_sufficiency.pair_regression_stats` computes them. ``solve`` is the host SPD solver."""
+    :func:`_pairs_sufficiency.pair_regression_stats` computes them; ``None`` when the device route does not apply (a basis wider than the solve kernel holds, a held-out system that is not
+    numerically positive definite), and the caller then takes the host route.
+
+    The held-out ridge systems are solved on the device (a thread per fold, Cholesky) and the errors are summed there; six doubles come back. The weights differ from the host's LAPACK
+    factorisation by rounding only."""
     from ._pairs_sufficiency import _paired_t_from_sums
 
+    if k + 1 > _MAX_SOLVE_WIDTH:
+        return None
     n = int(u_win.shape[0])
     mod = _MODULE.get(cp)
     y_dev, fold_dev = _shared_rows(cp, y_std, folds)
@@ -188,28 +352,21 @@ def g_errors_device(cp: Any, u_win: Any, y_std: np.ndarray, folds: np.ndarray, t
     )  # launch-ok: a thread per (fold, hat) cell; the block is the cell grid
     moments_dev = cp.empty(width, dtype=cp.float64)  # Intentional float64: double sums of the float32 moment terms
     mod.get_function("hat_fold_moments_sum")(((width + 127) // 128,), (128,), (partial, np.int32(segments), np.int32(width), moments_dev))  # launch-ok: a thread per moment, a few hundred of them
-    moments = cp.asnumpy(moments_dev).reshape(n_folds, stride)
     width_g = k + 1
-    fold_grams = np.zeros((n_folds, width_g, width_g))
-    fold_moments = np.zeros((n_folds, width_g))
-    for f in range(n_folds):
-        row = moments[f]
-        c, d, e, m = row[2 : 2 + k], row[2 + k : 2 + 2 * k], row[2 + 2 * k : 2 + 3 * k], row[2 + 3 * k : 2 + 4 * k]
-        g = fold_grams[f]
-        g[0, 0] = row[0]
-        g[0, 1:] = g[1:, 0] = c
-        g[np.arange(1, width_g), np.arange(1, width_g)] = d
-        g[np.arange(1, k), np.arange(2, width_g)] = g[np.arange(2, width_g), np.arange(1, k)] = e[: k - 1]
-        fold_moments[f, 0] = row[1]
-        fold_moments[f, 1:] = m
-    gram = fold_grams.sum(axis=0)
-    moment = fold_moments.sum(axis=0)
-    penalty = ridge * n / width_g * np.eye(width_g)
-    weights = np.stack([solve(gram - fold_grams[f] + penalty, moment - fold_moments[f]) for f in range(n_folds)])
-    # Intentional float64: out-of-fold residuals of the ridge fit, as the host computes them
-    absolute = cp.empty(n, dtype=cp.float64)
-    squared = cp.empty(n, dtype=cp.float64)  # Intentional float64: out-of-fold residuals of the ridge fit
-    mod.get_function("hat_oof_errors")(((n + 255) // 256,), (256,), (u_win, y_dev, fold_dev, cp.asarray(weights), np.int32(n), np.int32(k), absolute, squared))  # launch-ok: a thread per row
-    diff = absolute - cp.asarray(ten_abs)
-    sums = cp.asnumpy(cp.stack([absolute.mean(), squared.mean(), diff.mean(), diff.std()]))
-    return {"mae_g": float(sums[0]), "se_g": float(sums[1]), "t_g_vs_ten": _paired_t_from_sums(float(sums[2]), float(sums[3]), n)}
+    out = cp.zeros(6, dtype=cp.float64)  # Intentional float64: the four error sums, the factorisation flag and the shift d0
+    weights = cp.empty((n_folds, width_g), dtype=cp.float64)  # Intentional float64: the ridge weights of every held-out fold
+    solve_threads = max(32, -(-max(stride, n_folds) // 32) * 32)  # a thread per moment for the fold sums, then a thread per fold
+    mod.get_function("hat_fold_solve_arrow")(  # Intentional float64: the ridge is the double the solve adds to every pivot
+        (1,), (solve_threads,), (moments_dev, np.int32(k), np.int32(n_folds), np.float64(ridge * n / width_g), weights, out), shared_mem=(stride + 4 * k * n_folds) * 8
+    )  # launch-ok: one block, the fold sums in shared memory
+    blocks = (n + 255) // 256
+    partial = cp.empty((blocks, 4), dtype=cp.float64)  # Intentional float64: per-block double sums of the errors
+    ten_dev = cp.asarray(ten_abs, dtype=cp.float64)  # Intentional float64: the tensor smooth's absolute errors, as the host pairs them
+    mod.get_function("hat_oof_error_sums")((blocks,), (256,), (u_win, y_dev, fold_dev, weights, ten_dev, np.int32(n), np.int32(k), partial, out))  # launch-ok: a thread per row
+    mod.get_function("hat_fold_moments_sum")((1,), (128,), (partial, np.int32(blocks), np.int32(4), out))  # launch-ok: the four sums, blocks added in order
+    sums = cp.asnumpy(out)
+    if sums[4] != 0.0:
+        return None  # a held-out system that is not numerically positive definite: the host route solves it by LU
+    mean_shifted = float(sums[2]) / n
+    std = float(np.sqrt(max(float(sums[3]) / n - mean_shifted * mean_shifted, 0.0)))
+    return {"mae_g": float(sums[0]) / n, "se_g": float(sums[1]) / n, "t_g_vs_ten": _paired_t_from_sums(mean_shifted + float(sums[5]), std, n)}

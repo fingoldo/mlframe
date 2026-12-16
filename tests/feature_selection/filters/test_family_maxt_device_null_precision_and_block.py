@@ -1,4 +1,4 @@
-"""Device family gate: null maxima stay double precision and the permutation block honours the index budget (run on a numpy stand-in for cupy)."""
+"""Device family gate: null maxima are rounded exactly like the observed values and the permutation block honours the index budget (run on a numpy stand-in for cupy)."""
 
 import numpy as np
 
@@ -29,13 +29,22 @@ class _NpAsCupy:
     asnumpy = staticmethod(np.asarray)
 
 
-def test_null_max_keeps_double_precision_when_the_criterion_dtype_is_float32(monkeypatch):
-    """A null maximum just above 1.0 must not be rounded to float32 (1.0) before it is compared with a float64 observed value."""
+def test_null_max_is_rounded_exactly_like_the_observed_values(monkeypatch):
+    """The null maxima carry the rounding of the observed values they are compared with (the criterion dtype): a null maximum equal to an observed value in double precision
+    stays equal after both are rounded, so a permutation tie still counts against the column. With the strict double criterion nothing is rounded."""
+    from mlframe.feature_selection.filters._batch_mi_noise_gate_bits import crit_scores_to_host
+
     monkeypatch.setattr(G, "_permutation_block", lambda rng, y, m: np.zeros((m, y.shape[0]), dtype=np.int32))
-    fam = _FakeFam(64, 1.0 + 1e-9)
+    value = 1.0 + 1e-9
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", "1")
+    fam = _FakeFam(64, value)
     fam.cp = _NpAsCupy
     got = fam.null_max(3, np.random.default_rng(0))
-    assert np.all(got == 1.0 + 1e-9)
+    observed = crit_scores_to_host(_NpAsCupy, np.array([value]))
+    assert np.all(got == observed[0]) and observed[0] == np.float64(np.float32(value))
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", "0")
+    assert np.all(fam.null_max(3, np.random.default_rng(0)) == value)
+    assert crit_scores_to_host(_NpAsCupy, np.array([value]))[0] == value
 
 
 def test_null_max_draws_permutations_in_blocks_within_the_index_budget(monkeypatch):

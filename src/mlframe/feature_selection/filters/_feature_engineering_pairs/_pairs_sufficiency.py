@@ -208,7 +208,7 @@ def _g_on_device(winner_device: Any, rows: Any, y: np.ndarray, folds: np.ndarray
         u_win = device_rank01(cp, x)
         if u_win is None:
             return None
-        return g_errors_device(cp, u_win, y, folds, ten_abs, HATS_1D, FOLDS, RIDGE, _solve_spd)
+        return g_errors_device(cp, u_win, y, folds, ten_abs, HATS_1D, FOLDS, RIDGE)
     except Exception as e:  # the host route gives the same statistics
         import logging
 

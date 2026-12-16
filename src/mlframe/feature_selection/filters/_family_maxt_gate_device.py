@@ -377,8 +377,10 @@ class _FamilyOnDevice:
 
         cls = label_bitsets_from_index(self.y, np.arange(self.n, dtype=np.int32)[None, :], self.n_y, self.words)
         cp = self.cp
-        # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-        return np.concatenate([cp.asnumpy(p[0]).astype(np.float64) for p in self._parts(cls)])
+        from ._batch_mi_noise_gate_bits import crit_scores_to_host
+
+        # carried in the criterion dtype like the noise gate's copy of the same values (one copy serves both), and the null maxima are rounded alike: ties in double stay ties
+        return np.concatenate([crit_scores_to_host(cp, p[0]) for p in self._parts(cls)])
 
     def null_max(self, m: int, rng: np.random.Generator) -> np.ndarray:
         """The next ``m`` null maxima over every column of the family (host double precision), the permutations drawn from ``rng`` exactly as the host gate draws them."""
@@ -395,7 +397,9 @@ class _FamilyOnDevice:
             for part in self._parts(cls):
                 top = part.max(axis=1)
                 best = top if best is None else cp.maximum(best, top)
-            out[start : start + mm] = cp.asnumpy(best).astype(np.float64)  # Intentional float64: statistic vector compared at full precision
+            from ._batch_mi_noise_gate_bits import crit_scores_to_host
+
+            out[start : start + mm] = crit_scores_to_host(cp, best)  # rounded like the observed values they are compared with: a tie in double stays a tie
         return out
 
 
