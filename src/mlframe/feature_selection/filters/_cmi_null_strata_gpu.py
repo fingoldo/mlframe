@@ -278,16 +278,32 @@ def _strata_runs(cp: Any, z_rank: Any, S: int) -> tuple:
     return srank, starts
 
 
-def strata_null_cmi(cp: Any, shuffled_sorted: Any, y_sorted: Any, z_rank: Any, dz: Any, dy: Any, kx: int, order_d: Any, x_sorted: Any, variant: Optional[str] = None) -> Optional[Any]:
+_GATHER_U8: dict = {}
+_GATHER_U8_LOCK = threading.Lock()
+
+
+def gather_u8(cp: Any, src: Any, idx: Any) -> Any:
+    """``src[idx]`` as bytes in one launch (the take and the cast to uint8 of ``src[idx].astype(cp.uint8)`` were two): the values are codes below 256."""
+    key = (int(cp.cuda.Device().id), src.dtype.str, idx.dtype.str)
+    with _GATHER_U8_LOCK:
+        fn = _GATHER_U8.get(key)
+        if fn is None:
+            fn = _GATHER_U8[key] = cp.ElementwiseKernel("raw T src, I idx", "uint8 o", "o = (unsigned char)src[idx];", "mlframe_gather_u8")
+    return fn(src, idx)
+
+
+def strata_null_cmi(cp: Any, shuffled_sorted: Any, y_sorted: Any, z_rank: Any, dz: Any, dy: Any, kx: int, order_d: Any, x_sorted: Any, variant: Optional[str] = None,
+                    nrank: Optional[int] = None) -> Optional[Any]:
     """CMI(x_perm; y | z) of every shuffled column, as a device ``(P,)`` vector, or ``None`` when this route does not apply.
 
     ``shuffled_sorted`` ``(P, n)`` are within-stratum shuffles of ``x_sorted`` in z-sorted order, ``y_sorted`` / ``z_rank`` the target and dense stratum rank in that order, ``dz`` / ``dy`` the support and
     target in the original order (the fixed ``H(z)`` / ``H(y, z)`` terms). Applies when the stratum histogram is small, there are enough strata to fill the device, and codes fit a byte.
+    ``shuffled_sorted`` and ``y_sorted`` may already be bytes (no copy is made then); ``nrank`` is the stratum count when the caller knows it (no read of the last rank).
     """
     from ._fe_batched_mi import _cmi_assemble
 
     n = int(shuffled_sorted.shape[1])
-    S = int(z_rank[-1]) + 1
+    S = int(nrank) if nrank is not None else int(z_rank[-1]) + 1
     inv_n = 1.0 / float(max(1, n))
     if kx > 255 or S < MIN_STRATA:  # known on the host: declined before the entropy terms of the support and the target are computed on the device (they were, for every declined call)
         log_throttle(
@@ -306,8 +322,8 @@ def strata_null_cmi(cp: Any, shuffled_sorted: Any, y_sorted: Any, z_rank: Any, d
     try:
         # run starts from the stratum sizes: no host sync (the number of strata is known); built once per stratum layout
         srank, starts = _strata_runs(cp, z_rank, S)
-        xs8 = shuffled_sorted.astype(cp.uint8)
-        ys8 = y_sorted.astype(cp.uint8)
+        xs8 = shuffled_sorted.astype(cp.uint8, copy=False)  # the narrow shuffle is bytes already
+        ys8 = y_sorted.astype(cp.uint8, copy=False)
         use_rows = (n >= LONG_STRATUM_ROWS * S) if variant is None else (variant == "rows")
         rk = srank if use_rows else None
         if wide:  # a table too wide for a private histogram: sorted keys per short stratum, a shared histogram per long one

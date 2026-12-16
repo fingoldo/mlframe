@@ -169,17 +169,37 @@ def test_the_packed_key_kernel_counts_the_tables_of_the_order_kernel(monkeypatch
     vi = np.minimum(vi, nb - 1)
     src = cp.asarray(cols) if resident else cols
     calls = []
-    real = dss.packed_f32_sorted_keys
+    real = dss.packed_f32_sorted_keys_finite
 
     def counting(cp_, xd):
         """Count the packed-key sorts."""
         calls.append(xd.shape)
         return real(cp_, xd)
 
-    monkeypatch.setattr(gpu, "packed_f32_sorted_keys", counting)
+    monkeypatch.setattr(gpu, "packed_f32_sorted_keys_finite", counting)
+    monkeypatch.setattr(cp, "isfinite", lambda *a, **k: pytest.fail("a separate finite test ran"))  # the test rides the packing pass
     got = gpu.copula_columns_device(src, vi, nb)
     assert calls, "the float32 block takes the packed-key kernel"
-    monkeypatch.setattr(gpu, "packed_f32_sorted_keys", lambda cp_, xd: None)
+    monkeypatch.undo()
+    monkeypatch.setattr(gpu, "packed_f32_sorted_keys_finite", lambda cp_, xd: None)
     want = gpu.copula_columns_device(src, vi, nb)
     assert got is not None and want is not None
     assert np.array_equal(got, want)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf, None])
+def test_the_finite_packed_keys_refuse_a_non_finite_block(bad):
+    """The flagged pack returns the keys of :func:`packed_f32_sorted_keys` for a finite float32 block and ``None`` for a block holding a NaN or an infinity (or a double block)."""
+    import mlframe.feature_selection.filters._device_sort_safe as dss
+
+    cols, _vi = _inputs(3000, 6, 2, np.float32)
+    if bad is not None:
+        cols[4, 1234] = bad
+    xd = cp.asarray(cols)
+    got = dss.packed_f32_sorted_keys_finite(cp, xd)
+    if bad is None:
+        want = dss.packed_f32_sorted_keys(cp, xd)
+        assert got is not None and got[1] == want[1] and bool(cp.array_equal(got[0], want[0]))
+    else:
+        assert got is None
+    assert dss.packed_f32_sorted_keys_finite(cp, xd.astype(cp.float64)) is None

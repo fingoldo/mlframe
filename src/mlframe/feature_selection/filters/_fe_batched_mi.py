@@ -676,10 +676,39 @@ def _device_code_matrix(cp: Any, x_cols: Any) -> Any:
     return cp.ascontiguousarray(X)  # the batched joint-hist kernels read X[row*K+col]; a no-op when already C-ordered
 
 
+_LABEL_CASTS: list = []  # [(weak reference to a resident label vector, its data address, its int64 cast)], newest last
+_LABEL_CASTS_LOCK = threading.Lock()
+_LABEL_CASTS_MAX = 4
+
+
+def _label_cast_put(y: Any, cast: Any) -> None:
+    """Remember ``cast``, the int64 form of the resident labels ``y``, dropping dead and oldest entries."""
+    import weakref
+
+    with _LABEL_CASTS_LOCK:
+        _LABEL_CASTS[:] = [e for e in _LABEL_CASTS if e[0]() is not None][-(_LABEL_CASTS_MAX - 1) :]
+        _LABEL_CASTS.append((weakref.ref(y), int(y.data.ptr), cast))
+
+
+def _label_int64(cp: Any, y: Any) -> Any:
+    """``y.astype(int64)`` of a resident label vector, cast once while ``y`` lives: the labels are fit-constant, and the scorers asked for the same cast call after call (131 casts in the
+    100000 x 1000 fit). An int64 ``y`` is returned as it is."""
+    if y.dtype == cp.int64:
+        return y
+    with _LABEL_CASTS_LOCK:
+        for ref, ptr, cast in _LABEL_CASTS:
+            if ref() is y and ptr == int(y.data.ptr):
+                return cast
+    cast = y.astype(cp.int64)
+    _label_cast_put(y, cast)
+    return cast
+
+
 def _device_label_codes(cp: Any, y: Any, n: int) -> Any:
-    """The fit-constant label codes on the device: a host ``y`` goes through the resident-operand cache (one upload per fit), a resident one is used as is; ``n`` rows are required."""
+    """The fit-constant label codes on the device: a host ``y`` goes through the resident-operand cache (one upload per fit), a resident one is used as is (its int64 cast remembered while it
+    lives); ``n`` rows are required."""
     if isinstance(y, cp.ndarray):
-        dy = y.astype(cp.int64, copy=False).ravel()
+        dy = _label_int64(cp, y).ravel()
     else:
         from ._fe_resident_operands import resident_code_operand
 

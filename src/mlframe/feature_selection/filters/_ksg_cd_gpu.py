@@ -46,6 +46,32 @@ _BLOCKS_PER_COLUMN = 64
 _SRC = r"""
 #define POS_INF __longlong_as_double(0x7ff0000000000000LL)
 // {REAL} is the column type: 64 bits by default (the host kernel works on noised 64-bit columns and the distance comparisons must match it), 32 bits for a column block that is tie-free and finite after the cast (see mi_cd_columns_device); {ACC} is the accumulator type.
+// psi(m) of sorted row j of a column: m the rows of every class within the distance r to the k-th nearest row of j's class
+__device__ __forceinline__ {ACC} psi_m_of_row(const {REAL}* __restrict__ x, const {CT}* __restrict__ d, const long long nk, const long long j, const int* __restrict__ counts,
+                                          const int nn, const {ACC}* __restrict__ psi) {
+    const int c = d[j];
+    const int cnt = counts[c];
+    const int k = min(nn, cnt - 1);
+    const {REAL} v = x[j];
+    long long lo = j - 1, hi = j + 1;
+    {REAL} r = 0.0;
+    for (int t = 0; t < k; ++t) {
+        while (lo >= 0 && d[lo] != c) --lo;
+        while (hi < nk && d[hi] != c) ++hi;
+        const {REAL} dl = lo >= 0 ? v - x[lo] : POS_INF;
+        const {REAL} dh = hi < nk ? x[hi] - v : POS_INF;
+        if (dl <= dh) { r = dl; --lo; } else { r = dh; ++hi; }
+    }
+    const {REAL} lo_key = v - r, hi_key = v + r;
+    long long lo_m = j;
+    while (lo_m > 0 && x[lo_m - 1] >= lo_key) --lo_m;
+    long long hi_m = j + 1;
+    while (hi_m < nk && x[hi_m] <= hi_key) ++hi_m;
+    while (lo_m < hi_m && v - x[lo_m] >= r) ++lo_m;
+    while (hi_m > lo_m && x[hi_m - 1] - v >= r) --hi_m;
+    return psi[hi_m - lo_m];
+}
+
 extern "C" __global__ void ksg_psi_m_sums(const {REAL}* __restrict__ xs, const {CT}* __restrict__ ds, const long long nk, const int* __restrict__ counts,
                                           const int nn, const {ACC}* __restrict__ psi, {ACC}* __restrict__ partial) {
     __shared__ {ACC} red[256];
@@ -54,27 +80,7 @@ extern "C" __global__ void ksg_psi_m_sums(const {REAL}* __restrict__ xs, const {
     const {CT}* d = ds + (long long)col * nk;
     {ACC} acc = 0.0;
     for (long long j = (long long)blockIdx.x * blockDim.x + threadIdx.x; j < nk; j += (long long)gridDim.x * blockDim.x) {
-        const int c = d[j];
-        const int cnt = counts[c];
-        const int k = min(nn, cnt - 1);
-        const {REAL} v = x[j];
-        long long lo = j - 1, hi = j + 1;
-        {REAL} r = 0.0;
-        for (int t = 0; t < k; ++t) {
-            while (lo >= 0 && d[lo] != c) --lo;
-            while (hi < nk && d[hi] != c) ++hi;
-            const {REAL} dl = lo >= 0 ? v - x[lo] : POS_INF;
-            const {REAL} dh = hi < nk ? x[hi] - v : POS_INF;
-            if (dl <= dh) { r = dl; --lo; } else { r = dh; ++hi; }
-        }
-        const {REAL} lo_key = v - r, hi_key = v + r;
-        long long lo_m = j;
-        while (lo_m > 0 && x[lo_m - 1] >= lo_key) --lo_m;
-        long long hi_m = j + 1;
-        while (hi_m < nk && x[hi_m] <= hi_key) ++hi_m;
-        while (lo_m < hi_m && v - x[lo_m] >= r) ++lo_m;
-        while (hi_m > lo_m && x[hi_m - 1] - v >= r) --hi_m;
-        acc += psi[hi_m - lo_m];
+        acc += psi_m_of_row(x, d, nk, j, counts, nn, psi);
     }
     red[threadIdx.x] = acc;
     __syncthreads();
@@ -83,6 +89,60 @@ extern "C" __global__ void ksg_psi_m_sums(const {REAL}* __restrict__ xs, const {
         __syncthreads();
     }
     if (threadIdx.x == 0) partial[(long long)col * gridDim.x + blockIdx.x] = red[0];
+}
+// ksg_psi_m_sums plus the column's redo flag in the same launch: every block also counts its equal neighbours (x[j] == x[j + 1]) and non-finite values, and the last block of a column to finish
+// (a counter per column, reset by that block, so the counters are zeroed once per buffer) sums the column's block partials in block order and writes sums_out[col] = the psi sum and
+// flags_out[col] = 1 when the column has more than tie_bound equal neighbours or a non-finite value (0 otherwise): no partial sum, comparison, reduction or flag launch after the kernel
+extern "C" __global__ void ksg_psi_m_sums_flagged(const {REAL}* __restrict__ xs, const {CT}* __restrict__ ds, const long long nk, const int* __restrict__ counts,
+                                                  const int nn, const {ACC}* __restrict__ psi, {ACC}* partial, long long* tie_partial, unsigned int* done,
+                                                  const long long tie_bound, {ACC}* __restrict__ sums_out, {ACC}* __restrict__ flags_out) {
+    __shared__ {ACC} red[256];
+    __shared__ long long red_ties[256];
+    __shared__ bool s_last;
+    const int col = blockIdx.y;
+    const {REAL}* x = xs + (long long)col * nk;
+    const {CT}* d = ds + (long long)col * nk;
+    {ACC} acc = 0.0;
+    long long ties = 0;
+    bool bad = false;
+    for (long long j = (long long)blockIdx.x * blockDim.x + threadIdx.x; j < nk; j += (long long)gridDim.x * blockDim.x) {
+        acc += psi_m_of_row(x, d, nk, j, counts, nn, psi);
+        const {REAL} v = x[j];
+        ties += (j + 1 < nk && x[j + 1] == v);
+        bad |= !isfinite(v);
+    }
+    red[threadIdx.x] = acc;
+    const bool any_bad = __syncthreads_or(bad);  // every thread gets the block's verdict: only thread 0 adds the saturating count (256 of them would wrap past 2^64 to 0)
+    red_ties[threadIdx.x] = ties + ((any_bad && threadIdx.x == 0) ? (1LL << 50) : 0LL);  // a non-finite value lifts the count past any bound; 64 blocks of it stay far below 2^63
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+        if (threadIdx.x < s) { red[threadIdx.x] += red[threadIdx.x + s]; red_ties[threadIdx.x] += red_ties[threadIdx.x + s]; }
+        __syncthreads();
+    }
+    const long long slot = (long long)col * gridDim.x + blockIdx.x;
+    if (threadIdx.x == 0) {
+        partial[slot] = red[0];
+        tie_partial[slot] = red_ties[0];
+        __threadfence();  // the partials are visible device-wide before the counter says so
+        s_last = atomicAdd(&done[col], 1u) == gridDim.x - 1;
+    }
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();
+    const volatile {ACC}* vp = partial + (long long)col * gridDim.x;  // volatile: the other blocks' partials, not a stale cached line
+    const volatile long long* vt = tie_partial + (long long)col * gridDim.x;
+    red[threadIdx.x] = threadIdx.x < gridDim.x ? vp[threadIdx.x] : 0.0;
+    red_ties[threadIdx.x] = threadIdx.x < gridDim.x ? vt[threadIdx.x] : 0LL;
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {  // the same fixed tree whatever the finishing order: the sum does not depend on the schedule
+        if (threadIdx.x < s) { red[threadIdx.x] += red[threadIdx.x + s]; red_ties[threadIdx.x] += red_ties[threadIdx.x + s]; }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        sums_out[col] = red[0];
+        flags_out[col] = red_ties[0] > tie_bound ? 1.0 : 0.0;
+        done[col] = 0u;  // ready for the next launch on this buffer
+    }
 }
 """
 
@@ -103,6 +163,34 @@ def kernel(cp: Any, real: Any = np.float64, classes: Any = np.int32) -> Any:  # 
     if module is None:
         raise ValueError("ksg_psi_m_sums is instantiated for float32 / double-precision columns and int32 / int8 class labels only")
     return module.get(cp).get_function("ksg_psi_m_sums")
+
+
+def kernel_flagged(cp: Any, real: Any = np.float64, classes: Any = np.int32) -> Any:  # Intentional float64: selectable double-precision variant of the kernel
+    """``ksg_psi_m_sums_flagged`` (the sums, their reduction over the column's blocks and the redo flag in one launch) for the column and label types of :func:`kernel`; the default of
+    :func:`_block_sums_device`.
+
+    Profiled (nvprof and interleaved warm timings, GTX 1050 Ti at 1733 MHz, 61 to 73 C, 100 float32 columns x 100000 kept rows, int8 labels): 22.8 ms against 23.7 ms for the original kernel,
+    the partial-sum reduction and the seven-launch flag chain; sums within 1.3e-16 relative, identical flags. Occupancy 0.997, SM efficiency 99.9 percent, IPC 2.13 (2.20 for the original),
+    warp execution efficiency 40 percent and 44 percent memory-dependency stalls from the class-dependent neighbour walks, as in the original kernel."""
+    module = _MODULES.get((np.dtype(real), np.dtype(classes)))
+    if module is None:
+        raise ValueError("ksg_psi_m_sums_flagged is instantiated for float32 / double-precision columns and int32 / int8 class labels only")
+    return module.get(cp).get_function("ksg_psi_m_sums_flagged")
+
+
+def kernel_flagged_small_classes(cp: Any, real: Any = np.float64) -> Any:  # Intentional float64: selectable double-precision variant of the kernel
+    """The ``int8``-label instance of :func:`kernel_flagged` (the default labels of a screening target; a factory of its own for the register-pressure registry)."""
+    return kernel_flagged(cp, real, np.int8)
+
+
+class _SumsScratch:
+    """The reusable buffers of :func:`kernel_flagged` for blocks of up to ``width`` columns: the per-block psi sums and tie counts, and the per-column finish counters (zeroed here once; the
+    kernel's last block of a column resets its counter)."""
+
+    def __init__(self, cp: Any, width: int) -> None:
+        self.partial = cp.empty((width, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: the double-precision partial sums of the kernel
+        self.ties = cp.empty((width, _BLOCKS_PER_COLUMN), dtype=cp.int64)
+        self.done = cp.zeros(width, dtype=cp.uint32)
 
 
 def kernel_small_classes(cp: Any, real: Any = np.float64) -> Any:  # Intentional float64: selectable double-precision variant of the kernel
@@ -186,7 +274,9 @@ def _decode_kernel(cp: Any, label_dtype: Any) -> Any:
         return got
 
 
-def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
+def _block_sums(
+    cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any, sums_out: Any = None, flags_out: Any = None
+) -> "tuple[Any, Any]":
     """``(sum psi(m) per column, columns to redo)`` of one ``(rows, width)`` host block scored with columns of type ``real``: uploaded, transposed on the device, sorted and run through the kernel.
 
     For float32 the second value is a device boolean per column that is True where the cast column has more equal neighbours than :func:`_tie_pair_bound` or a non-finite entry (the noise that breaks ties is lost in
@@ -194,11 +284,17 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
     # one host copy of the block's columns (a plain row-wise copy, none when the block is the whole array), one upload, then the (rows, columns) to (columns, rows) transpose on the device with the coalesced tiled kernel;
     # the host transpose of this block took 180 ms of a 308 ms call at 100 columns x 100000 rows
     xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(host_block, dtype=real)))
-    return _block_sums_device(cp, xd, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
+    return _block_sums_device(cp, xd, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf, sums_out, flags_out)
 
 
-def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
-    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (single or double precision, consumed): sorted per column, then the kernel; the redo flags as described there."""
+def _block_sums_device(
+    cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any, sums_out: Any = None, flags_out: Any = None
+) -> "tuple[Any, Any]":
+    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (single or double precision, consumed): sorted per column, then one launch of :func:`kernel_flagged` writes the sums into
+    ``sums_out`` and the redo flags (double 0 / 1) into ``flags_out`` (``(width,)`` double each; ``None``: the two halves of one new buffer); ``partial_buf`` is a :class:`_SumsScratch`.
+
+    The flags were a comparison, a sum, a bound test, a finite test, its reduction, a negation and an or after the kernel, and the sums a reduction of the block partials: 210 blocks of the
+    100000 x 1000 fit spent about 1700 launches on them."""
     sorted_pair = _sorted_values_and_labels(cp, xd, d_dev) if xd.dtype == np.float32 else None
     if sorted_pair is not None:
         xs, ds = sorted_pair
@@ -211,14 +307,15 @@ def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: A
         del order
     del xd
     width = xs.shape[0]
-    redo = None
-    if xs.dtype == np.float32:
-        redo = ((xs[:, 1:] == xs[:, :-1]).sum(axis=1) > _tie_pair_bound(n_kept)) | ~cp.isfinite(xs).all(axis=1)
-    partial = partial_buf[:width]
-    kernel(cp, xs.dtype.type, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
-        (_BLOCKS_PER_COLUMN, width), (_THREADS,), (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial)
+    if sums_out is None or flags_out is None:
+        both = cp.empty(2 * width, dtype=cp.float64)  # Intentional float64: the double sums and the flags they carry
+        sums_out, flags_out = both[:width], both[width:]
+    kernel_flagged(cp, xs.dtype.type, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
+        (_BLOCKS_PER_COLUMN, width),
+        (_THREADS,),
+        (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial_buf.partial, partial_buf.ties, partial_buf.done, np.int64(_tie_pair_bound(n_kept)), sums_out, flags_out),
     )
-    return partial.sum(axis=1), redo
+    return sums_out, (flags_out if xs.dtype == np.float32 else None)
 
 
 class _ClassTables:
@@ -269,32 +366,30 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         per_col = n_kept * (8 + 8 + 8 + 8 + 4 + _SORT_TEMP_BYTES)  # row-major upload, transposed values, sort order, sorted values, sorted labels, and the packed-key sort's temporaries
         block = fit_items(free, per_col, n_cols, slack=_TEMP_SLACK)
         X_kept = X if n_kept == n else X[keep]
-        partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # one reusable kernel-output buffer for every chunk, not one per chunk  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
-        # Intentional float64: the resident accumulator of the statistic, kept in double precision; one D2H after the loop instead of one per chunk
-        sum_m_dev = cp.empty(n_cols, dtype=cp.float64)
-        pending_redo: list = []  # (first column, width, device flags of the columns float32 cannot hold): read once after the loop, not once per block
+        partial_buf = _SumsScratch(cp, block)  # one reusable set of kernel buffers for every chunk, not one per chunk
+        # Intentional float64: the redo flags of every column, then the resident accumulator of the statistic, in double precision; one D2H after the loop instead of one per chunk
+        flags_and_sums = cp.zeros(2 * n_cols, dtype=cp.float64)
+        pending_redo: list = []  # (first column, width) of the float32 blocks, whose flags are read once after the loop, not once per block
         def block_work(c0: int, c1: int) -> None:
             """Score the columns ``c0:c1`` into the resident sums; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width instead of leaving the columns to the host kernel."""
             host_block = X_kept[:, c0:c1]
             width = host_block.shape[1]
-            # Intentional float64: the double-precision fallback runs when float32 cannot hold the column (the f32 path is the default)
-            sums, redo = _block_sums(cp, host_block, np.float32 if f32 else np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
-            sum_m_dev[c0 : c0 + width] = sums
+            _sums, redo = _block_sums(
+                # Intentional float64: the double-precision fallback runs when float32 cannot hold the column (the f32 path is the default)
+                cp, host_block, np.float32 if f32 else np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf,
+                sums_out=flags_and_sums[n_cols + c0 : n_cols + c0 + width], flags_out=flags_and_sums[c0 : c0 + width],
+            )  # the kernel writes the block's sums and flags in place
             if redo is not None:
-                pending_redo.append((c0, width, redo))
+                pending_redo.append((c0, width))
 
         run_column_blocks(cp, n_cols, block, block_work)
         pending_redo.sort(key=lambda item: item[0])  # a retried block lands after later ones; the flags are read in column order
         # one read of the redo flags of every block and of the sums of the float32 pass; a column float32 cannot hold is scored again in double precision and its sum replaces the float32 one
-        flag_parts = [r.astype(cp.float64) for _c, _w, r in pending_redo]  # Intentional float64: the flags ride the double buffer, exact
-        flat = cp.asnumpy(cp.concatenate([*flag_parts, sum_m_dev]))
-        n_flags = int(sum(w for _c, w, _r in pending_redo))
-        sum_m = np.array(flat[n_flags:], dtype=np.float64)  # Intentional float64: the statistic of the float32 pass, patched below
-        offset = 0
+        flat = cp.asnumpy(flags_and_sums)
+        sum_m = np.array(flat[n_cols:], dtype=np.float64)  # Intentional float64: the statistic of the float32 pass, patched below
         redone: list = []  # (positions in sum_m, device sums of the double-precision pass): read together after the loop, one transfer for every block that has redo columns
-        for c0, width, _redo in pending_redo:
-            redo_idx = np.flatnonzero(flat[offset : offset + width] > 0.5)
-            offset += width
+        for c0, width in pending_redo:
+            redo_idx = np.flatnonzero(flat[c0 : c0 + width] > 0.5)
             if redo_idx.size:
                 # Intentional float64: the redo of the columns float32 cannot hold, in double precision
                 sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
@@ -381,7 +476,7 @@ def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarra
         block = fit_items(device_room(cp), per_col, n_cols, slack=_TEMP_SLACK)
         draw_dev = cp.asarray(np.ascontiguousarray(draw, dtype=np.float64))  # Intentional float64: the noise is drawn in double precision
         keep_idx = None if t.n_kept == n else cp.asarray(np.flatnonzero(t.keep))
-        partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
+        partial_buf = _SumsScratch(cp, block)
         sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
         def block_work(c0: int, c1: int) -> None:
             """Score the columns ``c0:c1`` into ``sum_m``; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width, with the pools released, instead of leaving the whole column set to the host kernel."""
@@ -393,8 +488,9 @@ def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarra
                 sums, _ = _block_sums_device(cp, x64, t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
                 sum_m[c0 : c0 + width] = cp.asnumpy(sums)
                 return
-            sums, redo = _block_sums_device(cp, x64.astype(cp.float32), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
-            both = cp.asnumpy(cp.concatenate([sums, redo.astype(cp.float64)]))  # Intentional float64: the flags ride the sums buffer, exact; one transfer for the block
+            both_dev = cp.empty(2 * width, dtype=cp.float64)  # Intentional float64: the sums, then the flags: one transfer for the block
+            _block_sums_device(cp, x64.astype(cp.float32), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf, both_dev[:width], both_dev[width:])
+            both = cp.asnumpy(both_dev)
             sum_m[c0 : c0 + width] = both[:width]
             redo_idx = np.flatnonzero(both[width:] > 0.5)
             if redo_idx.size:

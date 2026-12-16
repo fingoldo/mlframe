@@ -21,7 +21,7 @@ from ._device_budget import fit_items
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
-from ._device_sort_safe import device_argsort, device_room, device_exclusive, packed_f32_argsort, packed_f32_sorted_keys
+from ._device_sort_safe import device_argsort, device_room, device_exclusive, packed_f32_sorted_keys_finite
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
@@ -192,8 +192,7 @@ def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Opt
         for c0 in range(0, kk, block):
             w = min(block, kk - c0)
             xd = cols_rows[c0 : c0 + w] if resident else cp.asarray(np.ascontiguousarray(cols_rows[c0 : c0 + w]))
-            finite32 = xd.dtype == cp.float32 and bool(cp.isfinite(xd).all())
-            keys = packed_f32_sorted_keys(cp, xd) if finite32 else None
+            keys = packed_f32_sorted_keys_finite(cp, xd)  # the finiteness test rides the packing pass: None for a non-finite or non-float32 block
             if keys is not None:
                 # the kernel reads the sorted values and the row order from the sorted keys: no unpacked order and no gathered copy of the block (70 -> 58 ms at 1000 x 15000 float32, 241 -> 189 ms at 2000 x 30000)
                 if not resident:
@@ -202,9 +201,7 @@ def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Opt
                 packed_kernel((packed_grid_x, w), (packed_threads,), (keys[0], vi_d, joint, np.int64(n), np.int32(nb), np.int32(keys[1])), shared_mem=dyn_smem)
                 del keys, joint
                 continue
-            order = packed_f32_argsort(cp, xd) if finite32 else None
-            if order is None:
-                order = device_argsort(xd, axis=1)
+            order = device_argsort(xd, axis=1)  # a non-finite block, or key fields too wide for 64 bits (where the packed argsort did not apply either)
             xs = cp.take_along_axis(xd, order, axis=1)
             if not resident:
                 del xd

@@ -160,6 +160,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel",
         ("float32", "float64"),
     ),
+    "fe_cmi_perm_null_gpu.null_floor_mean": (
+        "mlframe.feature_selection.filters._fe_cmi_perm_null_gpu",
+        "kernel_floor_mean",
+        ("float32", "float64"),
+    ),
     "ksg_prepare_gpu.ksg_prepare": (
         "mlframe.feature_selection.filters._ksg_prepare_gpu",
         "kernel",
@@ -813,6 +818,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "ksg_cd_gpu.ksg_psi_m_sums_i8": (
         "mlframe.feature_selection.filters._ksg_cd_gpu",
         "kernel_small_classes",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_i8": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_small_classes",
         ("float32", "float64"),
     ),
     "meta_fingerprint_gpu.column_moments_blocks": (

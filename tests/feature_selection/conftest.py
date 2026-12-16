@@ -74,11 +74,17 @@ def _clear_mrmr_fit_cache_between_tests():
 def _reset_fe_module_memos_between_tests():
     """Empty the process-wide memos of the device FE helpers before each test, so a design, residual, stacked external matrix, stratum layout or link probe of one test never answers another.
 
-    Each memo is a pure function of its key, so this only costs a rebuild; the compiled-kernel registries are not reset (recompiling them every test would dominate the suite).
+    Each memo is a pure function of its key, so this only costs a rebuild; most compiled-kernel registries are not reset (recompiling them every test would dominate the suite);
+    the four kernel memos listed here rebuild from cupy's in-process compile cache, so clearing them costs only the wrapper.
     """
     for mod_name, resets in (
         ("mlframe.feature_selection.filters._unary_credit_design_gpu", ("_RESIDUAL_MEMO", "_DESIGN_PENDING", "_DESIGN_MEMO")),
         ("mlframe.feature_selection.filters._gpu_resident_extval", ("_EXT_COLUMNS",)),
+        ("mlframe.feature_selection.filters._fe_batched_mi", ("_LABEL_CASTS",)),
+        ("mlframe.feature_selection.filters._cmi_null_strata_gpu", ("_GATHER_U8",)),
+        ("mlframe.feature_selection.filters._device_blocks", ("_GATHER_PTRS",)),
+        ("mlframe.feature_selection.filters._device_sort_safe", ("_PACK_FLAG",)),
+        ("mlframe.feature_selection.filters._fe_cmi_perm_null_gpu", ("_FLOOR_MEAN_MODULES",)),
         ("mlframe.feature_selection.filters._cmi_null_strata_wide_gpu", ("_LONG_CACHE",)),
         ("mlframe.feature_selection.filters._fe_plan._machines", ("_LINK",)),
         ("mlframe.feature_selection.filters._gain_stats_codes_gpu", ("_CODES_MEMO",)),

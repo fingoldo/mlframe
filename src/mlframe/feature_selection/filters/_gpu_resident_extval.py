@@ -135,7 +135,7 @@ def _codes_of(cp, out_dev, nbins: int, cd: np.dtype) -> Any:
     from ._device_finite import all_finite
 
     if bool(all_finite(cp, out_dev)):  # one reduction launch
-        codes_dev = _gpu_resident_discretize_codes(out_dev, int(nbins))
+        codes_dev = _gpu_resident_discretize_codes(out_dev, int(nbins), out_dtype=cd)  # the binner writes the code dtype: no cast launch after it
     else:
         # The host binner takes the quantile edges over the non-NaN rows of a column; the finite-path device binner takes them over all rows (NaN sorted last), which turns upper edges NaN and gives a different contingency
         # table. A NaN-aware device binner reproduces the host codes exactly (a missing external factor is the usual cause); an infinite value or a column with fewer than two numbers still goes to the host binner.

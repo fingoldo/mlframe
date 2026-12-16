@@ -287,14 +287,15 @@ def _block_width(n: int, kx: int, ky: int, kzm: int, m_total: int) -> int:
 
 
 def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx: int, ky: int, return_cards: bool = False,
-                           block_cols: "int | None" = None) -> Any:
+                           block_cols: "int | None" = None, joined: Any = None) -> Any:
     """``CMI(x; y | z)`` in nats (Miller-Madow plug-in, the value of ``batched_cmi_gpu`` per column) of every column of every group, concatenated in the order of the groups.
 
     ``groups`` is ``[(x_cols (n, m) codes, z (n,) codes, kz), ...]``: the candidate codes of the group, its conditioning code and the level count of ``z``; ``kx`` / ``ky`` are the
     level counts of the candidate codes and of ``y`` for all groups. The codes must be non-negative and below their level counts (the caller checks them: no range guard runs here).
     The columns of all groups are cut into column blocks of ``block_cols`` (default: the widest block whose histograms fit ``_BLOCK_HIST_BYTES``), and each block is one segmented
     launch of ``seg_joint_counts``. Returns a host double vector; with ``return_cards`` a list with one ``(cmi (m,), k_z, k_xz (m,), k_yz, k_xyz (m,))`` per group (the occupied-cell
-    counts of the analytic null, the form of ``batched_cmi_gpu(..., return_cards=True)``) from the same reads.
+    counts of the analytic null, the form of ``batched_cmi_gpu(..., return_cards=True)``) from the same reads. ``joined`` (optional) is the ``(n, m_total)`` device matrix of the columns of
+    every group already side by side in group order (one gather by the caller): the groups' ``x_cols`` are then read only for their widths, and no per-group conversion or join runs.
     """
     import cupy as cp
 
@@ -302,7 +303,7 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
 
     if not groups:
         return np.zeros(0, dtype=np.float64)  # Intentional float64: CMI statistic vector
-    first = _device_code_matrix(cp, groups[0][0])
+    first = _device_code_matrix(cp, groups[0][0] if joined is None else joined)
     n = int(first.shape[0])
     dy = _device_label_codes(cp, y, n)
     kzs = [max(1, int(kz)) for _x, _z, kz in groups]
@@ -310,12 +311,20 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
     dz_all = cp.stack([_device_z(cp, z, n) for _x, z, _kz in groups], axis=1).astype(cp.int32)  # (n, G) conditioning codes, one column per group (levels are small)
     xs, gidx = [], []
     for g, (x_cols, _z, _kz) in enumerate(groups):
+        if joined is not None:
+            gidx.extend([g] * int(x_cols.shape[1]))
+            continue
         X = first if g == 0 else _device_code_matrix(cp, x_cols)
         xs.append(X)
         gidx.extend([g] * int(X.shape[1]))
+    if joined is not None:
+        xs = [first]
     code_dtype = np.result_type(*[x.dtype for x in xs])
     code_dtype = code_dtype if code_dtype.name in _CTYPES else np.dtype(np.int64)  # the narrowest common integer dtype of the groups' codes: the launch reads them as they are
-    Xall = cp.ascontiguousarray(cp.concatenate([x.astype(code_dtype, copy=False) for x in xs], axis=1))
+    if len(xs) == 1:
+        Xall = cp.ascontiguousarray(xs[0].astype(code_dtype, copy=False))  # one group or a joined matrix: no copy through a join of one piece
+    else:
+        Xall = cp.ascontiguousarray(cp.concatenate([x.astype(code_dtype, copy=False) for x in xs], axis=1))
     m_total = int(Xall.shape[1])
     gidx_dev = cp.asarray(np.asarray(gidx, dtype=np.int32))
     B = int(block_cols) if block_cols is not None else _block_width(n, int(kx), int(ky), kzm, m_total)

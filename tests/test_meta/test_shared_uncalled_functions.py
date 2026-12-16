@@ -747,6 +747,7 @@ _KEPT_TEST_REFERENCES = {
     "_operand_uplift_null_bar_reference",  # the serial reference of operand_uplift_null_bar (a fresh generator and a Python loop per call), kept for the equivalence test test_operand_uplift_null_bar_bank
     "_oof_gather_into_kernel",  # the elementwise kernel that writes the cast OOF gather into a caller-owned output in one launch; exercised by test_binagg_multi_gather and listed in the offline elementwise sources
     "kernel_staged",  # the staged external-value candidate kernel's factory for the register-pressure registry (test_cuda_kernel_register_pressure); production launches it through fused_extval_candidates_staged
+    "kernel_flagged_small_classes",  # the int8-label instance of the flagged discrete-target KSG kernel, a registry factory like kernel_small_classes (production calls kernel_flagged with int8 labels)
     "kernel_small_classes",  # the int8-label instance of the discrete-target KSG kernel, a factory of its own because the register-pressure registry compiles one entry per factory (test_cuda_kernel_register_pressure)
 }
 

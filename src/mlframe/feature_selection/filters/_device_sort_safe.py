@@ -505,6 +505,47 @@ def packed_f32_sorted_keys(cp: Any, xd: Any) -> "tuple[Any, int] | None":
     return device_sort(packed), row_bits  # a short pool raises OutOfMemoryError in the sort, where thrust would abort the process
 
 
+_PACK_FLAG: "dict[Any, Any]" = {}
+
+
+def _pack_flag_kernel(cp: Any) -> Any:
+    """``mlframe_pack_f32_key`` that also sets ``bad[0]`` to 1 when a value is not finite (the caller zeroes it; every writer stores the same 1), compiled once per cupy module."""
+    with _PACK_KERNELS_LOCK:
+        got = _PACK_FLAG.get(cp)
+        if got is None:
+            got = _PACK_FLAG[cp] = cp.ElementwiseKernel(
+                "float32 x, int64 rows, int32 row_bits",
+                "uint64 out, raw int32 bad",
+                """
+                if (!isfinite(x)) bad[0] = 1;
+                unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);
+                unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
+                long long col = i / rows;
+                out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
+                """,
+                "mlframe_pack_f32_key_flag",
+            )
+    return got
+
+
+def packed_f32_sorted_keys_finite(cp: Any, xd: Any) -> "tuple[Any, int] | None":
+    """:func:`packed_f32_sorted_keys` of a float32 matrix that is entirely finite; ``None`` when a value is not finite, the matrix is not float32 or the key fields do not fit 64 bits. The
+    finiteness test rides the packing pass and its flag is read before the sort (the ``isfinite`` and ``all`` launches of a separate test are not made)."""
+    if xd.dtype != cp.float32:
+        return None
+    width, rows = int(xd.shape[0]), int(xd.shape[1])
+    row_bits = max(1, (rows - 1).bit_length())
+    col_bits = max(1, (width - 1).bit_length())
+    if 32 + row_bits + col_bits > 64:
+        return None
+    bad = cp.zeros(1, dtype=cp.int32)
+    packed = cp.empty(width * rows, dtype=cp.uint64)
+    _pack_flag_kernel(cp)(cp.ascontiguousarray(xd).reshape(-1), cp.int64(rows), cp.int32(row_bits), packed, bad)
+    if int(bad.get()[0]):
+        return None
+    return device_sort(packed), row_bits
+
+
 def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:
     """``(width, rows)`` int64 stable ascending row order of every row of the finite float32 matrix ``xd``, from ONE radix sort of 64-bit keys ``column | order-preserving value bits | row id``: the columns stay in
     contiguous segments and the low bits of the sorted keys are the row ids (ties in row order, as a stable sort; ``-0.0`` is read as ``0.0``). Three times the speed of a ``cp.argsort`` per column at 100000

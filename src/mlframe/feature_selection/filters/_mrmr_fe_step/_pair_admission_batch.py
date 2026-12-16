@@ -100,7 +100,11 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
     for z_col, _cols, _seeds in blocks:
         if z_col not in supports:
             supports[z_col] = _support_column(data_dev, z_col)
-    mats = [data_dev[:, cols] for _z, cols, _s in blocks]
+    joined = data_dev[:, [int(c) for _z, cols, _s in blocks for c in cols]]  # one gather of every block's columns side by side: the blocks are column slices of it
+    mats, at = [], 0
+    for _z, cols, _s in blocks:
+        mats.append(joined[:, at : at + len(cols)])
+        at += len(cols)
     keys = list(supports)
     nb, nk = len(mats), len(keys)
     if _column_bounds_on():
@@ -126,7 +130,7 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
         return [_block_verdicts(data_dev, data_host, cols, y, z_col, supports[z_col], seeds) for z_col, cols, seeds in blocks]
     kx, ky = int(bounds[nb : 2 * nb].max()) + 1, int(y.max()) + 1
     kz_of = {k: int(bounds[2 * nb + nk + i]) + 1 for i, k in enumerate(keys)}
-    cards = batched_cmi_groups_gpu([(mats[i], supports[blocks[i][0]], kz_of[blocks[i][0]]) for i in range(nb)], y, kx, ky, return_cards=True)
+    cards = batched_cmi_groups_gpu([(mats[i], supports[blocks[i][0]], kz_of[blocks[i][0]]) for i in range(nb)], y, kx, ky, return_cards=True, joined=joined)
     out = []
     for (z_col, cols, seeds), (cmi, k_z, k_xz, k_yz, k_xyz) in zip(blocks, cards):
         floor, mean, applies = _block_analytic_nulls(int(y.shape[0]), k_z, k_xz, k_yz, k_xyz, _CMI_QUANTILE)
@@ -143,7 +147,7 @@ def _support_column(data_dev: Any, col: int) -> Any:
     """Column ``col`` of the resident code matrix as a contiguous int64 device array: the conditioning support of every block of one group."""
     import cupy as cp
 
-    return cp.ascontiguousarray(data_dev[:, col]).astype(cp.int64)
+    return data_dev[:, col].astype(cp.int64)  # one strided cast-copy gives the contiguous int64 column (a contiguous copy and then the cast were two launches)
 
 
 class _ResidentColumns:
