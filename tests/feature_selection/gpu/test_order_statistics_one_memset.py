@@ -14,9 +14,9 @@ from mlframe.feature_selection.filters import _quantile_codes_gpu as mod
 
 
 @pytest.mark.parametrize("workspace", ["1", "0"])
-@pytest.mark.parametrize("cb,n,T", [(1, 1, 1), (3, 1000, 4), (17, 5000, 9), (40, 2000, 30)])
+@pytest.mark.parametrize("cb,n,T", [(1, 1, 1), (3, 1000, 4), (17, 5000, 9), (40, 2000, 30), (100, 600, 30)])
 def test_order_statistics_equal_a_host_sort(cb, n, T, workspace, monkeypatch):
-    """Ties, negatives, -0.0 and +0.0: every requested rank is the host sorted value (bitwise, as the radix keys order float32); (40, 30) is above the workspace size."""
+    """Ties, negatives, -0.0 and +0.0: every requested rank is the host sorted value (bitwise, as the radix keys order float32); (100, 30) is above the workspace size."""
     monkeypatch.setenv("MLFRAME_RADIX_WORKSPACE", workspace)
     rng = np.random.default_rng(cb * 7 + n + T)
     v = rng.standard_normal((cb, n)).astype(np.float32)
@@ -88,3 +88,8 @@ def test_a_select_cut_short_leaves_the_workspace_zero(monkeypatch):
     monkeypatch.setattr(cp, "ascontiguousarray", real_ac)
     assert int(zeroed_workspace(cp, "radix_hist", 1, np.uint32).sum()) == 0
     np.testing.assert_array_equal(cp.asnumpy(mod._order_statistics_f32(cp, v, ranks)), np.sort(cp.asnumpy(v), axis=1)[:, ranks])
+
+
+def test_the_workspace_size_bounds_the_route():
+    """(100, 30) needs more words than the workspace holds and (40, 30) fewer: the parametrised cases cover both routes."""
+    assert 40 * (2048 + 30 * 3072) <= mod._RADIX_WORKSPACE_WORDS < 100 * (2048 + 30 * 3072)

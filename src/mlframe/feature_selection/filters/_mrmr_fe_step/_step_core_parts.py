@@ -184,66 +184,74 @@ def _run_fe_step_impl_part5(
         logger.warning("mrmr: GPU-FE-active probe failed (%s: %s); using the serial pair-check dispatch", type(exc).__name__, exc)
         st._gpu_fe_active = False
     if _should_serialize_fe_pair_check(len(st.prospective_pairs), st._gpu_fe_active, st._fe_serial_min_pairs_per_worker):
-        st.prospective_additions = check_prospective_fe_pairs(
-            st.prospective_pairs,
-            X,
-            unary_transformations,
-            binary_transformations,
-            classes_y,
-            classes_y_safe,
-            freqs_y,
-            num_fs_steps,
-            cols,
-            st.original_cols,
-            fe_max_steps,
-            fe_npermutations,
-            fe_max_pair_features,
-            fe_print_best_mis_only,
-            fe_min_nonzero_confidence,
-            fe_min_engineered_mi_prevalence,
-            fe_good_to_best_feature_mi_threshold,
-            fe_max_external_validation_factors,
-            st.numeric_vars_to_consider,
-            st.pair_nbins,
-            self.quantization_method,
-            self.quantization_dtype,
-            times_spent,
-            verbose,
-            subsample_n=int(getattr(self, "fe_check_pairs_subsample_n", 0) or 0),
-            subsample_seed=int(getattr(self, "random_seed", 0) or 0),
-            fe_subsample_stratify=st._fe_subsample_stratify,
-            shared_subsample_idx=st._shared_fe_idx,
-            prewarp_enable=st._prewarp_enable,
-            prewarp_y=classes_y if st._prewarp_enable else None,
-            prewarp_y_continuous=st._prewarp_y_cont if st._prewarp_enable else None,
-            usability_y_continuous=st._usab_y_cont,
-            prewarp_basis=st._prewarp_basis,
-            prewarp_max_degree=st._prewarp_max_degree,
-            prewarp_uplift_threshold=st._prewarp_uplift,
-            prewarp_min_val_corr=st._prewarp_min_val_corr,
-            prewarp_specs_out=st._prewarp_specs,
-            fe_gate_med_enable=st._gate_med_enable,
-            fe_multi_emit_max_per_pair=st._multi_emit_max,
-            fe_multi_emit_mi_floor=st._multi_emit_floor,
-            fe_multi_emit_diversity_corr=st._multi_emit_div_corr,
-            fe_pair_usability_admission_enable=bool(getattr(self, "fe_pair_usability_admission_enable", True)),
-            fe_pair_usability_admission_min_corr=float(getattr(self, "fe_pair_usability_admission_min_corr", 0.6)),
-            fe_pair_usability_admission_pairness_margin=float(getattr(self, "fe_pair_usability_admission_pairness_margin", 1.05)),
-            gate_med_specs_out=st._gate_med_specs,
-            # THIS is the serial-main-thread branch - the whole FE search runs here with NO joblib threads (the ``else`` below is the ``len(X) >= 50000`` joblib
-            # ``backend="threading"`` path). On this branch a numba prange does not nest inside Python threads, so the FE materialise / searchsorted kernels may dispatch to
-            # their byte-identical ``parallel=True`` column-prange twins (gated further by the per-host crossover). The joblib path below leaves ``serial_main_thread`` at its
-            # default False -> serial kernels.
-            serial_main_thread=True,
-            # ENGINEERED-OPERAND FEED-FORWARD: resolve engineered operands by name so (eng_i, eng_j) composites materialise. Off when the cap is 0 (raw-only pool); the pool
-            # already excludes them in that case. ``engineered_operand_values`` supplies the CONTINUOUS engineered values so the composite is built on them rather than the
-            # lossy bin codes.
-            allow_engineered_operands=(st._eng_cap != 0),
-            engineered_operand_values=getattr(self, "_engineered_continuous_", None),
-            # MILLER-MADOW DEBIAS: debias the joint-prevalence ratio gate (see check_prospective_fe_pairs). Co-updated with the maxT floor below (IRON RULE). Default-on;
-            # ``fe_mm_debias_prevalence=False`` byte-reproduces pre- fits.
-            fe_mm_debias_prevalence=bool(getattr(self, "fe_mm_debias_prevalence", False)),
-        )
+        # A rejected pair is not marked checked (the next step judges it against the augmented pool's thresholds), so a later FE step bins and gates its candidate chunk
+        # again: the same codes against the same shuffled targets. With more than one FE step the noise gate keeps each chunk's result in its memo, and the repeat reads it
+        # (two content hashes instead of the gate and its second score copy; the residency audit fit: 29 of 100 pair chunks). One step never repeats a chunk: no keys then.
+        from contextlib import nullcontext
+
+        from .._batch_mi_noise_gate_bits import gate_memo_scope
+
+        with gate_memo_scope() if int(fe_max_steps or 0) > 1 else nullcontext():
+            st.prospective_additions = check_prospective_fe_pairs(
+                st.prospective_pairs,
+                X,
+                unary_transformations,
+                binary_transformations,
+                classes_y,
+                classes_y_safe,
+                freqs_y,
+                num_fs_steps,
+                cols,
+                st.original_cols,
+                fe_max_steps,
+                fe_npermutations,
+                fe_max_pair_features,
+                fe_print_best_mis_only,
+                fe_min_nonzero_confidence,
+                fe_min_engineered_mi_prevalence,
+                fe_good_to_best_feature_mi_threshold,
+                fe_max_external_validation_factors,
+                st.numeric_vars_to_consider,
+                st.pair_nbins,
+                self.quantization_method,
+                self.quantization_dtype,
+                times_spent,
+                verbose,
+                subsample_n=int(getattr(self, "fe_check_pairs_subsample_n", 0) or 0),
+                subsample_seed=int(getattr(self, "random_seed", 0) or 0),
+                fe_subsample_stratify=st._fe_subsample_stratify,
+                shared_subsample_idx=st._shared_fe_idx,
+                prewarp_enable=st._prewarp_enable,
+                prewarp_y=classes_y if st._prewarp_enable else None,
+                prewarp_y_continuous=st._prewarp_y_cont if st._prewarp_enable else None,
+                usability_y_continuous=st._usab_y_cont,
+                prewarp_basis=st._prewarp_basis,
+                prewarp_max_degree=st._prewarp_max_degree,
+                prewarp_uplift_threshold=st._prewarp_uplift,
+                prewarp_min_val_corr=st._prewarp_min_val_corr,
+                prewarp_specs_out=st._prewarp_specs,
+                fe_gate_med_enable=st._gate_med_enable,
+                fe_multi_emit_max_per_pair=st._multi_emit_max,
+                fe_multi_emit_mi_floor=st._multi_emit_floor,
+                fe_multi_emit_diversity_corr=st._multi_emit_div_corr,
+                fe_pair_usability_admission_enable=bool(getattr(self, "fe_pair_usability_admission_enable", True)),
+                fe_pair_usability_admission_min_corr=float(getattr(self, "fe_pair_usability_admission_min_corr", 0.6)),
+                fe_pair_usability_admission_pairness_margin=float(getattr(self, "fe_pair_usability_admission_pairness_margin", 1.05)),
+                gate_med_specs_out=st._gate_med_specs,
+                # THIS is the serial-main-thread branch - the whole FE search runs here with NO joblib threads (the ``else`` below is the ``len(X) >= 50000`` joblib
+                # ``backend="threading"`` path). On this branch a numba prange does not nest inside Python threads, so the FE materialise / searchsorted kernels may dispatch to
+                # their byte-identical ``parallel=True`` column-prange twins (gated further by the per-host crossover). The joblib path below leaves ``serial_main_thread`` at its
+                # default False -> serial kernels.
+                serial_main_thread=True,
+                # ENGINEERED-OPERAND FEED-FORWARD: resolve engineered operands by name so (eng_i, eng_j) composites materialise. Off when the cap is 0 (raw-only pool); the pool
+                # already excludes them in that case. ``engineered_operand_values`` supplies the CONTINUOUS engineered values so the composite is built on them rather than the
+                # lossy bin codes.
+                allow_engineered_operands=(st._eng_cap != 0),
+                engineered_operand_values=getattr(self, "_engineered_continuous_", None),
+                # MILLER-MADOW DEBIAS: debias the joint-prevalence ratio gate (see check_prospective_fe_pairs). Co-updated with the maxT floor below (IRON RULE). Default-on;
+                # ``fe_mm_debias_prevalence=False`` byte-reproduces pre- fits.
+                fe_mm_debias_prevalence=bool(getattr(self, "fe_mm_debias_prevalence", False)),
+            )
     else:
 
         _PREWARP_SPECS_RESULT_KEY, _GATE_MED_SPECS_RESULT_KEY, _FE_REJECTION_RESULT_KEY = _run_fe_step_impl_part4(

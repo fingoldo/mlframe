@@ -157,6 +157,118 @@ extern "C" __global__ void colmax_multi(const unsigned long long* __restrict__ p
     m0 = m1 > m0 ? m1 : m0; m2 = m3 > m2 ? m3 : m2; m0 = m2 > m0 ? m2 : m0;
     out[g] = (long long)m0 + 1;  // the level count: one more than the largest code
 }
+// colmax_multi read every column by one thread walking all n rows (k threads in all: 180 columns kept 6 SMs at about 3 GB/s). colmax_rows_cap splits the rows: block
+// (x, b) reads row chunk x of batch b, its lanes laid over (row, column) so that neighbouring lanes read neighbouring codes of a row (a batch of w <= blockDim columns
+// takes blockDim / w rows a step; a wider one goes blockDim columns at a time). A lane folds its codes in registers, the block folds per column in shared memory, and one
+// atomicMax a column lands in ws[1 + g] (codes offset by 2^31, so the zero of a fresh workspace is below every int code). The last block to arrive (ws[0]) writes the level
+// counts out[g] = max + 1 and their maximum cap[0], and puts every word it read back to zero for the next call on the stream.
+__device__ __forceinline__ void colmax_publish(unsigned int* __restrict__ ws, long long* __restrict__ out, long long* __restrict__ cap, const int ntot, unsigned int* smax, bool* last) {
+    const int t = threadIdx.x;
+    if (t == 0) {
+        __threadfence();
+        *last = atomicAdd(&ws[0], 1u) == gridDim.x * gridDim.y - 1;
+    }
+    __syncthreads();
+    if (!*last) return;
+    __threadfence();
+    int top = -2147483647 - 1;
+    for (int g = t; g < ntot; g += blockDim.x) {
+        const int m = (int)(__ldcg(&ws[1 + g]) ^ 0x80000000u);
+        ws[1 + g] = 0u;
+        out[g] = (long long)m + 1;  // the level count: one more than the largest code
+        top = m > top ? m : top;
+    }
+    if (t == 0) smax[0] = 0u;
+    __syncthreads();
+    atomicMax(&smax[0], (unsigned int)top ^ 0x80000000u);
+    __syncthreads();
+    if (t == 0) {
+        cap[0] = (long long)(int)(smax[0] ^ 0x80000000u) + 1;
+        ws[0] = 0u;
+    }
+}
+extern "C" __global__ void colmax_rows_cap(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ ld, const int* __restrict__ bstart, const int nb, const long long n,
+                                           const int ntot, const long long chunk, long long* __restrict__ out, unsigned int* __restrict__ ws, long long* __restrict__ cap) {
+    __shared__ unsigned int smax[1024];
+    __shared__ bool last;
+    const int b = blockIdx.y;
+    const int t = threadIdx.x;
+    const int w = bstart[b + 1] - bstart[b];
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long ldb = ld[b];
+    const long long r_begin = (long long)blockIdx.x * chunk;
+    const long long r_end = min(n, r_begin + chunk);
+    for (int c0 = 0; c0 < w; c0 += blockDim.x) {
+        const int wc = min(w - c0, (int)blockDim.x);  // columns of this pass
+        const int step = blockDim.x / wc;               // rows a pass reads at once
+        if (t < wc) smax[t] = 0u;
+        __syncthreads();
+        const int col = t % wc, lane_row = t / wc;
+        if (lane_row < step) {
+            int m0 = -2147483647 - 1, m1 = m0, m2 = m0, m3 = m0;
+            const {DT}* __restrict__ p = disc + c0 + col;
+            long long r = r_begin + lane_row;
+            for (; r + 3 * step < r_end; r += 4 * step) {  // four loads in flight a lane
+                const int a0 = (int)p[r * ldb], a1 = (int)p[(r + step) * ldb], a2 = (int)p[(r + 2 * step) * ldb], a3 = (int)p[(r + 3 * step) * ldb];
+                m0 = a0 > m0 ? a0 : m0; m1 = a1 > m1 ? a1 : m1; m2 = a2 > m2 ? a2 : m2; m3 = a3 > m3 ? a3 : m3;
+            }
+            for (; r < r_end; r += step) {
+                const int a0 = (int)p[r * ldb];
+                m0 = a0 > m0 ? a0 : m0;
+            }
+            m0 = m1 > m0 ? m1 : m0; m2 = m3 > m2 ? m3 : m2; m0 = m2 > m0 ? m2 : m0;
+            atomicMax(&smax[col], (unsigned int)m0 ^ 0x80000000u);
+        }
+        __syncthreads();
+        if (t < wc) atomicMax(&ws[1 + bstart[b] + c0 + t], smax[t]);
+        __syncthreads();
+    }
+    colmax_publish(ws, out, cap, ntot, smax, &last);
+}
+// colmax_rows_cap for batches the host found contiguous (row stride = width), on a 4-byte boundary and at most blockDim wide, of 1- or 2-byte codes: a lane reads a 4-byte
+// word (VPW codes) at a time and steps by S words, a multiple of w / gcd(w, VPW), so the codes of its words always belong to the same VPW columns and fold in VPW
+// registers; the chunk starts on a multiple of 4 rows, so its words start on the batch's word grid. The codes past the chunk's last whole word go one by one.
+extern "C" __global__ void colmax_rows_cap_vec(const unsigned long long* __restrict__ ptrs, const int* __restrict__ bstart, const long long n, const int ntot, const long long chunk,
+                                               long long* __restrict__ out, unsigned int* __restrict__ ws, long long* __restrict__ cap) {
+    __shared__ unsigned int smax[1024];
+    __shared__ bool last;
+    constexpr int VPW = sizeof({DT}) >= 4 ? 1 : (int)(4 / sizeof({DT}));  // the module is built for every code type; the host launches this kernel for 1- and 2-byte codes only
+    const int b = blockIdx.y;
+    const int t = threadIdx.x;
+    const int w = bstart[b + 1] - bstart[b];
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long r_begin = (long long)blockIdx.x * chunk;
+    const long long r_end = min(n, r_begin + chunk);
+    int gw = VPW;
+    while (w % gw) gw >>= 1;
+    const int L = w / gw;
+    const int S = ((int)blockDim.x / L) * L;
+    if (t < w) smax[t] = 0u;
+    __syncthreads();
+    if (t < S) {
+        const long long e_end = r_end * w;
+        const long long q_end = e_end / VPW;
+        const unsigned int* __restrict__ words = (const unsigned int*)disc;
+        int mk[VPW];
+        #pragma unroll
+        for (int k = 0; k < VPW; ++k) mk[k] = -2147483647 - 1;
+        const long long q_first = r_begin * w / VPW + t;
+        for (long long q = q_first; q < q_end; q += S) {
+            const unsigned int wv = words[q];
+            const {DT}* c = (const {DT}*)&wv;
+            #pragma unroll
+            for (int k = 0; k < VPW; ++k) mk[k] = (int)c[k] > mk[k] ? (int)c[k] : mk[k];
+        }
+        const int col0 = (int)((q_first * VPW) % w);
+        #pragma unroll
+        for (int k = 0; k < VPW; ++k) atomicMax(&smax[(col0 + k) % w], (unsigned int)mk[k] ^ 0x80000000u);
+        for (long long e = q_end * VPW + t; e < e_end; e += S) atomicMax(&smax[e % w], (unsigned int)(int)disc[e] ^ 0x80000000u);
+    }
+    __syncthreads();
+    if (t < w) atomicMax(&ws[1 + bstart[b] + t], smax[t]);
+    __syncthreads();
+    colmax_publish(ws, out, cap, ntot, smax, &last);
+}
 """
 
 _modules: dict = {}
@@ -248,7 +360,8 @@ def recall_observed(codes: Any, key: str) -> Optional[np.ndarray]:
 # GATE MEMO: the external-value route scores the same candidate chunk again when two base columns hold equal values (the pool keeps equal columns under different indices), and the
 # gated vector is a pure function of the codes, the shuffled targets, the bin counts and the confidence. Keyed by device content keys of the codes and the targets (16 bytes each cross the
 # bus), a repeat costs two hash launches instead of the gate, and its scores are not copied back a second time. The keys cost about a sixth of a gate per column, so only a caller whose
-# chunks do repeat opens a :func:`gate_memo_scope`: the pair-search chunks never repeat in a fit, and hashing them would cost more than every hit saves.
+# chunks do repeat opens a :func:`gate_memo_scope`: the external-value route, and the pair search of a fit with more than one FE step (a pair rejected in one step is gated
+# again in the next on the same chunk); within one FE step the pair-search chunks never repeat, and hashing them would cost more than every hit saves.
 _GATE_MEMO_LOCK = threading.Lock()
 _GATE_MEMO: "OrderedDict[tuple, tuple[np.ndarray, Optional[np.ndarray]]]" = OrderedDict()
 _GATE_MEMO_MAX_BYTES = 32 << 20

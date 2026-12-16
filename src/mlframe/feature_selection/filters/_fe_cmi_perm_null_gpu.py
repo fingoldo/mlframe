@@ -441,16 +441,27 @@ def _known_level_counts(cp, x, dx, y_h, z_i, codes_trusted: bool) -> tuple:
     # The level counts of x, y and z are read ONCE, on the host where the codes already are (a host candidate and support: no device read at all; a resident candidate: one read), instead of a blocking
     # ``.max()`` per use (the flat shuffle, the strata null, the chunked CMI and its range guard each read them again: about seven GPU-queue drains per null, 464 nulls in a 100000 x 100 fit). The permutation
     # keeps x's value set, so the width of the permuted matrix is the candidate's.
-    kx_known = (int(dx.max()) + 1 if dx.size else 1) if isinstance(x, cp.ndarray) else (int(np.max(x)) + 1 if np.size(x) else 1)
+    x_nonneg = False
+    if isinstance(x, cp.ndarray):
+        # a resident candidate: its smallest and largest code from one launch and one read (``code_range``), so the minimum validates it like a host candidate's
+        # and the device range guard of the chunked CMI is skipped too; a view the kernel does not take reads the maximum alone, as before
+        from ._code_range_gpu import code_range
+
+        got = code_range(cp, dx) if dx.size else None
+        if got is not None:
+            kx_known, x_nonneg = got[1] + 1, got[0] >= 0
+        else:
+            kx_known = int(dx.max()) + 1 if dx.size else 1
+            x_nonneg = not dx.size
+    else:
+        kx_known = int(np.max(x)) + 1 if np.size(x) else 1
+        x_nonneg = np.size(x) == 0 or int(np.min(x)) >= 0
     ky_known = (int(y_h.max()) + 1) if y_h.size else 1
     kz_known = 0 if (z_i is None or isinstance(z_i, cp.ndarray)) else (int(np.max(z_i)) + 1 if np.size(z_i) else 1)
-    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait): every width above is then an upper bound of its codes, and the device guard has nothing left to find.
+    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait), a resident x by its read minimum: every width above is then an upper
+    # bound of its codes, and the device guard has nothing left to find.
     host_validated = bool(codes_trusted) or (
-        not isinstance(x, cp.ndarray)
-        and not isinstance(z_i, cp.ndarray)
-        and (np.size(x) == 0 or int(np.min(x)) >= 0)
-        and (y_h.size == 0 or int(y_h.min()) >= 0)
-        and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
+        x_nonneg and not isinstance(z_i, cp.ndarray) and (y_h.size == 0 or int(y_h.min()) >= 0) and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
     )
     return kx_known, ky_known, kz_known, host_validated
 

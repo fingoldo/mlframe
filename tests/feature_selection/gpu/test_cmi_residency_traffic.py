@@ -496,10 +496,11 @@ def test_strict_fit_does_not_copy_the_same_content_back_repeatedly(pair_search_a
     assert dup.redundant_bytes <= n, dup.summary()
 
 
-def test_gate_memo_hashes_only_the_external_value_chunks(pair_search_audit):
-    """The gate memo hashes the chunks of the external-value route, where base columns with equal values give equal chunks, and reads a stored result there; the pair-search
-    chunks (never repeated in a fit, and the bulk of the gated columns) are gated without hashing: their keys would cost about a sixth of a gate per column and never hit."""
+def test_gate_memo_hashes_the_chunks_that_repeat(pair_search_audit):
+    """The gate memo hashes the chunks of the routes whose chunks repeat, and reads a stored result there: the external-value route (base columns with equal values give
+    equal chunks) and, in this two-FE-step fit, the pair search (a pair rejected in step 1 is gated again in step 2 on the same chunk; 29 of its 100 chunks here). No column
+    is hashed outside a memo scope; a one-step fit keeps the pair search out of the scope (``test_fe_steps_gate_memo_scope``)."""
     _names, cnt, _rep, _n = pair_search_audit
-    assert cnt["memo_hits"] > 0, f"the external-value route never read a stored gate result; counters={cnt}"
-    assert cnt["memo_keyed_columns"] == cnt["gated_columns_in_memo_scope"], f"columns hashed outside the external-value route; counters={cnt}"
-    assert cnt["gated_columns_in_memo_scope"] < cnt["gated_columns"], f"every gated column was hashed; counters={cnt}"
+    assert cnt["memo_hits"] > 0, f"no gate call read a stored result; counters={cnt}"
+    assert cnt["memo_keyed_columns"] == cnt["gated_columns_in_memo_scope"], f"columns hashed outside a memo scope; counters={cnt}"
+    assert cnt["gated_columns_in_memo_scope"] == cnt["gated_columns"], f"a two-step fit gated pair chunks outside the memo scope; counters={cnt}"

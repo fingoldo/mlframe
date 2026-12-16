@@ -188,8 +188,9 @@ extern "C" __global__ void radix_pick_clear(unsigned int* __restrict__ H, const 
 """
 
 #: Words of the radix histograms (``cb * (2048 + T * 3072)``) up to which a select runs on the stream's zeroed workspace, its picks clearing what they read (no memset); a larger table
-#: takes a zeroed allocation of its own, so the workspace kept for the stream stays at most 4 MB.
-_RADIX_WORKSPACE_WORDS = 1 << 20
+#: takes a zeroed allocation of its own, so the workspace kept for the stream stays at most 32 MB. At 1M words (4 MB) 286 of the selects of the 100000 x 1000 fit still memset their
+#: tables; a memset of 16 MB is about 160 us on the card, where the picks clear only the counted words.
+_RADIX_WORKSPACE_WORDS = 1 << 23
 
 
 def _radix_workspace_on() -> bool:
@@ -197,7 +198,8 @@ def _radix_workspace_on() -> bool:
 
     GTX 1050 Ti (68 C, 1733 MHz), 8 and 32 float32 rows of 100000 values, 9 ranks, 600 interleaved calls: the self-clearing picks spent 48.1 ms on the card against 39.6 ms of
     plain picks and 12.4 ms of memsets (about 6.5 us less a call, and one memset less); host time 526 against 528 us and 571 against 571 us. Clearing every word of the digit
-    rows rather than the counted ones cost 4 to 20 us a call more than the memset.
+    rows rather than the counted ones cost 4 to 20 us a call more than the memset. Above the former 1M-word cap (71 C, 1733 MHz, 100000 values, 30 ranks): 1285 against 1313 us
+    a call at 32 rows (3M words), 2516 against 2586 us at 64 rows (6M words).
     """
     import os
 

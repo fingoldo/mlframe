@@ -89,6 +89,28 @@ extern "C" __global__ void leg_codes(const {REAL}* __restrict__ z, const long lo
         for (int e = 0; e < n_legs; ++e) out[e] = (long long)(leg_value(zi, eligible_j[e], eligible_k[e]) + 1);
     }
 }
+// leg_codes with one thread a (row, leg) cell, so a warp stores consecutive words of a row (a thread a row stored n_legs words n_legs apart from its neighbour's), and the cell and
+// half from the integer bits of m = floor(z * 2^(max_scale+1)) as in leg_supports_many: the leg's cell is m >> (max_scale+1-j), its right half bit max_scale-j of m. The codes of
+// leg_codes, cell for cell.
+extern "C" __global__ void leg_codes_bits(const {REAL}* __restrict__ z, const long long n, const int max_scale, const int* __restrict__ eligible_j, const int* __restrict__ eligible_k,
+                                          const int n_legs, long long* __restrict__ tr, long long* __restrict__ va) {
+    const long long total = n * (long long)n_legs;
+    const {ACC} scale = ({ACC})(1LL << (max_scale + 1));
+    for (long long t = blockIdx.x * (long long)blockDim.x + threadIdx.x; t < total; t += (long long)gridDim.x * blockDim.x) {
+        const long long i = t / n_legs;
+        const int e = (int)(t - i * n_legs);
+        const {ACC} zi = z[i];
+        long long code = 1;  // leg value 0: outside the cell, or z outside [0, 1) or NaN
+        if (zi >= 0.0 && zi < 1.0) {
+            const long long m = (long long)floor(zi * scale);
+            const int j = eligible_j[e];
+            if ((m >> (max_scale + 1 - j)) == (long long)eligible_k[e]) code = ((m >> (max_scale - j)) & 1LL) ? 0 : 2;
+        }
+        const bool is_val = (i % 3) == 0;
+        const long long pos = is_val ? i / 3 : i - (i / 3 + 1);
+        (is_val ? va : tr)[pos * n_legs + e] = code;
+    }
+}
 """
 
 
@@ -136,6 +158,17 @@ def leg_support_counts_many(cp: Any, z_list: list, max_scale: int) -> "list | No
     return [flat[k * width : (k + 1) * width].reshape(n_legs_all, 2) for k in range(len(z_list))]
 
 
+def _leg_codes_bits_on() -> bool:
+    """Whether the leg codes come from ``leg_codes_bits`` (a thread a cell, integer level bits; default) or the kept ``leg_codes`` (a thread a row; ``MLFRAME_LEG_CODES_BITS=0``).
+
+    GTX 1050 Ti, 100000 rows, 127 legs: span 2983 us against 7005 us; occupancy 0.96 against 0.73, load / store efficiency 76% / 91% against 15% / 25% (the row-threaded
+    stores stride a column a lane).
+    """
+    import os
+
+    return os.environ.get("MLFRAME_LEG_CODES_BITS", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int, counts_host: Any = None) -> Optional[tuple]:
     """``(metas, tr_mat, va_mat)`` for the legs with at least ``min_half_rows`` rows on each sign, or ``None`` when the fused path does not apply.
 
@@ -172,7 +205,15 @@ def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int, cou
     va = cp.empty((n_va, int(elig.size)), dtype=cp.int64)
     ej = cp.asarray(levels.astype(np.int32))
     ek = cp.asarray(cells.astype(np.int32))
-    codes_kernel = mod.get_function("leg_codes")
-    code_threads = block_size_for(codes_kernel, work_items=n)
-    codes_kernel((max(1, min(4096, (n + code_threads - 1) // code_threads)),), (code_threads,), (z, cp.int64(n), ej, ek, cp.int32(elig.size), tr, va))
+    if _leg_codes_bits_on():
+        bits_kernel = mod.get_function("leg_codes_bits")
+        cells_total = n * int(elig.size)
+        bits_threads = block_size_for(bits_kernel, work_items=cells_total)
+        bits_kernel(
+            (max(1, min(4096, (cells_total + bits_threads - 1) // bits_threads)),), (bits_threads,), (z, cp.int64(n), cp.int32(max_scale), ej, ek, cp.int32(elig.size), tr, va)
+        )
+    else:
+        codes_kernel = mod.get_function("leg_codes")
+        code_threads = block_size_for(codes_kernel, work_items=n)
+        codes_kernel((max(1, min(4096, (n + code_threads - 1) // code_threads)),), (code_threads,), (z, cp.int64(n), ej, ek, cp.int32(elig.size), tr, va))
     return [(int(j), int(k)) for j, k in zip(levels, cells)], tr, va

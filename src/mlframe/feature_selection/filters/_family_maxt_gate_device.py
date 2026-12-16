@@ -341,6 +341,14 @@ def _multi_layout(cp: Any, parts: "list", n: int) -> "tuple | None":
     return _C_TYPES[parts[0].dtype], cp.asarray(ptrs), cp.asarray(ld), cp.asarray(bstart), widths
 
 
+def _colmax_cap_on() -> bool:
+    """Whether the level counts of a family and their maximum come from ``colmax_rows_cap`` (rows split over the blocks; default) or from the kept ``colmax_multi`` (a thread a
+    column) and a reduction (``MLFRAME_COLMAX_CAP=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_COLMAX_CAP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 class _FamilyOnDevice:
     """The column bit sets of one family on the device, with the observed-MI and null-maximum evaluations over them."""
 
@@ -360,6 +368,7 @@ class _FamilyOnDevice:
         k_total = int(sum(int(d.shape[1]) for d in parts))
         self.n, self.k_total = n, k_total
         layout = _multi_layout(cp, parts, n) if n > 0 and k_total > 0 else None
+        cap_dev = None
         if layout is None:
             parts = [d if d.flags.c_contiguous else cp.ascontiguousarray(d) for d in parts]  # the per-batch kernels read a contiguous matrix
         if layout is not None:
@@ -367,16 +376,41 @@ class _FamilyOnDevice:
             from ._batch_mi_noise_gate_bits import _pack_module as _pm
 
             _c_type, _ptrs, _ld, _bstart, _widths = layout
-            _colmax = _pm(cp, 1, self.n_y, _c_type).get_function("colmax_multi")
             n_x = cp.empty(k_total, dtype=cp.int64)
-            _blk = block_size_for(_colmax, work_items=k_total)
-            _colmax(((k_total + _blk - 1) // _blk,), (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), n_x))
+            if _colmax_cap_on():
+                # the level counts and their maximum from one launch (the cap below then needs no reduction of its own)
+                from ._column_bounds_gpu import sm_count
+                from ._zeroed_workspace import zeroed_workspace
+
+                _mod = _pm(cp, 1, self.n_y, _c_type)
+                cap_dev = cp.empty(1, dtype=cp.int64)
+                # row chunks: about 64 blocks an SM over all batches, at least 512 rows a block (100000 x 180 int8 in 30 batches: 4 an SM 1439 us, 16 852 us, 64 750 us)
+                _chunks = max(1, min(-(-n // 512), -(-64 * sm_count(cp) // len(parts))))
+                _chunk = (-(-n // _chunks) + 3) // 4 * 4  # a multiple of 4 rows: the word reads of a contiguous batch start on a 4-byte boundary
+                _ws = zeroed_workspace(cp, "colmax_rows_cap", k_total + 1, np.uint32)
+                _grid = (-(-n // _chunk), len(parts))
+                _vec = _mod.get_function("colmax_rows_cap_vec")
+                _vblk = block_size_for(_vec, work_items=n * k_total)
+                _item = int(parts[0].dtype.itemsize)
+                if _item <= 2 and all(
+                    1 <= int(d.shape[1]) <= _vblk and int(d.strides[0]) == int(d.shape[1]) * _item and int(d.strides[1]) == _item and int(d.data.ptr) % 4 == 0 for d in parts
+                ):
+                    # every batch is a contiguous block of 1- or 2-byte codes on a word boundary: read a 4-byte word a lane (3.1x on 30 int8 batches, 1.8x on int16)
+                    _vec(_grid, (_vblk,), (_ptrs, _bstart, np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
+                else:
+                    _colmax = _mod.get_function("colmax_rows_cap")
+                    _blk = block_size_for(_colmax, work_items=n * k_total)
+                    _colmax(_grid, (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
+            else:
+                _colmax = _pm(cp, 1, self.n_y, _c_type).get_function("colmax_multi")
+                _blk = block_size_for(_colmax, work_items=k_total)
+                _colmax(((k_total + _blk - 1) // _blk,), (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), n_x))
         else:
             # per-column level counts: one maximum per batch, then ONE widening and ONE increment over the concatenated vector (the per-batch ``+ 1`` and ``astype`` were two more launches per batch);
             # widening before the increment also keeps an int8 maximum of 127 from wrapping to -128
             n_x = cp.concatenate([d.max(axis=0) for d in parts]).astype(cp.int64) + 1 if k_total else cp.zeros(0, dtype=cp.int64)
         # The host needs only the largest level count (the bit-set depth): one scalar crosses the bus, not the per-column vector (the same vector was copied once per family).
-        cap = int(n_x.max()) if k_total else 0
+        cap = (int(cap_dev.get()[0]) if cap_dev is not None else int(n_x.max())) if k_total else 0
         words = (n + 63) // 64
         if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")

@@ -105,8 +105,8 @@ def kernel(cp: Any, real: Any) -> Any:
         return fn
 
 
-def _sm_count(cp: Any) -> int:
-    """The multiprocessor count of the current device."""
+def sm_count(cp: Any) -> int:
+    """The multiprocessor count of the current device (read once a device; the grid sizes of the single-launch reductions are a few blocks an SM)."""
     dev = int(cp.cuda.Device().id)
     with _LOCK:
         got = _SM_COUNT.get(dev)
@@ -129,7 +129,7 @@ def column_bounds(cp: Any, m: Any, cols: "Any") -> "np.ndarray | None":
     if n == 0 or u == 0:
         return None
     tiles = (u + _THREADS_X - 1) // _THREADS_X
-    target = _BLOCKS_PER_SM * _sm_count(cp)
+    target = _BLOCKS_PER_SM * sm_count(cp)
     chunks = max(1, min((target + tiles - 1) // tiles, (n + _MIN_ROWS_PER_CHUNK - 1) // _MIN_ROWS_PER_CHUNK))
     rows_per_chunk = (n + chunks - 1) // chunks
     chunks = (n + rows_per_chunk - 1) // rows_per_chunk
@@ -143,4 +143,4 @@ def column_bounds(cp: Any, m: Any, cols: "Any") -> "np.ndarray | None":
     return cp.asnumpy(out)
 
 
-__all__ = ["column_bounds", "kernel"]
+__all__ = ["column_bounds", "kernel", "sm_count"]

@@ -85,6 +85,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_radii",
         ("float32", "float64"),
     ),
+    "code_range_gpu.code_range": (
+        "mlframe.feature_selection.filters._code_range_gpu",
+        "kernel",
+        ("int8", "int16", "int32", "int64"),
+    ),
     "column_bounds_gpu.column_bounds": (
         "mlframe.feature_selection.filters._column_bounds_gpu",
         "kernel",

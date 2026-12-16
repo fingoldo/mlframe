@@ -184,3 +184,22 @@ def test_the_integer_level_bits_equal_the_double_floor_on_dyadic_edges():
         want = [cp.asnumpy(W.launch_leg_supports(cp, a, max_scale)).reshape(-1, 2) for a in zs]
         got = W.leg_support_counts_many(cp, zs, max_scale)
         assert all(np.array_equal(g, w) for g, w in zip(got, want)), max_scale
+
+
+@pytest.mark.parametrize("max_scale", [0, 3, 6, 10])
+def test_cell_threaded_leg_codes_equal_the_row_threaded_kernel(max_scale, monkeypatch):
+    """``leg_codes_bits`` (default) writes the codes of the kept ``leg_codes`` on dyadic edges, one ulp beside them, NaN and values outside [0, 1), for train and validation rows."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _wavelet_legs_fused_gpu as W
+
+    rng = np.random.default_rng(max_scale)
+    edges = np.arange(2 ** (max_scale + 2) + 1, dtype=np.float64) / 2.0 ** (max_scale + 2)
+    z = np.concatenate([edges, np.nextafter(edges, -np.inf), np.nextafter(edges, np.inf), rng.random(5000), [np.nan, -0.5, 1.5, 1.0]])
+    zd = cp.asarray(z)
+    monkeypatch.setenv("MLFRAME_LEG_CODES_BITS", "0")
+    want = W.leg_code_matrices(cp, zd, max_scale, 1)
+    monkeypatch.setenv("MLFRAME_LEG_CODES_BITS", "1")
+    got = W.leg_code_matrices(cp, zd, max_scale, 1)
+    assert want is not None and want[0] and got[0] == want[0]
+    assert bool(cp.array_equal(got[1], want[1])) and bool(cp.array_equal(got[2], want[2]))
