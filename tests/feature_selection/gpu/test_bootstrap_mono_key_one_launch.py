@@ -45,14 +45,20 @@ def test_distinct_walk_builds_its_keys_with_the_kernel(monkeypatch):
     from mlframe.feature_selection.filters import _bootstrap_rank_mi_njit as H
 
     calls = []
-    real = g._pack_key_kernel
+    real, real_flag = g._pack_key_kernel, g._pack_key_flag_kernel
 
     def spy(cp_mod):
         """Count the key-kernel fetches."""
         calls.append(1)
         return real(cp_mod)
 
+    def spy_flag(cp_mod):
+        """Count the fetches of the key kernel that also flags non-finite columns (the walk's packed route)."""
+        calls.append(1)
+        return real_flag(cp_mod)
+
     monkeypatch.setattr(g, "_pack_key_kernel", spy)
+    monkeypatch.setattr(g, "_pack_key_flag_kernel", spy_flag)
     rng = np.random.default_rng(10)
     n = 2000
     arr = rng.standard_normal((n, 6)).astype(np.float32)

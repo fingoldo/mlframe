@@ -140,6 +140,41 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel",
         ("float64",),
     ),
+    "gpu_resident_extval_fused.extval_candidates_staged": (
+        "mlframe.feature_selection.filters._gpu_resident_extval_fused",
+        "kernel_staged",
+        ("float32", "float64"),
+    ),
+    "pointwise_mi_gpu.pointwise_gather": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel",
+        ("float64",),
+    ),
+    "pointwise_mi_gpu.pointwise_counts": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel_counts",
+        ("float64",),
+    ),
+    "dense_rank_levels_gpu.dense_rank_levels": (
+        "mlframe.feature_selection.filters._dense_rank_levels_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "ksg_prepare_gpu.ksg_prepare": (
+        "mlframe.feature_selection.filters._ksg_prepare_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "bootstrap_rank_mi_gpu.bootstrap_unpack_count": (
+        "mlframe.feature_selection.filters._bootstrap_rank_mi_gpu",
+        "kernel_unpack_count",
+        ("float64",),
+    ),
+    "jmim_fold_gpu.jmim_fold_refs": (
+        "mlframe.feature_selection.filters._jmim_fold_gpu",
+        "kernel",
+        ("float64",),
+    ),
     "fe_batched_mi_cmi_hist.rows_ent_nnz_i32": (
         "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
         "kernel_i32",

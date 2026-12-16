@@ -283,6 +283,8 @@ for d, (c, b, sec) in tot.items():
     print("TRANSFER_TOTAL %s calls=%d MB=%.1f seconds_in_call=%.1f" % (d, c, b / 1e6, sec))
 for (d, s), (c, b, sec) in sorted(acc.items(), key=lambda x: -x[1][1])[:60]:
     print("TRANSFER %-9s %9.1f MB %7d calls %7.2f s  %s" % (d, b / 1e6, c, sec, s))
+for (_d, s), (c, _b, sec) in sorted(((k, v) for k, v in acc.items() if k[0] == "D2H_scalar"), key=lambda x: -x[1][0])[:25]:  # zero bytes each: ranked by calls, each one a host sync
+    print("SCALAR %7d calls %7.2f s  %s" % (c, sec, s))
 repeated = sorted(((len(v) - 1) * v[0][1], v) for v in big_uploads.values() if len(v) > 1)[::-1]
 print("REPEATED_H2D arrays of >= %d MB uploaded more than once: %d, wasted %.1f MB" % (BIG_H2D_BYTES >> 20, len(repeated), sum(w for w, _ in repeated) / 1e6))
 for waste, ups in repeated[:15]:

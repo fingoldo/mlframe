@@ -22,14 +22,27 @@ from __future__ import annotations
 
 import threading
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from numpy.typing import DTypeLike
 
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 
 if TYPE_CHECKING:
     import cupy
+
+
+_COUNT_TYPES = (np.dtype(np.int32), np.dtype(np.uint32), np.dtype(np.uint64), np.dtype(np.float32), np.dtype(np.float64))  # the types atomicAdd takes  # Intentional float64: a count buffer callers ask for
+_COUNT_KERNEL: Any = None
+
+
+def _count_kernel(cp: ModuleType) -> Any:
+    """The elementwise kernel ``out[x] += 1`` with one atomic increment a key (``out`` of an atomicAdd type, zeroed by the caller)."""
+    global _COUNT_KERNEL
+    if _COUNT_KERNEL is None:
+        _COUNT_KERNEL = cp.ElementwiseKernel("I x", "raw O out", "atomicAdd(&out[x], (O)1);", "mlframe_resident_count", no_return=True)
+    return _COUNT_KERNEL
 
 
 def resident_bincount(
@@ -64,7 +77,12 @@ def resident_bincount(
         # int32 (not int64): cupy.add.at / scatter_add rejects int64 (supports int32/uint32/uint64/floats). Counts are bounded by n < 2**31, so int32 is exact and uses
         # half the bandwidth. Callers that need another width pass ``dtype`` (e.g. float64 to feed a ratio directly).
         out = cp.zeros(n, dtype=(cp.int32 if dtype is None else dtype))
-        cupyx.scatter_add(out, x, 1)
+        if out.dtype in _COUNT_TYPES and x.dtype.kind in "iu":
+            # one increment per key: scatter_add broadcast the scalar 1 to a full array of x's length first (a fill launch and an allocation the size of x); counts of ones are exact
+            # in any order, so the result is the same
+            _count_kernel(cp)(x, out)
+        else:
+            cupyx.scatter_add(out, x, 1)
     else:
         out = cp.zeros(n, dtype=(crit_float_dtype() if dtype is None else dtype))
         cupyx.scatter_add(out, x, weights)

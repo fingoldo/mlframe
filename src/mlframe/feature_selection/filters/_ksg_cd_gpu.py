@@ -312,6 +312,14 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         return None
 
 
+def _prepare_block_fused(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any:
+    """:func:`_prepare_block_device` in one launch (:func:`_ksg_prepare_gpu.prepare_block`), equal to it up to the order of its sums; the cupy chain for a block the kernel declines."""
+    from ._ksg_prepare_gpu import prepare_block
+
+    out = prepare_block(cp, xd, draw_dev, keep_idx)
+    return out if out is not None else _prepare_block_device(cp, xd, draw_dev, keep_idx)
+
+
 def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any:
     """The ``(width, rows)`` double-precision block of the columns of ``xd`` scaled to unit population std (a constant column by 1) with the Kraskov noise ``1e-10 * max(1, mean|x|) * draw`` added, then restricted to the
     kept rows: the arithmetic of ``_ksg_cd_fast._prepare_columns`` on the device (the sums run as device reductions, so a value differs from the host's sequential one by rounding, far below the 1e-10 noise).
@@ -378,7 +386,7 @@ def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarra
         def block_work(c0: int, c1: int) -> None:
             """Score the columns ``c0:c1`` into ``sum_m``; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width, with the pools released, instead of leaving the whole column set to the host kernel."""
             xd = device_cm[c0:c1] if device_cm is not None else _transpose_to_cm(upload_block(cp, X, c0, c1))  # the frame store's columns when X is a registered frame matrix
-            x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
+            x64 = _prepare_block_fused(cp, xd, draw_dev, keep_idx)
             del xd
             width = x64.shape[0]
             if not f32:

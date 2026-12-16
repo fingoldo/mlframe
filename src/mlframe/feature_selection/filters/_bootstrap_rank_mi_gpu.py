@@ -107,9 +107,38 @@ extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ or
 }
 """)
 
+# the sorted packed keys (column | value key | row): the row of each, whether the next key holds the same column and value (a tie), and the ties of each column counted with one atomic a warp
+# where the warp's keys lie in one column (the keys are sorted, so the first and last lane bound the warp's columns; Pascal has no __match_any_sync), one a tie otherwise
+_UNPACK_COUNT_SRC = r"""
+extern "C" __global__ void bootstrap_unpack_count(const unsigned long long* __restrict__ srt, const int row_bits, const long long total, int* __restrict__ ord,
+                                                  unsigned char* __restrict__ tie, int* __restrict__ n_equal) {
+    const int lane = threadIdx.x & 31;
+    const long long stride = (long long)gridDim.x * blockDim.x;
+    for (long long base = (long long)blockIdx.x * blockDim.x; base < total; base += stride) {
+        const long long i = base + threadIdx.x;
+        const bool in = i < total;
+        const unsigned long long s = in ? srt[i] : 0ull;
+        const bool t = in && i + 1 < total && (srt[i + 1] >> row_bits) == (s >> row_bits);
+        if (in) { ord[i] = (int)(s & ((1ull << row_bits) - 1ull)); tie[i] = (unsigned char)t; }
+        const int col = (int)(s >> (32 + row_bits));
+        const unsigned int ties = __ballot_sync(0xffffffffu, t);
+        const unsigned int active = __ballot_sync(0xffffffffu, in);
+        const int last = 31 - __clz(active);
+        const int col_last = __shfl_sync(0xffffffffu, col, last);
+        const int col_first = __shfl_sync(0xffffffffu, col, 0);
+        if (col_first == col_last) {
+            if (lane == 0 && ties != 0u) atomicAdd(&n_equal[col_first], __popc(ties));
+        } else if (t) {
+            atomicAdd(&n_equal[col], 1);
+        }
+    }
+}
+"""
 _MODULE = RawModuleCache(_SRC)
+_UNPACK_COUNT = RawModuleCache(_UNPACK_COUNT_SRC)
 _MONO_KEY = None
 _PACK_KEY = None
+_PACK_KEY_FLAG = None
 _UNPACK_KEY = None
 
 
@@ -130,6 +159,32 @@ def _pack_key_kernel(cp):
             "mlframe_bootstrap_pack_key",
         )
     return _PACK_KEY
+
+
+def _pack_key_flag_kernel(cp):
+    """:func:`_pack_key_kernel` that also sets ``nonfinite[column]`` to 1 for a column holding a non-finite value (the caller zeroes it; every writer stores the same 1): the finiteness test
+    of the block rides the packing pass instead of two launches of its own."""
+    global _PACK_KEY_FLAG
+    if _PACK_KEY_FLAG is None:
+        _PACK_KEY_FLAG = cp.ElementwiseKernel(
+            "raw float32 x, int64 n, int32 row_bits",
+            "uint64 key, raw int32 nonfinite",
+            """
+            const unsigned long long col = (unsigned long long)(i / n), row = (unsigned long long)(i % n);
+            const float v = x[i];
+            if (!isfinite(v)) nonfinite[col] = 1;
+            const unsigned int bits = __float_as_uint(v + 0.0f);
+            const unsigned long long mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            key = (col << (32 + row_bits)) | (mono << row_bits) | row;
+            """,
+            "mlframe_bootstrap_pack_key_flag",
+        )
+    return _PACK_KEY_FLAG
+
+
+def kernel_unpack_count(cp, real=None):
+    """``bootstrap_unpack_count``; registry factory."""
+    return _UNPACK_COUNT.get(cp).get_function("bootstrap_unpack_count")
 
 
 def _unpack_key_kernel(cp):
@@ -222,6 +277,31 @@ def _sorted_block_packed(cp, xd, width: int, n: int):
     return ord32.reshape(width, n), tie.reshape(width, n)
 
 
+def _sorted_block_counted(cp, xd, width: int, n: int):
+    """``(ord32, tie, flags)`` of :func:`_sorted_block_packed` with ``flags`` the int32 device vector ``[non-finite flag of each column, ties of each column]`` (``2 * width``) formed by the
+    packing and unpacking passes themselves: the block's ``isfinite().all()`` and ``tie.sum()`` launches are gone and the two vectors cross in one read. ``None`` as there."""
+    from pyutilz.performance.gpu_hw_launch import block_size_for
+
+    row_bits = max(1, (int(n) - 1).bit_length())
+    col_bits = max(1, (int(width) - 1).bit_length())
+    if 32 + row_bits + col_bits > 64:
+        return None
+    total = int(width) * int(n)
+    flags = cp.zeros(2 * int(width), dtype=cp.int32)
+    key = cp.empty(total, dtype=cp.uint64)
+    _pack_key_flag_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key, flags)
+    srt = device_sort(key)
+    del key
+    ord32 = cp.empty(total, dtype=cp.int32)
+    tie = cp.empty(total, dtype=cp.uint8)
+    unpack = kernel_unpack_count(cp)
+    threads = block_size_for(unpack, work_items=total)
+    threads -= threads % 32  # whole warps: the tie count is aggregated a warp at a time
+    blocks = min(-(-total // threads), int(cp.cuda.Device().attributes["MultiProcessorCount"]) * 32)
+    unpack((blocks,), (threads,), (srt, np.int32(row_bits), np.int64(total), ord32, tie, flags[int(width) :]))
+    return ord32.reshape(width, n), tie.reshape(width, n), flags
+
+
 @oom_resilient
 def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(mi (B, k), done (k,) bool)``: the MI of every fully distinct finite column of ``arr`` ``(n, k)`` for the resamples of ``prep`` (from ``_resample_tables`` with the walk tables), the other columns left to the host.
@@ -253,11 +333,14 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             # (columns, rows) block built on the device by the coalesced tiled transpose; ONE sort of the whole block: the 64-bit key is the column index above the order-preserving key of the value
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
             xd = _transpose_to_cm(upload_block(cp, arr, c0, c1))
-            finite = cp.isfinite(xd).all(axis=1)  # adding 0.0 below changes no value's finiteness
-            packed = _sorted_block_packed(cp, xd, width, n)
-            if packed is not None:
-                ord32, tie = packed
+            cap = int(MAX_TIE_FRACTION * n if _ties_on_device() else 0)
+            counted = _sorted_block_counted(cp, xd, width, n)
+            if counted is not None:
+                ord32, tie, flags = counted
+                flags_host = cp.asnumpy(flags)  # the non-finite flags and the tie counts of the block in one read
+                ok = np.flatnonzero((flags_host[:width] == 0) & (flags_host[width:] <= cap))
             else:
+                finite = cp.isfinite(xd).all(axis=1)  # adding 0.0 below changes no value's finiteness
                 mono = _mono_key_kernel(cp)(xd)
                 keys = ((cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32)) | mono).ravel()
                 del mono
@@ -267,9 +350,8 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
                 tie = tie.reshape(width, n)
                 ord32 = (order.reshape(width, n) - (cp.arange(width, dtype=cp.int64) * n)[:, None]).astype(cp.int32)
                 del keys, order
-            n_equal = tie.sum(axis=1)
-            take = finite & (n_equal <= int(MAX_TIE_FRACTION * n if _ties_on_device() else 0))
-            ok = np.flatnonzero(cp.asnumpy(take))
+                n_equal = tie.sum(axis=1)
+                ok = np.flatnonzero(cp.asnumpy(finite & (n_equal <= cap)))
             if ok.size == 0:
                 continue
             # Intentional float64: device MI statistic matrix, same element type as the host array

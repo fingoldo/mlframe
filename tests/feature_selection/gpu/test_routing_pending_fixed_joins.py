@@ -1,4 +1,4 @@
-"""``_resolve_pending_blocks`` packs every block's flags, MI and scores with one concatenate and reads them once: the records are those of the per-block packing."""
+"""``_resolve_pending_blocks`` packs every block's flags, MI and scores with a fixed number of joins and reads them once: the records are those of the per-block packing."""
 
 import numpy as np
 import pytest
@@ -50,16 +50,17 @@ def test_records_equal_the_per_block_reading(use_corr):
     assert records  # some cell is usable
 
 
-def test_one_concatenate(monkeypatch):
-    """One concatenate builds the read buffer."""
-    calls = []
-    real = cp.concatenate
-
-    def spy(*a, **k):
-        """Count the concatenates."""
-        calls.append(1)
-        return real(*a, **k)
-
-    monkeypatch.setattr(cp, "concatenate", spy)
-    mod._resolve_pending_blocks(cp, _pending(np.random.default_rng(5), True), True, ("h", "l"), (1, 2, 3), [])
-    assert len(calls) == 1
+@pytest.mark.parametrize("use_corr", [False, True])
+def test_a_fixed_number_of_joins_whatever_the_block_count(monkeypatch, use_corr):
+    """One join per kind (flags, MI, scores) and one into the double buffer, the same for three blocks as for six, no cast per piece, and one device read."""
+    joins, casts, reads = [], [], []
+    real_cat, real_asnumpy, real_asarray = cp.concatenate, cp.asnumpy, cp.asarray
+    monkeypatch.setattr(cp, "concatenate", lambda *a, **k: (joins.append(1), real_cat(*a, **k))[1])
+    monkeypatch.setattr(cp, "asnumpy", lambda *a, **k: (reads.append(1), real_asnumpy(*a, **k))[1])
+    monkeypatch.setattr(cp, "asarray", lambda *a, **k: (casts.append(1), real_asarray(*a, **k))[1])
+    kinds = 3 if use_corr else 2
+    rng = np.random.default_rng(5)
+    for pending in (_pending(rng, use_corr), _pending(rng, use_corr) + _pending(rng, use_corr)):
+        joins.clear(), casts.clear(), reads.clear()
+        mod._resolve_pending_blocks(cp, pending, use_corr, ("h", "l"), (1, 2, 3), [])
+        assert len(joins) == kinds + 1 and casts == [] and len(reads) == 1

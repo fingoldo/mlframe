@@ -234,11 +234,14 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
                     Xd = cp.ascontiguousarray(cp.asarray(np.stack(eng_bins[b0:b1]).astype(np.uint8 if kx <= 255 else np.int64, copy=False)).T)
                     if block >= k and n_refs > per_chunk:
                         held_x = Xd
-                for (zd, yz), kz_ in zip(refs_dev, sel_ks[r0:r1]):
-                    kz = int(kz_)
-                    h_xz = _joint_h(Xd, zd, kx, kz)
-                    h_xzy = _joint_h(Xd, yz, kx, int(K_y) * kz)
-                    out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
+                kz_chunk = [int(v) for v in sel_ks[r0:r1]]
+                if _fold_applies(n, kx * int(K_y) * max(kz_chunk)):
+                    _fold_chunk(cp, Xd, [yz for _z, yz in refs_dev], kz_chunk, kx, int(K_y), n, h_y, out[b0:b1])
+                else:
+                    for (zd, yz), kz in zip(refs_dev, kz_chunk):
+                        h_xz = _joint_h(Xd, zd, kx, kz)
+                        h_xzy = _joint_h(Xd, yz, kx, int(K_y) * kz)
+                        out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
                 del Xd
             del refs_dev
         del held_x
@@ -247,6 +250,41 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         reraise_oom(exc)
         log_throttle(logger, "_orthogonal_jmim_fe.except_230", logging.WARNING, "device JMIM not used (%s: %s); host loop", type(exc).__name__, exc)
         return None
+
+
+def _fold_applies(n: int, cells: int) -> bool:
+    """Whether the one-launch fold (count + :mod:`_jmim_fold_gpu`) serves joints of ``cells`` cells: not where the fused one-block-per-column entropy kernel is the measured faster route for
+    the ``(x, z, y)`` joint (large joints; ``MLFRAME_FE_GPU_FUSE_CMI_ENTROPY`` forces that kernel on or off), and the per-reference path then runs it."""
+    import os
+
+    mode = os.environ.get("MLFRAME_FE_GPU_FUSE_CMI_ENTROPY", "auto").strip().lower()
+    if mode in ("1", "true", "yes", "on"):
+        return False
+    if mode in ("0", "false", "no", "off"):
+        return True
+    from ._fe_cmi_fused_backend import fused_entropy_backend
+
+    return fused_entropy_backend(n, cells) != "fused"
+
+
+def _fold_chunk(cp: Any, Xd: Any, yz_refs: list, kz_refs: "list[int]", kx: int, k_y: int, n: int, h_y: float, out: Any) -> None:
+    """Fold the references ``yz_refs`` (their joint codes with y, ``y * kz + z``) into ``out`` (the candidates' running JMIM minimum) in place: each group of references that fits a quarter
+    of the free device memory is counted into one zeroed buffer (one zero fill, one histogram launch per reference) and scored by one :func:`_jmim_fold_gpu.fold_refs` launch."""
+    from ._device_sort_safe import device_room
+    from ._fe_batched_mi_cmi import _batched_joint_counts2
+    from ._jmim_fold_gpu import fold_refs
+
+    columns = int(Xd.shape[1])
+    stride = columns * kx * k_y * max(kz_refs)
+    ref_block = max(1, min(len(yz_refs), (int(device_room(cp)) // 4) // max(1, stride * 4)))  # every reference unless the device is short of memory
+    for g0 in range(0, len(yz_refs), ref_block):
+        g1 = min(len(yz_refs), g0 + ref_block)
+        counts = cp.zeros((g1 - g0, stride), dtype=cp.int32)
+        for i in range(g0, g1):
+            kb = k_y * kz_refs[i]
+            _batched_joint_counts2(Xd, yz_refs[i], kx, kb, out=counts[i - g0, : columns * kx * kb])  # launch-ok: one histogram per reference into the group's buffer
+        fold_refs(cp, counts, np.asarray(kz_refs[g0:g1]), kx, k_y, n, h_y, out)
+        del counts
 
 
 def _jmim_min_score(x_c: np.ndarray, K_x: int, y_bin_c: np.ndarray, K_y: int, sel_bins_c: list, sel_ks_arr: list, has_support: bool) -> float:

@@ -53,20 +53,22 @@ def _resolve_pending_blocks(cp: Any, pending: list, use_corr: bool, candidate_ba
         return
     deg_index = {int(d): i for i, d in enumerate(degrees)}
     widths = [int(item[4].shape[0]) for item in pending]
-    pieces = [p for item in pending for p in (item[4], item[5]) + ((item[6],) if use_corr else ())]
-    flat = cp.asnumpy(cp.concatenate([cp.asarray(p, dtype=cp.float64) for p in pieces]))  # Intentional float64: flags, MI and scores ride one double buffer; ONE concatenate and ONE read for every block and basis of the call
+    # the flags, the MI and the scores of every block each joined in their own type (one launch a kind), then the kinds cast into one double buffer by the copy that joins them: a fixed
+    # handful of launches and ONE read for every block and basis of the call (a cast per piece before: two launches a block and basis)
+    kinds = [[item[4] for item in pending], [item[5] for item in pending]] + ([[item[6] for item in pending]] if use_corr else [])
+    parts = [k[0] if len(k) == 1 else cp.concatenate(k) for k in kinds]
+    flat = cp.asnumpy(cp.concatenate(parts, dtype=cp.float64, casting="unsafe"))  # Intentional float64: flags, MI and scores ride one double buffer
+    total = sum(widths)
     offset = 0
-    stride = 3 if use_corr else 2
     for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):
-        chunk = flat[offset : offset + stride * w]
-        offset += stride * w
-        usable = chunk[:w] > 0.5
-        mi = chunk[w : 2 * w]
+        usable = flat[offset : offset + w] > 0.5
+        mi = flat[total + offset : total + offset + w]
         if use_corr:
-            ac = chunk[2 * w : 3 * w]
+            ac = flat[2 * total + offset : 2 * total + offset + w]
             score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
         else:
             score = mi
+        offset += w
         basis = candidate_bases[bi]
         for j in np.flatnonzero(usable):
             ci, _basis, d = meta[int(j)]

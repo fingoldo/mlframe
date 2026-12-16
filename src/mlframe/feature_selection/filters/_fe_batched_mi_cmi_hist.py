@@ -699,9 +699,10 @@ def _get_batched_joint_hist_kernels():
     return _BATCHED_JOINT_HIST_KERNELS
 
 
-def _batched_joint_counts2(X, b, Kx, Kb):
-    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int64, via ONE in-kernel-flat-key atomicAdd launch. Identical
-    counts to ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``."""
+def _batched_joint_counts2(X, b, Kx, Kb, out=None):
+    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int32, via ONE in-kernel-flat-key atomicAdd launch. Identical
+    counts to ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``. ``out``: a zeroed contiguous int32 vector of K*Kx*Kb cells
+    to count into (a caller that counts several codes into one buffer zeroes it once), else a fresh one."""
     import cupy as cp
 
     n, K = int(X.shape[0]), int(X.shape[1])
@@ -709,7 +710,7 @@ def _batched_joint_counts2(X, b, Kx, Kb):
     # starves the resident mempool and REGRESSES wall (~122s -> ~132s). The .fill(0) of 2.5GB also costs ~the same as cp.zeros' memset, so the only saving was the
     # (warm-pool-cheap) malloc. Keep cp.zeros so this large buffer is returned to the pool after use. int32 counts: exact frequencies <= n < 2^31; halves the memset +
     # the entropy-reduce traffic + the buffer VRAM (2x perms per perm-null chunk). Identical counts.
-    counts = cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
+    counts = out if out is not None else cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
     u8 = X.dtype == cp.uint8
     tile = _hist_smem_tile(int(Kx) * int(Kb), K, u8)
     if tile:

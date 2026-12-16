@@ -29,7 +29,7 @@ def _codes(pa, exts, monkeypatch, *, fits: bool, block: "int | None" = None):
     monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda *a, **k: fits)
     if block is not None:
         monkeypatch.setattr(_device_blocks, "first_block", lambda *a, **k: block)
-    ev._STACKED_EXT.clear()
+    ev._EXT_COLUMNS.clear()
     out = ev.gpu_materialise_extval_codes_host(pa, exts, _OPS, 10, dtype=np.int8)
     monkeypatch.undo()
     return out
@@ -46,7 +46,7 @@ def test_blocked_codes_equal_the_whole_matrix_codes(monkeypatch, with_nan):
     for block in (3, 2, 1):
         monkeypatch.setattr(_device_blocks, "first_block", lambda *a, _b=block, **k: sized.append(_b) or _b)
         monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda *a, **k: False)
-        ev._STACKED_EXT.clear()
+        ev._EXT_COLUMNS.clear()
         got = ev.gpu_materialise_extval_codes_host(pa, exts, _OPS, 10, dtype=np.int8)
         monkeypatch.undo()
         assert got is not None and got.shape == whole.shape

@@ -32,10 +32,14 @@ def test_strided_keys():
     assert int(k) == int(uniq.size)
 
 
-def test_the_fused_kernels_run(monkeypatch):
-    """The run-start and scatter kernels each run once."""
+@pytest.mark.parametrize("fused", [True, False])
+def test_the_fused_kernels_run(monkeypatch, fused):
+    """One fused launch renumbers; with it refused, the run-start and scatter kernels each run once."""
+    from mlframe.feature_selection.filters import _dense_rank_levels_gpu as D
+
     calls = []
     real_start, real_scatter = mod._run_start_kernel, mod._scatter_dense_kernel
+    real_fused = D.dense_rank_levels
 
     def start(cp_):
         """Count the run-start kernel."""
@@ -47,7 +51,16 @@ def test_the_fused_kernels_run(monkeypatch):
         calls.append("scatter")
         return real_scatter(cp_)
 
+    def one_launch(*a, **k):
+        """Count the fused kernel."""
+        calls.append("fused")
+        return real_fused(*a, **k)
+
     monkeypatch.setattr(mod, "_run_start_kernel", start)
     monkeypatch.setattr(mod, "_scatter_dense_kernel", scatter)
-    mod._dense_renumber_device(cp, cp.arange(10, dtype=cp.int64) % 3)
-    assert calls == ["start", "scatter"]
+    monkeypatch.setattr(D, "dense_rank_levels", one_launch)
+    if not fused:
+        monkeypatch.setattr(D, "supports", lambda v, order: False)
+    inv, k = mod._dense_renumber_device(cp, cp.arange(10, dtype=cp.int64) % 3)
+    assert calls == (["fused"] if fused else ["start", "scatter"])
+    assert cp.asnumpy(inv).tolist() == [0, 1, 2] * 3 + [0] and int(k) == 3

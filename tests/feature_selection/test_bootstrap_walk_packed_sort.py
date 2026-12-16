@@ -20,8 +20,8 @@ def _block(n=3000, width=12, seed=0):
 
 
 def _mono(x):
-    """The order-preserving 32-bit keys of the transposed block, as the walk builds them."""
-    xd = cp.ascontiguousarray(cp.asarray(x).T)
+    """The order-preserving 32-bit keys of the transposed block, as the walk builds them (of ``x + 0.0``, so -0.0 and +0.0 get one key)."""
+    xd = cp.ascontiguousarray(cp.asarray(x).T) + np.float32(0.0)
     bits = xd.view(cp.uint32)
     return cp.where(bits >> 31 == 1, ~bits, bits | np.uint32(0x80000000)).astype(cp.uint64)
 
@@ -31,7 +31,7 @@ def test_packed_sort_orders_every_column_and_flags_ties_like_argsort():
     x = _block()
     width, n = x.shape[1], x.shape[0]
     mono = _mono(x)
-    ord32, tie = B._sorted_block_packed(cp, mono, width, n)
+    ord32, tie = B._sorted_block_packed(cp, cp.ascontiguousarray(cp.asarray(x).T), width, n)  # the packing kernel takes the float32 block and forms the same order keys
     keys = ((cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32)) | mono).ravel()
     order = cp.argsort(keys)
     tie_ref = cp.zeros(width * n, dtype=cp.uint8)
@@ -51,7 +51,7 @@ def test_walk_gives_the_same_mi_with_the_packed_sort_and_with_the_argsort(monkey
     prep = B_prep(x, y)
     assert prep is not None, "the resample tables are always built; a None here is a regression"
     with_packed = B.distinct_walk_gpu(x, prep, 10)
-    monkeypatch.setattr(B, "_sorted_block_packed", lambda *a, **k: None)
+    monkeypatch.setattr(B, "_sorted_block_counted", lambda *a, **k: None)  # the walk's packed route; None sends the block to the argsort
     with_argsort = B.distinct_walk_gpu(x, prep, 10)
     assert with_packed is not None and with_argsort is not None
     assert np.array_equal(with_packed[1], with_argsort[1])

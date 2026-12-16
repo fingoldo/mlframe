@@ -108,6 +108,11 @@ def _dense_renumber_device(cp, keys):
     if keys.size == 0:
         return keys.astype(cp.int64, copy=False), cp.asarray(1, dtype=cp.int64)
     order = device_argsort(keys, kind="stable")
+    from mlframe.feature_selection.filters._dense_rank_levels_gpu import dense_renumber
+
+    fused = dense_renumber(cp, keys, order)  # the run starts, their running count and the scatter in one launch
+    if fused is not None:
+        return fused
     keys_c = cp.ascontiguousarray(keys)
     is_new = cp.empty(keys_c.shape, dtype=cp.bool_)
     _run_start_kernel(cp)(keys_c, order, is_new)  # a sorted value starts a run when it differs from its predecessor (read through the order: no gathered copy)

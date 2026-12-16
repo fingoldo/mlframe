@@ -324,11 +324,24 @@ def _scatter_level_kernel(cp: Any) -> Any:
 def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]":
     """``(rk (w, n) int32 device, n_levels (w,), ok (w,))`` of the float32 device matrix ``dev`` ``(n, w)``: what ``dense_ranks_f32`` gives the host (the dense rank of every row, -0.0 equal to +0.0, the number of
     distinct values, whether the column is finite), from a device argsort and a running count of the value changes along the sorted column."""
+    from ._dense_rank_levels_gpu import dense_rank_levels, supports
     from ._device_finite import all_finite
     from ._device_sort_safe import device_argsort
 
     n, w = int(dev.shape[0]), int(dev.shape[1])
     rk = cp.empty((w, n), dtype=cp.int32)
+    fused = cp.zeros(2 * w, dtype=cp.int64)  # the distinct-value counts, then the non-finite flags (zeroed): one read-back after the last sub-block
+    for c0 in range(0, w, _RANK_SUB_BLOCK):
+        c1 = min(w, c0 + _RANK_SUB_BLOCK)
+        v = cp.ascontiguousarray(dev[:, c0:c1].T)
+        order = device_argsort(v, axis=1)
+        if not supports(v, order):
+            fused = None
+            break
+        dense_rank_levels(cp, v, cp.ascontiguousarray(order), rk[c0:c1], fused[c0:c1], fused[w + c0 : w + c1])  # launch-ok: one fused launch per 32-column sub-block
+    if fused is not None:
+        host = cp.asnumpy(fused)
+        return rk, host[:w].astype(np.int64), host[w:] == 0
     ok_dev = cp.empty(w, dtype=cp.bool_)  # every sub-block writes its own flags and top ranks: no zeroing
     top_dev = cp.empty(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
     for c0 in range(0, w, _RANK_SUB_BLOCK):

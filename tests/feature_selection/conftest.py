@@ -78,7 +78,7 @@ def _reset_fe_module_memos_between_tests():
     """
     for mod_name, resets in (
         ("mlframe.feature_selection.filters._unary_credit_design_gpu", ("_RESIDUAL_MEMO", "_DESIGN_PENDING", "_DESIGN_MEMO")),
-        ("mlframe.feature_selection.filters._gpu_resident_extval", ("_STACKED_EXT",)),
+        ("mlframe.feature_selection.filters._gpu_resident_extval", ("_EXT_COLUMNS",)),
         ("mlframe.feature_selection.filters._cmi_null_strata_wide_gpu", ("_LONG_CACHE",)),
         ("mlframe.feature_selection.filters._fe_plan._machines", ("_LINK",)),
         ("mlframe.feature_selection.filters._gain_stats_codes_gpu", ("_CODES_MEMO",)),

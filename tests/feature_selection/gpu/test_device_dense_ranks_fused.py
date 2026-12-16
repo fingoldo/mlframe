@@ -1,4 +1,4 @@
-"""``device_dense_ranks`` marks the value changes through the argsort order and scatters the levels back in one launch each: the ranks equal the sorted-copy chain's, bit for bit."""
+"""``device_dense_ranks`` marks the value changes through the argsort order, counts them and scatters the levels back in one fused launch (the chained route: one launch each): the ranks equal the sorted-copy chain's, bit for bit."""
 
 import numpy as np
 import pytest
@@ -46,10 +46,13 @@ def test_ranks_equal_the_chain(n, w):
     np.testing.assert_array_equal(ok, ref_ok)
 
 
-def test_the_fused_kernels_run(monkeypatch):
-    """The ranks come from the change-flag and scatter kernels (one launch each per sub-block), not a sorted copy."""
+@pytest.mark.parametrize("fused", [True, False])
+def test_the_fused_kernels_run(monkeypatch, fused):
+    """The ranks come from one fused launch per sub-block; with the fused kernel refused, from the change-flag and scatter kernels (one launch each per sub-block). Never a sorted copy."""
+    from mlframe.feature_selection.filters import _dense_rank_levels_gpu as D
+
     calls = []
-    real_change, real_scatter = mod._value_change_kernel, mod._scatter_level_kernel
+    real_change, real_scatter, real_fused = mod._value_change_kernel, mod._scatter_level_kernel, D.dense_rank_levels
 
     def change(cp_):
         """Count the change-flag kernel's use."""
@@ -61,9 +64,21 @@ def test_the_fused_kernels_run(monkeypatch):
         calls.append("scatter")
         return real_scatter(cp_)
 
+    def one_launch(*a, **k):
+        """Count the fused kernel's use."""
+        calls.append("fused")
+        return real_fused(*a, **k)
+
     monkeypatch.setattr(mod, "_value_change_kernel", change)
     monkeypatch.setattr(mod, "_scatter_level_kernel", scatter)
+    monkeypatch.setattr(D, "dense_rank_levels", one_launch)
+    if not fused:
+        monkeypatch.setattr(D, "supports", lambda v, order: False)
     monkeypatch.setattr(cp, "take_along_axis", lambda *a, **k: pytest.fail("sorted copy taken"))
     dev = cp.asarray(np.random.default_rng(0).standard_normal((300, 40)).astype(np.float32))
     mod.device_dense_ranks(cp, dev)
-    assert calls.count("change") == calls.count("scatter") == -(-40 // mod._RANK_SUB_BLOCK)
+    blocks = -(-40 // mod._RANK_SUB_BLOCK)
+    if fused:
+        assert calls == ["fused"] * blocks
+    else:
+        assert calls.count("change") == calls.count("scatter") == blocks and "fused" not in calls
