@@ -111,6 +111,16 @@ class LazyCodeColumn:
         return a if dtype is None else a.astype(dtype, copy=False)
 
 
+def occupied_bins(chunk_codes: Any, ci: int) -> "int | None":
+    """Number of distinct codes in buffer column ``ci`` of a chunk whose codes are still on the device (one scalar crosses back, the column does not), or ``None`` for any other
+    chunk (a host block, a filled one, none), whose caller counts on the host."""
+    if not isinstance(chunk_codes, ChunkCodes) or chunk_codes.host_ready() or chunk_codes._dev is None:
+        return None
+    import cupy as cp
+
+    return int(cp.unique(chunk_codes._dev[:, int(ci)]).size)
+
+
 def code_column(chunk_codes: Any, ci: int) -> Any:
     """The (n, 1) codes of buffer column ``ci``: a lazy reference for a deferred chunk, the host slice otherwise."""
     if isinstance(chunk_codes, ChunkCodes):

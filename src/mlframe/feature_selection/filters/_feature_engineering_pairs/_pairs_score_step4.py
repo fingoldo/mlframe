@@ -58,15 +58,23 @@ def _pair_interaction_accept(
     if best is None or _corr_y_cont is None or st.best_mi <= 0.0 or pair_mi <= 0.0 or st.best_mi / pair_mi < MIN_MI_RATIO_TO_TEST:
         return False
     try:
-        winner = _winner_column(best[2], final_transformed_vals, _this_chunk_deferred, _resolve_col, _config_by_i, transformed_vars, vars_transformations, binary_transformations)
-        if winner is None:
-            return False
+        # on the deferred path the winner is scored on the device where it lives; the host column is built only if the device route cannot run
+        device_col = getattr(_resolve_col, "device_col", None) if _this_chunk_deferred and final_transformed_vals is None else None
+        winner_dev = device_col(best[2]) if device_col is not None else None
+        if winner_dev is None:
+            winner = _winner_column(best[2], final_transformed_vals, _this_chunk_deferred, _resolve_col, _config_by_i, transformed_vars, vars_transformations, binary_transformations)
+            if winner is None:
+                return False
+            n_win = len(winner)
+        else:
+            winner = lambda: _resolve_col(best[2])  # noqa: E731 - the host column, read only if the device route fails
+            n_win = int(winner_dev.shape[0])
         a = operand_column(transformed_vars, vars_transformations[(raw_vars_pair[0], "identity")])
         b = operand_column(transformed_vars, vars_transformations[(raw_vars_pair[1], "identity")])
         y = np.asarray(_corr_y_cont)
-        if not (len(winner) == len(a) == len(b) == len(y)):
+        if not (n_win == len(a) == len(b) == len(y)):
             return False
-        stats = pair_regression_stats(winner, a, b, y)
+        stats = pair_regression_stats(winner, a, b, y, winner_device=winner_dev)
     except Exception as e:  # the extra accept path never breaks a fit: the strict MI decision stands
         log_throttle(logger, "pairs_score.interaction_accept", logging.WARNING, "pair interaction test failed (%s: %s); the joint-prevalence decision stands", type(e).__name__, e)
         return False
@@ -153,6 +161,7 @@ def _apply_joint_and_operand_gates(
         raw_vars_pair,
         st.best_mi,
         st._gate_ratio,
+        chunk_codes=getattr(st, "_chunk_codes", None),  # the codes the pair's MI was scored with (its chunk's, or its own batch's)
     )
     st._passes_joint_gate = st._gate_ratio > fe_min_engineered_mi_prevalence * (1.0 if num_fs_steps < 1 else 1.025)
     # The uplift bar over the larger operand is the null quantile of the uplift a noise partner reaches by chance (its codes permuted), not a bare 1.0: with one strong operand

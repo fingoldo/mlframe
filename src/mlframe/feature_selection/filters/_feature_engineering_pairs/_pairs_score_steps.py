@@ -273,6 +273,14 @@ def _score_one_pair_step2_def_resolve_col(final_transformed_vals, chunk_state, t
         return _batched_abs_corr(chunk_state, transformed_vars, _buf_cols, _y, _y_finite)
 
     _resolve_col.abs_corr = _abs_corr  # type: ignore[attr-defined]
+
+    def _device_col_unless_host(_buf_col):
+        """The device column for a reader that can work on the device, or ``None`` when the column is on the host already (the chunk buffer, or a copy an earlier reader made)."""
+        if final_transformed_vals is not None or chunk_state["resolved_cols"].get(_buf_col) is not None:
+            return None
+        return _device_col(_buf_col)
+
+    _resolve_col.device_col = _device_col_unless_host  # type: ignore[attr-defined]
     _resolve_col.abs_corr_many = _abs_corr_many  # type: ignore[attr-defined]  # optional capabilities probed with getattr by the emit step
     _resolve_col.device = _device_col  # type: ignore[attr-defined]
     return _resolve_col

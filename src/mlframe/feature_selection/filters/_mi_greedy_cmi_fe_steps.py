@@ -650,9 +650,8 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
                 _Xs = np.empty((int(y_shuf.shape[0]), len(sample_names)), dtype=np.int64)
                 for _j, _nm in enumerate(sample_names):
                     _Xs[:, _j] = _host_bins(_nm)
-                _cmis = np.asarray(
-                    batched_cmi_gpu(_Xs, y_shuf, _zc), dtype=np.float64
-                )  # Intentional float64: batched CMI statistic vector compared at full precision
+                # Intentional float64: batched CMI statistic vector compared at full precision
+                _cmis = np.asarray(batched_cmi_gpu(_Xs, y_shuf, _zc), dtype=np.float64)
                 return float(np.quantile(_cmis, 0.95))
         except Exception as e:
             # Same reasoning as the two kernel handlers above: the CPU path below keeps the answer correct, so

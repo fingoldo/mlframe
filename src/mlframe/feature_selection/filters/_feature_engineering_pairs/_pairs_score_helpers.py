@@ -276,23 +276,32 @@ def _score_one_pair_monotone_equivalent_warp_scores(_pw_corr, _clean_corr, best_
     return best_config, best_mi
 
 
-def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, best_config, classes_y, freqs_y, quantization_nbins, discretize_array, _resolve_col, quantization_method, quantization_dtype, _operand_discretized, raw_vars_pair, best_mi, _gate_ratio):
-    """Block of _score_one_pair starting at ``if fe_mm_debias_prevalence and pair_mi > 0.0 and best_config is not No``."""
+def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, best_config, classes_y, freqs_y, quantization_nbins, discretize_array, _resolve_col, quantization_method, quantization_dtype, _operand_discretized, raw_vars_pair, best_mi, _gate_ratio, chunk_codes=None):
+    """Block of _score_one_pair starting at ``if fe_mm_debias_prevalence and pair_mi > 0.0 and best_config is not No``.
+
+    ``chunk_codes`` (the pair's chunk codes, when it was scored in a chunk): the winner's occupied-K is counted on the codes its MI was scored with, on the device when the chunk
+    keeps them there, instead of copying the continuous column back and binning it again on the host."""
     if fe_mm_debias_prevalence and pair_mi > 0.0 and best_config is not None:
         from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_gates import _occupied_k, mm_debiased_prevalence_ratio
         _n_rows = len(classes_y)
         _k_y = int(shape_of(freqs_y)[0])
         # Engineered winner occupied-K: discretise its CONTINUOUS column (the buffer column ``best_config[2]``) with the SAME quantiser the MI was scored under.
         _k_eng = quantization_nbins
-        try:
-            _win_codes = discretize_array(
-                arr=np.nan_to_num(_resolve_col(best_config[2])),
-                n_bins=quantization_nbins, method=quantization_method, dtype=quantization_dtype,
-            )
-            _k_eng = _occupied_k(_win_codes)
-        except Exception as e:
-            log_throttle(logger, "pairs_score.occupied_k", logging.WARNING, "pair scoring: the occupied-K computation failed (%s), the nominal quantization_nbins is used for the MI threshold", e)
-            _k_eng = quantization_nbins
+        from ._pairs_chunk_codes import occupied_bins
+
+        _k_dev = occupied_bins(chunk_codes, best_config[2]) if chunk_codes is not None else None
+        if _k_dev is not None:
+            _k_eng = _k_dev
+        else:
+            try:
+                _win_codes = discretize_array(
+                    arr=np.nan_to_num(_resolve_col(best_config[2])),
+                    n_bins=quantization_nbins, method=quantization_method, dtype=quantization_dtype,
+                )
+                _k_eng = _occupied_k(_win_codes)
+            except Exception as e:
+                log_throttle(logger, "pairs_score.occupied_k", logging.WARNING, "pair scoring: the occupied-K computation failed (%s), the nominal quantization_nbins is used for the MI threshold", e)
+                _k_eng = quantization_nbins
         # 2-D joint occupied-K of the raw operands (bit-identical discretise to the pair_mi compute); fall back to nominal ``nbins^2`` if either operand is missing an
         # identity transform.
         _ca = _operand_discretized(raw_vars_pair[0])
