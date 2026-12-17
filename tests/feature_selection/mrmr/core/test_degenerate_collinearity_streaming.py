@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-import orjson
 import pandas as pd
 import pytest
 
@@ -51,8 +50,7 @@ def test_streaming_branch_is_logged_and_not_skipped(caplog):
 
 
 _PEAK_SCRIPT = """
-import tracemalloc
-import orjson
+import orjson, tracemalloc
 import numpy as np, pandas as pd
 from mlframe.feature_selection.filters import _mrmr_degenerate as dg
 rng = np.random.default_rng(5)
@@ -78,6 +76,7 @@ def test_streaming_holds_only_a_few_vectors():
     import sys
 
     import mlframe
+    import orjson
 
     env = dict(os.environ)
     package_root = os.path.dirname(os.path.dirname(mlframe.__file__))  # the directory that holds the mlframe package this test imported

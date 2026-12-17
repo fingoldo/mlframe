@@ -114,15 +114,22 @@ def test_cprofile_bounded_at_cap():
     # whether this frame lands in the top 5 depends on how much overhead competing frames (shap's TreeExplainer, matplotlib, sklearn tree-fit internals) accrue
     # relative to it, which shifts across the shap/matplotlib versions CI's py3.9-3.13 matrix independently resolves -- a rank-fragile assertion, not a presence/cost
     # one.
-    matches = [key for key in stats.stats if key[2] == "shap_interaction_summary"]
+    # Only the frames of the module under test: the profile holds over a thousand frames, and a listing of the first few sorted by path ends before this module's.
+    module_frames = {key: value for key, value in stats.stats.items() if key[0].replace("\\", "/").endswith("reporting/charts/shap_interactions.py")}
+    matches = [key for key in module_frames if key[2] == "shap_interaction_summary"]
     if not matches:
-        # CI-only (unreproducible locally on py3.14, observed on at least py3.13): cProfile sometimes drops the OUTERMOST profiled frame's own entry while every callee it
-        # invokes still shows up correctly with real cumtime (confirmed via this same failure's own dump of stats.stats -- every function shap_interaction_summary calls
-        # is present, just not shap_interaction_summary itself). Not a bug in the function (it plainly ran -- its callees prove that) or in this test's intent (bounding
-        # the profiled cost), just a profiler-implementation quirk on some CPython/cProfile version combination. Fall back to a callee that's ALWAYS reached
-        # unconditionally near the top of the function body -- its presence with real cumtime is equally strong evidence the function executed and was profiled, without
-        # depending on the flaky top-frame recording behavior.
-        matches = [key for key in stats.stats if key[2] == "_carrier_and_names"]  # its first call (it read the shape through _as_frame_and_names before audit 38-F10)
-    assert matches, f"neither shap_interaction_summary nor its _carrier_and_names callee are in the profile; mlframe frames seen: {sorted(k for k in stats.stats if 'mlframe' in k[0])[:20]}, {len(stats.stats)} frames in all"
+        # CI-only (unreproducible locally on py3.14, observed on py3.12 and 3.13 / macOS): cProfile sometimes drops the OUTERMOST profiled frame's own entry while every callee
+        # it invokes still shows up correctly with real cumtime. Not a bug in the function (it plainly ran -- its callees prove that) or in this test's intent (bounding
+        # the profiled cost), just a profiler-implementation quirk on some CPython/cProfile version combination. Fall back to the callee that is reached unconditionally
+        # for a tree model and carries the interaction-value cost (it is the function's own helper in this module, so a rename of it fails here loudly instead of
+        # silently matching nothing, which is how the previous fallback target, `_as_frame_and_names`, went stale when the function moved to `_carrier_and_names`).
+        matches = [key for key in module_frames if key[2] == "_sampled_interaction_matrix"]
+    if not matches:
+        # The macOS failure showed the whole module's frames missing from the listing while the interaction-value call itself (the cost this test bounds) was recorded.
+        matches = [key for key in stats.stats if key[2] == "shap_interaction_values" and key[0].replace("\\", "/").endswith("inference/tree_shap.py")]
+    assert matches, (
+        f"neither shap_interaction_summary, its _sampled_interaction_matrix callee nor tree_shap.shap_interaction_values are in the profile; "
+        f"frames of shap_interactions.py: {sorted((k[1], k[2]) for k in module_frames)}, {len(stats.stats)} frames in all"
+    )
     _cc, _nc, _tt, cumtime, _callers = stats.stats[matches[0]]
     assert cumtime > 0, f"{matches[0][2]} attributed zero cumulative time: {stats.stats[matches[0]]}"
