@@ -69,7 +69,13 @@ def test_survives_pickle(fitted):
     m, _ = fitted
     back = pickle.loads(pickle.dumps(m))  # nosec B301 - the bytes come from pickle.dumps of this test's own object
     pd.testing.assert_frame_equal(back.column_stats_, m.column_stats_)
-    assert back.fit_meta_ == m.fit_meta_
+    # NaN means "never set" in fit_meta_ (fe_interaction_ii_floor on a fit with under 30 routed pairs); a NaN comes back from pickle as a new float object, so
+    # ``dict ==`` is False on it although nothing changed. Equal means: same keys, and each value equal or NaN on both sides.
+    assert back.fit_meta_.keys() == m.fit_meta_.keys()
+    for key, value in m.fit_meta_.items():
+        other = back.fit_meta_[key]
+        both_nan = isinstance(value, float) and isinstance(other, float) and value != value and other != other
+        assert both_nan or other == value, key
 
 
 def test_fit_meta_says_which_kind_of_number_mi_confidence_is(fitted):
