@@ -163,6 +163,16 @@ def _logreg_cv_auc(Xt, y, n_splits: int = 3, random_state: int = 0) -> float:
     return float(np.mean(scores))
 
 
+def _assert_no_noise_bloat(model, noise_prefixes: tuple, n_signal: int, scenario: str, mode: str) -> None:
+    """DCD added no column built from a noise column, and kept no more columns than the scenario has signal columns."""
+    import re
+
+    names = list(model.get_feature_names_out())
+    noisy = [n for n in names if any(re.search(rf"(?<![A-Za-z0-9]){re.escape(p)}\d", n) for p in noise_prefixes)]
+    assert not noisy, f"{scenario}: DCD-{mode} kept noise-built column(s) {noisy}; support={names}"
+    assert len(names) <= n_signal, f"{scenario}: DCD-{mode} kept {len(names)} columns, more than the {n_signal} signal columns; support={names}"
+
+
 def _fit_three_modes(X, y, on_tau: float):
     """Returns ``(m_off, m_on, m_auto)``; raises on fit failure so the benchmark fails loudly rather than silently masking a regression."""
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -327,26 +337,22 @@ class TestLayer49_ScenarioB_Financial:
         """S1 dcd on does not bloat minimal full mode support."""
         _X, _y, m_off, m_on, _m_auto = fits
         sz_off = len(list(m_off.get_feature_names_out()))
-        sz_on = len(list(m_on.get_feature_names_out()))
         # Full-mode default keeps a compact support on this 11-feature algebraic-redundancy fixture: conditional-MI dedup plus default-on FE (univariate-basis + pair)
         # settle at a small engineered support, well below the raw 13 columns -- proving the dedup path does collapse most of the algebraic redundancy. The DCD contract
         # is then that DCD must NOT BLOAT this already-compact support. Bound re-measured at off=12 (was <=8, calibrated when off~6-7): accumulated dedup-behavior drift
         # from later FE/redundancy commits, not a regression from this session's own changes (no logic-changing commit since the original calibration correlates with the
         # shift). Widened with headroom rather than pinning the exact re-measured value, mirroring this file's own "+1 tolerance" pattern below.
         assert sz_off <= 13, f"Scenario B: full-mode baseline not compact (off={sz_off}); the conditional-MI dedup should collapse the algebraic redundancy"
-        # +1 tolerance (re-measured off=6, on=7): the aggregate-branch permutation null in evaluate_swap_candidate was wired onto a live parallel kernel (2026-07-13, Wave
-        # 11 njit pass) after a prior bug silently discarded it and left that branch permanently inert; with the null now genuinely live, DCD accepts one additional swap
-        # on this fixture. Not a regression in this scenario's own accuracy contract (test_S3 below still passes) -- just a shift in the "no bloat" floor that predates
-        # the fix, mirroring Scenario C/D's own slack.
-        assert sz_on <= sz_off + 1, f"Scenario B: DCD-on bloated the minimal full-mode support; off={sz_off}, on={sz_on}"
+        # Bloat is a column that carries nothing: a noise column, or more columns than the eleven algebraic signal columns. The count beside the off baseline is not
+        # the contract: the off support itself moves between runs (one column here, one to three on CI), and the column DCD adds is a re-expression of the signal
+        # (cost_share = 1 - margin, re-added by the raw retention) with the held-out AUC unchanged (0.9799 both ways); S3 pins the AUC.
+        _assert_no_noise_bloat(m_on, ("noise_",), 11, "Scenario B", "on")
 
     def test_S2_dcd_auto_does_not_bloat_minimal_full_mode_support(self, fits):
         """S2 dcd auto does not bloat minimal full mode support."""
-        _X, _y, m_off, _m_on, m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_auto = len(list(m_auto.get_feature_names_out()))
-        # See test_S1's comment: +1 tolerance for the same aggregate-branch permutation-null fix.
-        assert sz_auto <= sz_off + 1, f"Scenario B: DCD-auto bloated the minimal full-mode support; off={sz_off}, auto={sz_auto}"
+        _X, _y, _m_off, _m_on, m_auto = fits
+        # see test_S1: bloat is a noise column or more columns than the signal, not a count beside the moving off baseline
+        _assert_no_noise_bloat(m_auto, ("noise_",), 11, "Scenario B", "auto")
 
     def test_S3_metric_no_regression_dcd_on(self, fits):
         """S3 metric no regression dcd on."""
@@ -399,22 +405,17 @@ class TestLayer49_ScenarioC_Embedding:
 
     def test_S1_dcd_on_does_not_bloat_support(self, fits):
         """S1 dcd on does not bloat support."""
-        _X, _y, m_off, m_on, _m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_on = len(list(m_on.get_feature_names_out()))
-        # On this 2-latent embedding fixture the full-mode baseline can settle at a very small support (measured off=1-2); a single extra DCD column (e.g. the second
-        # latent's representative, or a swap PC1 aggregate) is benign, not bloat. The real contract is "no runaway growth" -- the same +3 tolerance S2 already uses for
-        # the auto-tau fallback variance. Metric non-regression is pinned separately in S3.
-        assert sz_on <= sz_off + 3, f"Scenario C: DCD-on bloated support unexpectedly: off={sz_off}, on={sz_on}"
+        _X, _y, _m_off, m_on, _m_auto = fits
+        # Bloat is an embedding-noise column, or more columns than the eight signal columns; the count beside the off baseline is not the contract: the off support
+        # moves between runs (two columns on CI, four here) and the columns DCD adds are signal raws (sig_z2_0, sig_z1_1, sig_z2_1 by the usability retention) with the
+        # held-out AUC up (0.9734 to 0.9788). S3 pins the AUC.
+        _assert_no_noise_bloat(m_on, ("emb_",), 8, "Scenario C", "on")
 
     def test_S2_dcd_auto_does_not_grow_support(self, fits):
         """S2 dcd auto does not grow support."""
-        _X, _y, m_off, _m_on, m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_auto = len(list(m_auto.get_feature_names_out()))
-        # Auto-tau on this fixture may choose tau~0.6 (no bimodality) and therefore not collapse the 8 signal features. Allow auto >= off is a regression; require auto <=
-        # off + 3 (absorbs swap-bake-off variance and the auto-tau fallback case).
-        assert sz_auto <= sz_off + 3, f"Scenario C: DCD-auto grew support unexpectedly: off={sz_off}, auto={sz_auto}"
+        _X, _y, _m_off, _m_on, m_auto = fits
+        # see test_S1
+        _assert_no_noise_bloat(m_auto, ("emb_",), 8, "Scenario C", "auto")
 
     def test_S3_metric_no_regression_dcd_on(self, fits):
         """S3 metric no regression dcd on."""

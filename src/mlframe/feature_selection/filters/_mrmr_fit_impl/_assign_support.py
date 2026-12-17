@@ -518,7 +518,11 @@ def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_m
         _fn_ne = np.asarray(nbins, dtype=np.int64)
         _best_idx_ne, _best_rel_ne = -1, float("-inf")
         from mlframe.feature_selection.filters._fallback_probe import call_or_default
+        from mlframe.feature_selection.filters.evaluation import _su_normalize_relevance
 
+        # The stand-in clears the relevance floor the screen applied, on the screen's scale (symmetric uncertainty under ``mi_normalization='su'``): ranked by raw
+        # MI alone, an 80-level column whose SU is a quarter of the floor became the stand-in over the floor-clearing signal, under the normalization meant to stop it.
+        _floor_ne = float(getattr(self, "_effective_min_relevance_gain_", 0.0) or 0.0)
         for _oi in sorted(_eligible_idxs):
             # -inf, not 0.0: a failed probe must be excluded, not tie at MI's floor where iteration order would pick the winner.
             def _rel_probe(_oi: int = _oi) -> float:
@@ -530,6 +534,10 @@ def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_m
                 float("-inf"), key="mrmr_never_empty_relevance_failed",
                 message="mrmr: relevance probe failed for a never-empty raw stand-in candidate; it is excluded",
             ))
+            if np.isfinite(_rel_ne):
+                _rel_ne = float(_su_normalize_relevance(_rel_ne, np.array([int(_oi)], dtype=np.int64), _tgt_ne, data, _fn_ne, np.int32))
+                if _rel_ne < _floor_ne:
+                    continue
             if _rel_ne > _best_rel_ne:
                 _best_rel_ne, _best_idx_ne = _rel_ne, int(_oi)
         if _best_idx_ne >= 0:
@@ -542,7 +550,7 @@ def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_m
             if verbose:
                 logger.info(
                     "MRMR never-empty raw representative: support_ would be empty (only engineered "
-                    "feature(s) selected); re-attached raw operand %r (marginal MI %.4f) as the raw "
+                    "feature(s) selected); re-attached raw operand %r (relevance %.4f) as the raw "
                     "stand-in (carries residual signal beyond the engineered child).",
                     _operand_name_ne, _best_rel_ne,
                 )

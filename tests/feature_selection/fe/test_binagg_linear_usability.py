@@ -144,3 +144,23 @@ def test_the_cmi_gate_alone_does_not_keep_noise_aggregates_of_an_informative_gro
         noisy_runs += int(any(re.search(r"\bn\d+\b", c) for c in kept))
     lower = _clopper_pearson_lower(noisy_runs, len(seeds))
     assert lower <= _NOMINAL_FAMILY_WISE, f"noise aggregates kept in {noisy_runs} of {len(seeds)} runs, 90 percent lower bound {lower:.2f} above {_NOMINAL_FAMILY_WISE}"
+
+
+def test_within_cell_variation_the_replay_lacks_earns_no_keep():
+    """Regression: the gain was taken on the out-of-fold column of the fit, which varies inside a cell from fold to fold, while the null permuted cell means.
+    A skew of a noise column over ``qbin(s1)`` gained 0.0125 of out-of-fold R2 from that variation alone (its cell means gained nothing) and was kept; the
+    replayed column is constant per cell, so only the cell means may earn the keep. Here the within-cell part is tied to the target outright."""
+    from mlframe.feature_selection.filters._binned_agg_linear_usability import linear_usability_keeps
+
+    rng = np.random.default_rng(3)
+    n = 2_000
+    g = rng.uniform(0, 1, n)
+    cells = np.minimum((g * 10).astype(np.int64), 9)
+    y = rng.integers(0, 2, n)
+    X = pd.DataFrame({"g": g, "aux": rng.standard_normal(n)})
+    within = rng.standard_normal(10)[cells] + 0.8 * (y - y.mean())
+    assert linear_usability_keeps(X, ["g", "aux"], {"leaky": within}, y, cells, 0.01, "g|aux") == set()
+    # the same column built from cell means that track the target is still kept
+    cell_signal = np.array([-2.0, 1.5, -1.0, 0.5, 2.0, -1.5, 0.0, 1.0, -0.5, 2.5])[cells]  # not monotone in g, so the raw g cannot carry it linearly
+    y3 = ((cell_signal + 0.5 * rng.standard_normal(n)) > 0).astype(np.int64)
+    assert linear_usability_keeps(X, ["g", "aux"], {"cellwise": cell_signal}, y3, cells, 0.01, "g|aux2") == {"cellwise"}

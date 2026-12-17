@@ -271,13 +271,42 @@ def _cell_sums(prep: dict, cells_s: np.ndarray, n_cells: int) -> dict:
     return {"count": count.astype(_crit_np_dtype()), "base": sb, "Y": sy}
 
 
-def _mean_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
-    """Mean over folds of the gain for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
+def _fold_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
+    """Per-fold gain (D, folds) for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
     u = np.einsum("kcp,dc->dkp", sums["base"], cell_values)
     cc = (cell_values * cell_values) @ sums["count"].T
     cy = np.einsum("kcj,dc->dkj", sums["Y"], cell_values)
-    mean_gains: np.ndarray = _gains_from_sums(prep, u, cc, cy).mean(axis=1)
+    fold_gains: np.ndarray = _gains_from_sums(prep, u, cc, cy)
+    return fold_gains
+
+
+def _mean_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
+    """Mean over folds of the gain for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
+    mean_gains: np.ndarray = _fold_gains_by_cell(prep, sums, cell_values).mean(axis=1)
     return mean_gains
+
+
+def _two_se_gain(per_fold: np.ndarray) -> "float | None":
+    """The fold-mean gain, or ``None`` when it is not above 2 standard errors over the folds."""
+    gain = float(per_fold.mean())
+    if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        return None
+    return gain
+
+
+def _cell_level_keep(prep: dict, sums: dict, cell_means: np.ndarray, oof_per_fold: "np.ndarray | None" = None) -> "float | None":
+    """The smaller of the fold-mean gains of the out-of-fold column (``oof_per_fold``) and of the column constant on each cell at ``cell_means`` (the replayed
+    column), or ``None`` when either is not above 2 standard errors over the folds.
+
+    The null below permutes cell means. The out-of-fold column also varies from fold to fold inside a cell: that variation carried the whole gain of a skew of a
+    noise column over ``qbin(s1)`` (0.0125 of out-of-fold R2, against no gain from its cell means), a gain no cell permutation reproduces. The cell-mean gain
+    alone is not enough either: it sits on the permutation null exactly, and a ten-cell coding of an informative group that happens to line up with the target
+    then clears the level at the Monte Carlo resolution of the draws (three panel runs of ten). Taking the smaller of the two keeps a column only when both say so."""
+    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])
+    if cell is None or oof_per_fold is None:
+        return cell
+    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))
+    return None if oof is None else min(cell, oof)
 
 
 def _pair_state(X, srcs, y_cls, cell_ids, pair_key: str):
@@ -353,13 +382,13 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         if not cand.any():
             continue
         cand_s = cand[prep["order"]]
-        per_fold = _gain(prep, cand_s)
-        gain = float(per_fold.mean())
-        if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        cell_means = np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts
+        gain = _cell_level_keep(prep, state["sums"], cell_means, _gain(prep, cand_s))
+        if gain is None:
             continue
         names.append(name)
         gains.append(gain)
-        means.append(np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts)
+        means.append(cell_means)
     return _permutation_keeps(state, names, gains, means, level, pair_key)
 
 
@@ -371,8 +400,8 @@ def keeps_from_observed(dev: dict, level: float, pair_key: str) -> set:
         return set()
     names, gains, means = [], [], []
     for name, per_fold, cell_means in zip(dev["names"], dev["per_fold"], dev["means"]):
-        gain = float(per_fold.mean())
-        if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        gain = _cell_level_keep(state["prep"], state["sums"], _to_host(cell_means), _to_host(per_fold))
+        if gain is None:
             continue
         names.append(name)
         gains.append(gain)
