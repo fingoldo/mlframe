@@ -45,6 +45,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.log_throttle import log_throttle
 
 from ._numeric_decompose_fe import _numeric_cols, score_decompose_by_bootstrap_mi as score_modular_by_bootstrap_mi
@@ -88,7 +89,7 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     return out
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_all_ops_njit(arr: np.ndarray, p: float):
     """Fused single-pass kernel emitting all three modular ops (mod / sin / cos) for one ``(col, period)``.
 
@@ -100,7 +101,7 @@ def _modular_all_ops_njit(arr: np.ndarray, p: float):
     out_sin = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     out_cos = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
-    for i in range(n):
+    for i in prange(n):
         v = arr[i]
         if not np.isfinite(v):
             out_mod[i] = 0.0
@@ -184,13 +185,15 @@ def apply_modular(x: np.ndarray, period: float, op: str) -> np.ndarray:
     return np.asarray(_modular_njit(arr, p, op_code)).astype(out_dtype, copy=False)
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_all_ops_into(arr: np.ndarray, p: float, out_mod: np.ndarray, out_sin: np.ndarray, out_cos: np.ndarray) -> None:
     """:func:`_modular_all_ops_njit` written into caller-allocated outputs of any float dtype (computed at full precision, stored at the
     output's width), so a float32 candidate pool is filled without a full-width intermediate per column."""
     n = arr.size
     k = 2.0 * math.pi / p
-    for i in range(n):
+    # prange like _modular_njit: the same loop shape compiles to the same per-element sin/cos, so fit (this kernel) and replay (_modular_njit) agree bit for bit;
+    # a serial loop here took scalar libm sin while the parallel one was vectorised, 1-ulp apart on macOS arm64.
+    for i in prange(n):
         v = float(arr[i])
         if not np.isfinite(v):
             out_mod[i] = 0.0
@@ -240,7 +243,8 @@ def generate_modular_features(
         for p in periods:
             # Fused single pass: residue computed once, all three ops emitted (vs three apply_modular passes), written at the output width.
             mod_v, sin_v, cos_v = np.empty(n, dtype=out_dtype), np.empty(n, dtype=out_dtype), np.empty(n, dtype=out_dtype)
-            _modular_all_ops_into(arr, p, mod_v, sin_v, cos_v)
+            with parallel_kernel_entry():  # a parallel kernel called from the edge pool's threads: two threads inside one prange region abort the process on macOS
+                _modular_all_ops_into(arr, p, mod_v, sin_v, cos_v)
             # A column that already lies in [0, period) has its own value as residue: the ``mod`` candidate would be an exact copy of the raw column (a binary column and period 7
             # gave ``A__mod_7`` == ``A``), which the selection could then carry beside, or instead of, the column itself.
             if not (drop_copies and np.array_equal(mod_v, arr.astype(out_dtype, copy=False))):
@@ -282,7 +286,8 @@ def modular_candidate_block(X: pd.DataFrame, num_cols: Sequence[str], periods: S
         arr = np.ascontiguousarray(X[cols[j]].to_numpy(), dtype=np.float64)
         for i, p in enumerate(periods):
             r0 = j * per_col + 3 * i
-            _modular_all_ops_into(arr, p, values[r0], values[r0 + 1], values[r0 + 2])
+            with parallel_kernel_entry():  # same guard as the host generator: this runs on the edge pool's threads
+                _modular_all_ops_into(arr, p, values[r0], values[r0 + 1], values[r0 + 2])
 
     from ._edge_pool import map_on_edge_pool
 

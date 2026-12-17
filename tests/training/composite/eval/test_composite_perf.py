@@ -115,14 +115,19 @@ class TestMiToTarget:
         import time
 
         X, y = fixture
-        t0 = time.perf_counter()
-        for _ in range(3):
-            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator="bin", nbins=16)
-        t_bin = (time.perf_counter() - t0) / 3
-        t0 = time.perf_counter()
-        for _ in range(3):
-            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator="knn")
-        t_knn = (time.perf_counter() - t0) / 3
+
+        def best_of(estimator: str, **kw) -> float:
+            """Best of five warm calls: a mean of three cold ones counted the first call's set-up and the runner's noise (2.8x on a shared macOS runner)."""
+            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator=estimator, **kw)
+            times = []
+            for _ in range(5):
+                t0 = time.perf_counter()
+                _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator=estimator, **kw)
+                times.append(time.perf_counter() - t0)
+            return min(times)
+
+        t_bin = best_of("bin", nbins=16)
+        t_knn = best_of("knn")
         # Bin is at least 3x faster on n=2000, k=3 (we observed ~38x in micro-benchmarks; CI is conservative).
         assert t_bin < t_knn / 3, f"bin should be at least 3x faster than knn; bin={t_bin * 1000:.1f}ms knn={t_knn * 1000:.1f}ms"
 

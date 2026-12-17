@@ -1,6 +1,6 @@
 """Device twin of the per-node permutation test of ``honest_null_columns_bycol`` (step a): the counter-hash draws give the same null gains and the same accept decision as the host reference, for two seeds.
 
-The numba-RNG node test (``_accept_split_serial``) draws its own permutations; the number of node decisions that differ from it is printed, not asserted.
+The numba-RNG node test (``_mdlp_permutation_batch_njit``) draws its own permutations; the number of node decisions that differ from it is printed, not asserted.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def test_hashed_accept_decision_matches_host_reference(seed: int, n_classes: int
 
 def test_hashed_vs_numba_rng_node_decisions_printed() -> None:
     """Print how many node decisions of the hashed device test differ from the numba-RNG test over 40 nodes; and bounds the disagreement."""
-    from mlframe.feature_selection.filters._numba_utils_cross_module import _accept_split_serial
+    from mlframe.feature_selection.filters._mdlp_validated_split import _mdlp_permutation_batch_njit
     from mlframe.feature_selection.filters.supervised_binning import _mdlp_best_split_inc_njit
 
     differ = 0
@@ -77,7 +77,13 @@ def test_hashed_vs_numba_rng_node_decisions_printed() -> None:
             for node_id in range(10):
                 dev = accept_split_hashed_dev(x, y, n_classes, observed, MIN_SPLIT, N_PERM, seed, node_id, ALPHA)
                 assert dev is not None, "the device twin returned nothing on a machine with a CUDA device"
-                numba_rng = bool(_accept_split_serial(x, y.astype(np.int64), n_classes, observed, MIN_SPLIT, N_PERM, seed + node_id, ALPHA))
+                y64 = y.astype(np.int64)
+                numba_rng = bool(
+                    _mdlp_permutation_batch_njit(
+                        x[None, :].copy(), y64[None, :].copy(), np.array([x.shape[0]], dtype=np.int64), np.array([observed]), np.array([n_classes], dtype=np.int64), MIN_SPLIT, N_PERM,
+                        np.array([seed + node_id], dtype=np.int64), ALPHA,
+                    )[0]
+                )
                 total += 1
                 differ += int(dev != numba_rng)
     print(f"[hashed vs numba-RNG node decisions] differ={differ} of {total}")

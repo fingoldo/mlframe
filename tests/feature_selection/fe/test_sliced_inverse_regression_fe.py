@@ -193,3 +193,24 @@ class TestSirDirectionE2E:
         m2 = pickle.loads(pickle.dumps(m))  # nosec B301 -- round-trip of a locally-created, trusted object
         Xt_after = m2.transform(X)
         pd.testing.assert_frame_equal(Xt_before, Xt_after)
+
+
+def test_hybrid_direction_drops_pool_columns_whose_loading_is_noise():
+    """The column pool is the top raw-MI columns, so with five signals and fifteen noise columns it holds three noise columns; their direction loadings are
+    estimation noise (0.009-0.023 against 0.29 for the weakest signal at n=2500). The direction is refitted without them, so it neither carries nor is named after them,
+    and the signals' loadings are unchanged."""
+    from mlframe.feature_selection.filters._sliced_inverse_regression_fe import hybrid_sir_direction_fe
+
+    rng = np.random.default_rng(200)
+    n = 2500
+    sig = {f"sig{k}": rng.standard_normal(n) for k in range(5)}
+    y_lin = sum(sig[f"sig{k}"] * (0.8 - 0.1 * k) for k in range(5)) + 0.5 * rng.standard_normal(n)
+    y = (y_lin > 0).astype(np.int64)
+    X = pd.DataFrame({**sig, **{f"noise{k}": rng.standard_normal(n) for k in range(15)}})
+    _X_aug, appended, recipes, _enc = hybrid_sir_direction_fe(X, y)
+    assert appended, "the oblique direction of the five signals was not emitted"
+    cols = recipes[0].extra["cols"]
+    assert set(cols) == set(sig), f"the direction keeps noise sources or lost a signal: {cols}"
+    w = np.asarray(recipes[0].extra["v"], dtype=np.float64) * X[list(cols)].std().to_numpy()
+    w = np.abs(w) / np.linalg.norm(w)
+    assert w.min() > 0.2, f"a signal's loading collapsed after the refit: {dict(zip(cols, np.round(w, 3)))}"

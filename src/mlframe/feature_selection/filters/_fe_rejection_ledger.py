@@ -79,6 +79,7 @@ FE_GATE_LABELS = (
     "final_subsumption",  # end-of-fit pass: a column carrying no information beyond the compounds
     "raw_redundancy_drop",  # raw operand conditionally subsumed by a surviving engineered child
     "selection_compaction",  # end-of-fit selection compaction: an engineered column that was redundant, or replaced by another one the reason names
+    "sir_additive_baseline",  # SIR direction whose MI does not beat the additive fit of its own source columns
     "family_failed",  # a whole FE family raised and the fit went on without its columns (the exception type and message are in ``reason``)
     "ledger_capped",  # synthetic marker: records dropped past the memory cap
 )

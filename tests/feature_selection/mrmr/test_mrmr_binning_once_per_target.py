@@ -126,13 +126,14 @@ def _fit_with_mix(X, y, mix: bool, strategy: str = "rice_capped"):
         return MRMR(verbose=0, random_seed=0, **binning_kwargs(strategy), fe_max_steps=1, fe_target_mix_enable=mix, fe_target_mix_candidates=mix).fit(X, y)
 
 
-def test_default_binning_is_quantile_with_the_rice_capped_rule():
-    """The default is the owner's choice of 2026-11-23: a strategy that depends on the column only (a suite of targets bins once) and whose bin count grows with N (see ``qs_nbins``)."""
+def test_default_binning_is_quantile_with_the_sturges_rule():
+    """The default: a strategy that depends on the column only (a suite of targets bins once) and whose bin count grows with N. The owner's 2026-11-23 rice_capped rule was replaced by sturges
+    on 2026-11-28 (a2a1ca83b: 14 bins at 10000 rows recover the F2 compound as often as rice's 43, while 20+ bins lose operand distributions)."""
     m = MRMR()
-    assert (m.binning_scheme, m.nbins_rule, m.nbins_cap) == ("quantile", None, 48)  # ``None`` resolves to rice_capped for the quantile scheme (``make_binning_spec``)
+    assert (m.binning_scheme, m.nbins_rule, m.nbins_cap) == ("quantile", None, 48)  # ``None`` resolves to sturges for the quantile scheme (``make_binning_spec``)
     from mlframe.feature_selection.filters._binning_spec import spec_from_estimator
 
-    assert spec_from_estimator(m).rule == "rice_capped"
+    assert spec_from_estimator(m).rule == "sturges"
 
 
 @pytest.mark.parametrize("steps", [2, 3])

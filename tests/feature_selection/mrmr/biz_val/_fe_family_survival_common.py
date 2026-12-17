@@ -90,6 +90,13 @@ def recipes_of(m: MRMR) -> list:
     rec = m._engineered_recipes_
     out = list(rec.values()) if isinstance(rec, dict) else list(rec)
     seen = {str(r.name) for r in out}
+    # Every recipe the fit PRODUCED counts as created: a family column that loses the engineered dedup's exact-MI tie to a monotone twin (``ratio__`` against
+    # ``mul(sqrt(revenue),invsqrt(cost))``, see ``_engineered_dedup._eng_dedup_prefer``) leaves ``_engineered_recipes_``, and without it the ``equivalent_rank_corr``
+    # clause of ``family_columns`` could never credit the twin that carries the family's signal into the output.
+    for r in getattr(m, "_produced_recipes_", None) or []:
+        if str(r.name) not in seen:
+            seen.add(str(r.name))
+            out.append(r)
     for attr in ("support_linear_", "support_universal_"):
         for cand in getattr(m, attr, None) or []:
             r = getattr(cand, "recipe", None)

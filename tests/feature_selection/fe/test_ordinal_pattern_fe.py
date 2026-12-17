@@ -220,3 +220,30 @@ def test_hybrid_ordinal_pattern_te_without_a_target_returns_nothing_instead_of_r
     X = pd.DataFrame(rng.standard_normal((300, 4)), columns=list("abcd"))
     X_out, appended, recipes, enc = hybrid_ordinal_pattern_te_fe(X, None)
     assert X_out is X and appended == [] and recipes == [] and enc.empty
+
+
+def _ordering_with_noise(seed: int, n: int = 6000):
+    """``y = 1{x1 > x2 > x3}`` plus six pure-noise columns."""
+    rng = np.random.default_rng(10_000 + seed)  # not the fixture's own seed: that stream would replay x1, x2, x3 as n0, n1, n2
+    X, y = _ordering_fixture(seed, n)
+    for i in range(6):
+        X[f"n{i}"] = rng.standard_normal(n)
+    return X, y
+
+
+def test_noise_columns_do_not_enter_a_pattern_and_the_held_out_pattern_gain_stays():
+    """Regression: the reference pool was the top-5 raw-MI columns, so with three signal columns two pure-noise columns filled it and became the "dither
+    reference" of selected patterns (``opat__s0_s1_n1``), which ``emit_both`` then put into the raw output. Only columns that clear the permutation null may
+    enter a tuple now; the pattern of the signal columns keeps its held-out information about ``y``."""
+    from mlframe.feature_selection.filters._ordinal_pattern_fe import significant_reference_pool
+
+    X, y = _ordering_with_noise(0)
+    assert significant_reference_pool(X, list(X.columns), y, seed=0) == ["x1", "x2", "x3"]
+    _, appended, recipes, _ = hybrid_ordinal_pattern_te_fe(X, y, k=3, max_cols_for_tuples=5, top_k=5, mi_gate=True)
+    assert len(appended) == 1 and set(recipes[0].src_names) == {"x1", "x2", "x3"}, (appended, [r.src_names for r in recipes])
+    Xt, yt = _ordering_with_noise(1)
+    held = apply_recipe(recipes[0], Xt)
+    assert _mi_one(held, yt) > max(_mi_one(Xt[c].to_numpy(), yt) for c in ("x1", "x2", "x3"))
+    # the unrestricted pool is still available for an explicit column list
+    _, wide, _, _ = hybrid_ordinal_pattern_te_fe(X, y, k=3, max_cols_for_tuples=5, top_k=5, mi_gate=False, significant_pool=False)
+    assert any("_n" in name for name in wide), wide

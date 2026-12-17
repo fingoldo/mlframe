@@ -2,6 +2,7 @@
 answer is the old constant rule on both sides of the cutoff (and follows a changed constant); a forced route runs the form it names with the dims the site passes, and every form returns the same result.
 """
 
+import numba
 import numpy as np
 import pytest
 
@@ -124,7 +125,9 @@ def test_sir_forms_agree(monkeypatch, form):
     asked = _force(monkeypatch, SIR.ROUTE, form)
     got = SI._sir_fit(X, y, 10, 1, "t")
     np.testing.assert_allclose(got[0], ref[0], atol=1e-9)
-    assert abs(float(got[1][:, 0] @ ref[1][:, 0])) / (np.linalg.norm(got[1][:, 0]) * np.linalg.norm(ref[1][:, 0])) > 1 - 1e-9
+    # the directions are stored in the fit's float32; the cosine is taken in float64, or float32 norms against a float64 dot product miss 1 by ~1e-7 for two identical vectors
+    g, r = np.asarray(got[1][:, 0], dtype=np.float64), np.asarray(ref[1][:, 0], dtype=np.float64)
+    assert abs(float(g @ r)) / (np.linalg.norm(g) * np.linalg.norm(r)) > 1 - 1e-9
     assert asked == [{"n": 2_000, "p": 6}]
 
 
@@ -153,4 +156,6 @@ def test_newton_forms_agree(monkeypatch, form):
     got = N.fit_logistic_ridge_newton(X, y, 1.0)
     np.testing.assert_allclose(got[0], ref[0], rtol=1e-6, atol=1e-8)
     assert abs(got[1] - ref[1]) < 1e-6
-    assert asked == [{"n": 1_500, "p": 6}]
+    # Under NUMBA_DISABLE_JIT fit_logistic_ridge_newton takes the BLAS form without consulting the route (_fe_accuracy_gate_newton.py, the
+    # ``numba.config.DISABLE_JIT`` branch): the interpreted scalar kernel would loop over every row, so the route is not asked.
+    assert asked == ([] if numba.config.DISABLE_JIT else [{"n": 1_500, "p": 6}])

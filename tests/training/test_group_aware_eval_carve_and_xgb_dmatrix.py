@@ -205,19 +205,19 @@ class TestXgbValDmatrixModuleCache:
 
 class TestPipelineCacheRamAware:
     """Groups tests covering pipeline cache ram aware."""
-    def test_resolve_returns_value_above_2gb_when_ram_free(self) -> None:
-        """On any developer machine with >10 GB RAM free the dynamic budget should exceed the legacy 2 GB hardcoded default."""
-        import os
+    def test_resolve_returns_value_above_2gb_when_ram_free(self, monkeypatch) -> None:
+        """A host with plenty of RAM free gets 15% of its total RAM, well above the legacy 2 GB hardcoded default."""
+        from types import SimpleNamespace
+
+        import psutil
+
         from mlframe.training.strategies import _resolve_pipeline_cache_budget
 
-        prior = os.environ.pop("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT", None)
-        try:
-            budget = _resolve_pipeline_cache_budget()
-            assert budget >= 2 * 1024 * 1024 * 1024
-            assert budget <= 64 * 1024 * 1024 * 1024
-        finally:
-            if prior is not None:
-                os.environ["MLFRAME_PIPELINE_CACHE_BYTES_LIMIT"] = prior
+        gib = 1024**3
+        monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT", raising=False)
+        monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_RAM_FRACTION", raising=False)
+        monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=128 * gib, available=100 * gib))
+        assert _resolve_pipeline_cache_budget() == int(128 * gib * 0.15)
 
     def test_env_var_override_takes_priority(self) -> None:
         """Env var override takes priority."""
@@ -234,18 +234,21 @@ class TestPipelineCacheRamAware:
             else:
                 os.environ["MLFRAME_PIPELINE_CACHE_BYTES_LIMIT"] = prior
 
-    def test_pipeline_cache_default_budget_is_dynamic(self) -> None:
-        """Pipeline cache default budget is dynamic."""
-        import os
+    def test_pipeline_cache_default_budget_is_dynamic(self, monkeypatch) -> None:
+        """The cache's default limit is read from the host: a roomy host gets a budget, a host with less than the 16 GiB headroom free gets none."""
+        from types import SimpleNamespace
+
+        import psutil
+
         from mlframe.training.strategies import PipelineCache
 
-        prior = os.environ.pop("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT", None)
-        try:
-            cache = PipelineCache(verbose=False)
-            assert cache._bytes_limit >= 2 * 1024 * 1024 * 1024
-        finally:
-            if prior is not None:
-                os.environ["MLFRAME_PIPELINE_CACHE_BYTES_LIMIT"] = prior
+        gib = 1024**3
+        monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT", raising=False)
+        monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_RAM_FRACTION", raising=False)
+        monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=128 * gib, available=100 * gib))
+        assert PipelineCache(verbose=False)._bytes_limit >= 2 * gib
+        monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=7 * gib, available=3 * gib))
+        assert PipelineCache(verbose=False)._bytes_limit == 0
 
 
 class TestMatplotlibSuptitleNoOverlap:

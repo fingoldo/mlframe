@@ -46,7 +46,7 @@ def _target_encoding_residual_fit(
     sample_weight: np.ndarray | None = None,  # -- see note below
     smoothing: float = _TARGET_ENCODING_DEFAULT_SMOOTHING,
     oof_folds: int | None = _TARGET_ENCODING_DEFAULT_OOF_FOLDS,
-) -> dict[str, Any]:  # unused-ok: sample_weight: transform registry fit signature; the fit is unweighted by design
+) -> dict[str, Any]:
     """Fit per-category smoothed means on TRAIN rows only.
 
     Parameters
@@ -58,8 +58,9 @@ def _target_encoding_residual_fit(
     groups
         Per-row category labels (1-D, length n). Required; raised as ValueError if None (configure ``group_column`` on the wrapper to supply them).
     sample_weight
-        Accepted for signature parity with the weight-aware transforms but currently unused -- weighted category means within tiny levels are unstable and the smoothing
-        prior already dominates there.
+        Optional non-negative per-row weights. Rows of zero weight are dropped before anything is counted (they move neither a category mean, its count nor the
+        global mean); the remaining weights enter the category sums, the pseudo-counts and the global mean. The out-of-fold train encoding is kept only for a fit
+        whose kept rows all weigh 1, since it is computed unweighted.
     smoothing
         Additive-smoothing strength ``a`` (pseudo-count toward the global mean). ``a = 0`` is the raw (unsmoothed) category mean; larger ``a`` shrinks small categories
         harder toward the global mean.
@@ -90,13 +91,33 @@ def _target_encoding_residual_fit(
     a = float(smoothing)
     if not np.isfinite(a) or a < 0.0:
         raise ValueError(f"target_encoding_residual: smoothing must be a finite non-negative " f"float, got {smoothing!r}.")
-    global_mean = float(np.mean(y_f)) if len(y_f) > 0 else 0.0
+    w: np.ndarray | None = None
+    y_batch, groups_batch = y_f, groups  # the whole batch forward will be handed back, zero-weight rows included
+    dropped_rows: np.ndarray | None = None
+    if sample_weight is not None:
+        w_all = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
+        if len(w_all) != len(y_f):
+            raise ValueError(f"target_encoding_residual: sample_weight has {len(w_all)} rows but y has {len(y_f)} rows.")
+        kept = w_all > 0.0
+        if not kept.all():
+            dropped_rows = np.flatnonzero(~kept).astype(np.int64)
+        y_f, groups, w = y_f[kept], groups[kept], w_all[kept]
+        if np.all(w == 1.0):
+            w = None
+    if w is None:
+        global_mean = float(np.mean(y_f)) if len(y_f) > 0 else 0.0
+    else:
+        global_mean = float(np.dot(w, y_f) / w.sum()) if len(y_f) > 0 else 0.0
 
     # Group-wise sum + count in one pass via np.unique inverse-index scatter-add.
     from . import _unique_group_labels
     unique_groups, inverse_idx = _unique_group_labels(groups)
-    counts = np.bincount(inverse_idx, minlength=len(unique_groups)).astype(np.float64)
-    sums = np.bincount(inverse_idx, weights=y_f, minlength=len(unique_groups))
+    if w is None:
+        counts = np.bincount(inverse_idx, minlength=len(unique_groups)).astype(np.float64)
+        sums = np.bincount(inverse_idx, weights=y_f, minlength=len(unique_groups))
+    else:
+        counts = np.bincount(inverse_idx, weights=w, minlength=len(unique_groups)).astype(np.float64)
+        sums = np.bincount(inverse_idx, weights=w * y_f, minlength=len(unique_groups))
     # Empirical-Bayes additive smoothing toward the global mean.
     smoothed = (sums + a * global_mean) / (counts + a)
     # Canonical keys so int<->float dtype drift between fit and predict cannot silently miss every category and collapse to the global mean (see
@@ -110,9 +131,14 @@ def _target_encoding_residual_fit(
         "smoothing": a,
     }
     k = int(oof_folds) if oof_folds is not None else 0
-    if k >= 2 and y_f.size >= 2 * k:
+    if k >= 2 and y_f.size >= 2 * k and w is None:
         params["oof_folds"] = k
-        params["train_fingerprint"] = _train_fingerprint(y_f, unique_groups, inverse_idx)
+        # Fingerprint the batch as forward receives it (zero-weight rows included); hashing the kept rows only never matched, so a zero-weighted fit silently
+        # encoded its own training rows in-sample. The dropped positions let forward rebuild the out-of-fold encoding on exactly the rows the fit used.
+        batch_uniq, batch_inverse = _unique_group_labels(groups_batch)
+        params["train_fingerprint"] = _train_fingerprint(y_batch, batch_uniq, batch_inverse)
+        if dropped_rows is not None:
+            params["oof_dropped_rows"] = dropped_rows
     return params
 
 
@@ -193,7 +219,16 @@ def _target_encoding_residual_forward(
         from . import _unique_group_labels
         uniq, inverse_idx = _unique_group_labels(np.asarray(groups).reshape(-1))
         if _train_fingerprint(y_f, uniq, inverse_idx) == fp:
-            enc = _oof_encoding(y_f, inverse_idx, uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
+            dropped = params.get("oof_dropped_rows")
+            if dropped is None:
+                enc = _oof_encoding(y_f, inverse_idx, uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
+                return np.asarray(y_f - enc)
+            # zero-weight rows carried no mass in the fit: they get the full-train encoding, the kept rows are encoded out of fold among themselves
+            kept = np.ones(y_f.size, dtype=bool)
+            kept[np.asarray(dropped, dtype=np.int64)] = False
+            enc = _category_encoding_lookup(groups, params)
+            k_uniq, k_inverse = _unique_group_labels(np.asarray(groups).reshape(-1)[kept])
+            enc[kept] = _oof_encoding(y_f[kept], k_inverse, k_uniq.size, float(params["smoothing"]), int(params["oof_folds"]))
             return np.asarray(y_f - enc)
     enc = _category_encoding_lookup(groups, params)
     return np.asarray(y_f - enc)

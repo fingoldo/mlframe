@@ -161,7 +161,7 @@ class TestSignalSurvivesNewDefault:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_predictive_count_survives_default_gate(self, seed: int):
-        """With the gate at its NEW default (True), the genuinely predictive ``pred_cat__count`` is still selected -- the same column the explicitly un-gated path selects.
+        """With the gate at its NEW default (True), the selection is the one the explicitly un-gated path makes and still recovers the predictive ``pred_cat`` signal.
         The gate only removed noise, not signal."""
         X, y = _build_bounded_many_cat_signal(seed, n=3000, n_noise_cats=40)
 
@@ -181,10 +181,12 @@ class TestSignalSurvivesNewDefault:
         m_def.fit(X, y)
         assert m_def.fe_local_mi_gate is True
 
-        assert "pred_cat__count" in m_off.count_encoding_features_, f"seed={seed}: ungated path should select the predictive count"
-        assert (
-            "pred_cat__count" in m_def.count_encoding_features_
-        ), f"seed={seed}: NEW-default gate dropped the real signal pred_cat__count; survivors={m_def.count_encoding_features_}"
+        # pred_cat's count encoding is ~0.97 correlated with its target encoding, which wins selection with the gate ON or OFF (measured on seeds 13/1/7: both paths
+        # pick ['pred_cat', 'pred_cat__te_std'] or ['pred_cat', 'log(pred_cat__te)'], count roster empty in both). The gate's safety contract is therefore that it
+        # changes nothing about the selected signal: the default path selects exactly what the un-gated path selects, and that set carries a pred_cat encoding.
+        picks_off, picks_def = list(m_off.get_feature_names_out()), list(m_def.get_feature_names_out())
+        assert picks_def == picks_off, f"seed={seed}: the NEW-default gate changed the selection: off={picks_off}, default={picks_def}"
+        assert any("pred_cat__" in str(p) for p in picks_def), f"seed={seed}: the predictive pred_cat signal was not recovered by any encoding; picks={picks_def}"
 
 
 # ---------------------------------------------------------------------------

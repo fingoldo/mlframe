@@ -608,7 +608,7 @@ class MRMR(
         fe_sufficient_summary_residual_frac: float = 0.25,
         fe_sufficient_summary_maxt_permutations: int = 25,
         fe_sufficient_summary_maxt_quantile: float = 0.95,
-        fe_sufficient_summary_ridge_alpha: float = 1e-3,
+        fe_sufficient_summary_ridge_alpha: float = 1e-6,
         # AUTO-ESCALATION to the richer SHIPPED bases (backlog idea B). DEFAULT-ON. When a prospective pair PASSED the pair-MI prescreen (joint-MI ratio gate + order-2
         # maxT floor) but the unary/binary operator search admitted NOTHING for it, the legacy behaviour was only the "FE produced 0 engineered features despite N pair(s)
         # passing the pair-MI gate" WARNING - detected signal, silently abandoned. With this ON the FE step ESCALATES those pairs to the two richer shipped basis families
@@ -2058,6 +2058,10 @@ class MRMR(
         # ``fe_oof_warp_min_relative_gain`` of the raw MI (a column that matters through a sine or a bump becomes monotone in the target; nominal-like columns are skipped). The accepted
         # warps are also offered to the usability pool of the linear-downstream list. Default ON (corrective); replay (kind ``oof_warp1d``) stores the bin table, no y reference.
         fe_oof_warp_enable: bool = True,
+        # UNARY-TRANSFORM AND INTERACTION CREDIT (``_fe_unary_credit``): a selected numeric column's credited form (``sin(x1)``, ``log(x1)``) and, for regression, products of
+        # credited forms are appended as replayable ``unary_credit`` / ``unary_credit_product`` recipes. Default ON; ``MLFRAME_FE_UNARY_CREDIT=0`` still turns it off process-wide.
+        # A constructor switch so one estimator (an isolated FE-family fit, a grid search arm) can turn the pass off without touching the environment.
+        fe_unary_credit_enable: bool = True,
         fe_oof_warp_cols: tuple = (),
         fe_oof_warp_top_k: int = 5,
         fe_oof_warp_scan_rows: int = 100_000,
@@ -2361,6 +2365,9 @@ class MRMR(
         from .._mrmr_stability_report import drop_oversized_replay_state
 
         drop_oversized_replay_state(state)
+        from .._mrmr_pickle_compact import compact_pickle_state
+
+        compact_pickle_state(state)
         state["_mrmr_schema_version"] = _MRMR_SCHEMA_VERSION
         state.pop("_honest_null_codes_fn", None)  # runtime closure over the fit's frame; never pickled
         return state
@@ -2417,6 +2424,9 @@ class MRMR(
         # ``signature`` is a fitted attribute set in ``__init__``, not a constructor parameter, so none of the injections above cover it: a pickle written before it existed
         # would raise on the next fit (the same-content skip and the fit cache read it). ``None`` is the value of a fresh estimator.
         state.setdefault("signature", None)
+        from .._mrmr_pickle_compact import restore_pickle_state
+
+        restore_pickle_state(state)
         self.__dict__.update(state)
 
     @hygienic_fit

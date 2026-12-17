@@ -83,7 +83,8 @@ def test_holiday_name_target_encode_cross_locale_default_is_bit_identical_to_com
     default_out = holiday_name_target_encode_cross_locale(names, countries, y, order=order, smoothing=1.0)
 
     composite_key = np.char.add(np.char.add(countries.astype(str), "\x00"), names.astype(str))
-    reference_out = ordered_target_encode(composite_key, y, order=order, smoothing=1.0)
+    # the helper defaults to the leak-free expanding prior, ordered_target_encode to the full-sample one: compare like with like
+    reference_out = ordered_target_encode(composite_key, y, order=order, smoothing=1.0, causal_prior=True)
 
     np.testing.assert_array_equal(default_out, reference_out)
 

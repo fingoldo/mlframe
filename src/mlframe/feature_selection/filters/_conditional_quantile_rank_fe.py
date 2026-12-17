@@ -259,6 +259,7 @@ def hybrid_conditional_quantile_rank_fe(
     mi_gate: bool = True,
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
+    significant_pool: bool = True,
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
     """End-to-end conditional-quantile-rank FE: bound the column set by top raw-MI (cardinality bound on the O(p^2) pair pool), materialise the quantile-rank columns,
     MI-gate against the raw-baseline floor, keep top ``top_k``.
@@ -281,6 +282,11 @@ def hybrid_conditional_quantile_rank_fe(
         from ._extra_fe_families import _top_mi_num_cols  # lazy: break parent<->sibling cycle
 
         num_cols = _top_mi_num_cols(X, num_cols, y, max_pair_cols)
+        if significant_pool:
+            # a conditioner without information about y only dithers the rank: only columns that clear the permutation null take part (see significant_reference_pool)
+            from ._ordinal_pattern_fe import significant_reference_pool
+
+            num_cols = significant_reference_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:

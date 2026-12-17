@@ -7,6 +7,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Behaviour change
 
+- MRMR `fe_sufficient_summary_ridge_alpha` defaults to `1e-6`, so the feature-engineering early stop fires once the selection already explains the target.
 - **Breaking:** `MRMR(nbins_strategy=...)`, `nbins_strategy_kwargs` and `MLFRAME_QS_MAX_BINS` are removed with no alias; old names raise `ValueError`. What to do: use `binning_scheme`, `nbins_rule` and `nbins_cap`.
 - **Breaking:** `BorutaShap` results and history exist only under trailing-underscore names (`accepted_`, `rejected_`, `tentative_`, `history_x_`, ...). What to do: rename attribute access; old pickles still load.
 - **Breaking:** every training config is strict (`BaseConfig` is `extra="forbid"`), closed sets are `Literal`s, and the `*_kwargs` / `mlp_kwargs` dicts are validated: bad fields or values raise at construction.
@@ -44,6 +45,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Added
 
+- MRMR `fe_unary_credit_enable` turns the unary-transform and interaction credit off per estimator; `MLFRAME_FE_UNARY_CREDIT=0` still works process-wide.
 - Unary-transform credit (default on): a selected column's credited form (`sin(x1)`, `log(x1)`, ...) is appended as a replayable `unary_credit` recipe; `MLFRAME_FE_UNARY_CREDIT=0` turns it off.
 - Interaction credit for regression: products of unary forms become `unary_credit_product` recipes (`mul(sin(x1),log(x2))`); `MRMR.unary_forms_` and `unary_forms_tied_` report detected forms.
 - Credit parsimony removes columns a credited form makes redundant; `MLFRAME_FE_CREDIT_PARSIMONY=0` turns it off.
@@ -134,6 +136,21 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR binned-aggregate FE: the redundancy gate also conditions on the column's own cells of its group column, so an aggregate of a noise column no longer passes as a relabelling of the group's bins and displaces the real basis feature.
+- MRMR: an unseeded fit draws its permutation-null shuffles from a fixed base seed on the host path too, as the device paths already did, so the null floors no longer change from run to run.
+- MRMR cross-basis triplets need every leg to add information beyond the other two, so a noise column riding on a signal pair no longer reaches the output.
+- MRMR ordinal-pattern, conditional-residual and conditional-quantile-rank features no longer take a pure-noise column as reference, so `emit_both` no longer puts that noise column into the output.
+- MRMR no longer gains fitted attributes it never computed (such as `multioutput_supports_` under `multioutput_strategy=None`) when its FE stages run concurrently.
+- MRMR with `verbose` no longer raises `KeyError` at the end of a fit whose screen made a DCD swap.
+- MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
+- SIR direction features of MRMR no longer mix in noise columns whose loading is estimation noise.
+- MRMR no longer loses a small real input term when the engineered columns that carried it are pruned as redundant with a credited form.
+- MRMR builds one product of all factors when a target is a product of several credited forms, instead of separate pair products.
+- Plug-in mutual information on a column with missing values no longer crashes the process (segfault / access violation) on a fresh numba cache.
+- MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
+- SIR direction features of MRMR no longer mix in noise columns whose loading is estimation noise.
+- MRMR no longer loses a small real input term when the engineered columns that carried it are pruned as redundant with a credited form.
+- MRMR builds one product of all factors when a target is a product of several credited forms, instead of separate pair products.
 - MRMR selection depended on free RAM (the low-memory path skipped vetoes) and on `PYTHONHASHSEED`.
 - MRMR's fit cache could return another fit's `support_` after a refit or when a fingerprint could not be computed.
 - GPU unary operators returned inf at 0 (`reciproc`, `invsquared`, `invqubed`, `invcbrt`, `invsqrt`) and 0 for NaN (`sign`, `signed`); device unaries now match the host.

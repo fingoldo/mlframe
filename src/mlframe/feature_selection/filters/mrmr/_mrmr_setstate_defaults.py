@@ -16,7 +16,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "max_confirmation_cand_nbins": 50,  # legacy default
     "fe_fallback_to_all": True,  # legacy default
     "_engineered_features_": [],
-    "_hermite_features_": [],  # Hermite / polynomial pair FE columns of a fit: empty on an estimator fitted before they were tracked
+    "_hermite_features_": [],  # Hermite/polynom pair FE columns of a fit; empty on an estimator fitted before they were tracked
     "_fe_escalation_nominal_target_": False,  # old fits never skipped escalation for a nominal target
     "fit_residency_": None,  # fit-level device residency decision (``_fit_residency``): None on an estimator fitted before it existed
     "_unary_credit_form_objs_": None,  # forms found by the credit calls of a fit: empty on an estimator fitted before a later call reused them
@@ -284,6 +284,8 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_offset_product_min_relative_gain": 0.05,
     # Out-of-fold warp. Pre-warp pickles default OFF so the legacy reload path is byte-identical (the live default is ON for new fits via __init__).
     "fe_oof_warp_enable": False,
+    # Unary credit ran by default before its constructor switch existed (env-only), so a pickle without the attribute keeps it on.
+    "fe_unary_credit_enable": True,
     "fe_oof_warp_cols": (),
     "fe_oof_warp_top_k": 5,
     "fe_oof_warp_scan_rows": 100_000,
@@ -370,7 +372,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_sufficient_summary_residual_frac": 0.25,
     "fe_sufficient_summary_maxt_permutations": 25,
     "fe_sufficient_summary_maxt_quantile": 0.95,
-    "fe_sufficient_summary_ridge_alpha": 1e-3,
+    "fe_sufficient_summary_ridge_alpha": 1e-6,
     # CMI-redundancy gate cost guard. Old pickles default to the same 64-candidate cap; it only fires on pools WIDER than the cap (deep-tail low-marginal-MI redundant
     # remaps), so a re-fit of any pickle whose pool was already <= 64 candidates is byte-identical.
     "fe_engineered_cmi_max_candidates": 64,

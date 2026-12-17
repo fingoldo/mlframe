@@ -615,6 +615,7 @@ def hybrid_conditional_residual_fe(
     reject_sink: Optional[Callable[..., None]] = None,
     raw_floor_X: Optional[pd.DataFrame] = None,
     raw_floor_columns: Optional[Sequence[str]] = None,
+    significant_pool: bool = True,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end conditional-residual FE: bound the column set by top raw-MI (cardinality bound on the O(p^2) pair pool), materialise residuals, MI-gate against the
     raw-baseline floor (Layer 91), keep top ``top_k``.
@@ -636,6 +637,12 @@ def hybrid_conditional_residual_fe(
 
     if y is not None:
         num_cols = _top_mi_num_cols(X, num_cols, y, max_pair_cols)
+        if significant_pool:
+            # A conditioner without information about y only dithers the residual (``s2__cond_resid_by__n5`` ~ ``s2``) and, under emit_both, carries the noise
+            # column into the raw output: only columns that clear the permutation null take part (``significant_reference_pool``).
+            from ._ordinal_pattern_fe import significant_reference_pool
+
+            num_cols = significant_reference_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:

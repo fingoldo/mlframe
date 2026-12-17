@@ -10,6 +10,8 @@ Each test pins a specific bug the pre-fix code exhibited (the pre-fix value is s
   hardcoded literals, so an inner fit cannot clobber an outer fit's toggles.
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -46,8 +48,13 @@ def test_f1_random_state_does_not_leak_into_random_seed():
 
 
 def test_f3_random_seed_does_not_leak_into_random_state():
-    """The reverse cross-contamination: passing only ``random_seed`` must leave ``random_state`` at None."""
-    m = MRMR(random_state=7)
+    """The reverse cross-contamination: passing only ``random_seed`` must leave ``random_state`` at None.
+
+    80768aab5 rewrote ``random_seed=7`` here to ``random_state=7`` in a repo-wide sweep of the deprecated alias, which made the test contradict its own name;
+    the deprecated alias is exactly what this test is about."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        m = MRMR(random_seed=7)
     params = m.get_params()
     assert params["random_seed"] == 7
     assert params["random_state"] is None

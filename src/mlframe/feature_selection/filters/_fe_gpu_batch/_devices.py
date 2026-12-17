@@ -64,10 +64,13 @@ def crit_dtype_relaxed() -> bool:
 
 def crit_float_dtype() -> Any:
     """``cupy.float32`` when the precision-critical relaxation is on (default), else the double-precision dtype. The single
-    dtype source the relaxed f64 hotspots pick their upload/compute dtype from (see :func:`crit_dtype_relaxed`)."""
-    import cupy as cp
+    dtype source the relaxed f64 hotspots pick their upload/compute dtype from (see :func:`crit_dtype_relaxed`).
+
+    cupy's float types ARE numpy's, so the policy reads numpy: the host kernels that cast their result to this dtype run on installs without cupy too."""
+    import numpy as np
+
     # Intentional float64: this is the strict-branch definition of the policy itself, returned only when the relaxation is off.
-    return cp.float32 if crit_dtype_relaxed() else cp.float64
+    return np.float32 if crit_dtype_relaxed() else np.float64
 
 
 @dataclass(frozen=True)

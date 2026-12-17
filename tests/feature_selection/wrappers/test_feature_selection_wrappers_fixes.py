@@ -308,24 +308,25 @@ def test_w5_fit_fold_forwards_fold_weights_to_dummy_score(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_w6_sffs_swap_pass_forwards_sample_weight(monkeypatch):
-    """W6 sffs swap pass threads the caller's sample_weight into every swap-evaluation cross_val_score call."""
+def test_w6_sffs_swap_pass_forwards_sample_weight():
+    """W6 sffs swap pass fits every swap-evaluation model with the caller's sample_weight (the rows of each training fold)."""
     from types import SimpleNamespace
 
-    import sklearn.model_selection as skms
     from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold
 
     from mlframe.feature_selection.wrappers.rfecv import _sffs as mod
 
-    real_cvs = skms.cross_val_score
     seen = []
 
-    def spy(estimator, X, y, **kwargs):
-        """Record the call and forward it to the real function."""
-        seen.append(kwargs)
-        return real_cvs(estimator, X, y, **kwargs)
+    class _RecordingLR(LogisticRegression):
+        """LogisticRegression that records the weights each fit receives."""
 
-    monkeypatch.setattr(skms, "cross_val_score", spy)
+        def fit(self, X, y, sample_weight=None):
+            """Record, then fit."""
+            seen.append(None if sample_weight is None else np.asarray(sample_weight).copy())
+            return super().fit(X, y, sample_weight=sample_weight)
+
     rng = np.random.default_rng(0)
     X = rng.normal(size=(120, 4))
     y = (X[:, 0] + 0.1 * rng.normal(size=120) > 0).astype(int)
@@ -333,15 +334,19 @@ def test_w6_sffs_swap_pass_forwards_sample_weight(monkeypatch):
     feats = ["f0", "f1", "f2", "f3"]
     fi = {"r0": {"f0": 1.0, "f1": 0.1, "f2": 0.2, "f3": 0.0}}
     self_ = SimpleNamespace(swap_top_k=1, _fit_sample_weight_=sw)
+    # the weighted trials score fold by fold (the scorer gets the test-fold weights too), so they take the resolved splitter the fit hands them
+    cv = StratifiedKFold(3)
 
     mod._sffs_swap_pass(
-        self_, X, y, LogisticRegression(max_iter=200), 3, "accuracy", 2, 0.5,
+        self_, X, y, _RecordingLR(max_iter=200), cv, "accuracy", 2, 0.5,
         {2: ["f1", "f2"]}, fi, feats, {2: 0.5}, {2: 0.0}, 0, 6,
     )
 
     assert seen, "the swap pass never evaluated a swap; the weight forwarding is untested"
-    for kwargs in seen:
-        np.testing.assert_array_equal(kwargs["params"]["sample_weight"], sw)
+    folds = [sw[train] for train, _ in cv.split(X, y)]
+    assert len(seen) == len(folds)
+    for got, want in zip(seen, folds):
+        np.testing.assert_array_equal(got, want)
 
 
 # ---------------------------------------------------------------------------

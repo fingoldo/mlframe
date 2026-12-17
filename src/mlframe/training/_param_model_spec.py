@@ -43,6 +43,9 @@ class SelectorSpec:
     exclude: Tuple[str, ...] = ()
     enums: Callable[[], Dict[str, Tuple[Any, ...]]] = field(default=lambda: {})
     overrides: Dict[str, str] = field(default_factory=dict)
+    #: Defaults written as a shared constant instead of their value: parameter name -> ``(module, constant name)``. The rendered module imports the constant,
+    #: and the render checks the constant still equals the constructor's default.
+    named_defaults: Dict[str, Tuple[str, str]] = field(default_factory=dict)
 
     def target(self) -> Any:
         """The selector class (imported lazily; MRMR alone costs seconds)."""
@@ -99,6 +102,27 @@ def to_pep604(source: str) -> str:
     return "\n".join(lines)
 
 
+def _name_defaults(source: str, spec: SelectorSpec) -> str:
+    """``source`` with each default of ``spec.named_defaults`` written as its constant, and the constants imported after the pydantic import."""
+    import inspect
+
+    params = inspect.signature(spec.target()).parameters
+    lines = source.split("\n")
+    imports = []
+    for name, (module, const) in spec.named_defaults.items():
+        value = getattr(importlib.import_module(module), const)
+        if params[name].default != value:
+            raise ValueError(f"{spec.key}.{name}: the constructor default {params[name].default!r} is not {module}.{const} = {value!r}")
+        prefix = f"    {name}:"
+        hits = [i for i, line in enumerate(lines) if line.startswith(prefix) and " = " in line]
+        if len(hits) != 1:
+            raise ValueError(f"{spec.key}.{name}: expected one rendered field line, found {len(hits)}")
+        lines[hits[0]] = lines[hits[0]].rsplit(" = ", 1)[0] + f" = {const}"
+        imports.append(f"from {module} import {const}")
+    at = next(i for i, line in enumerate(lines) if line.startswith("from pydantic import"))
+    return "\n".join([*lines[: at + 1], "", *sorted(set(imports)), *lines[at + 1 :]])
+
+
 def render_spec(spec: SelectorSpec, regenerate_hint: str) -> str:
     """Source of the module for one spec."""
     source = str(
@@ -113,6 +137,8 @@ def render_spec(spec: SelectorSpec, regenerate_hint: str) -> str:
     )
     import black
 
+    if spec.named_defaults:
+        source = _name_defaults(source, spec)
     source = to_pep604(source)
     # Formatted the way the repository formats its code, so the committed module equals the render byte for byte and ``--check`` stays exact.
     return black.format_str(source, mode=black.Mode(line_length=BLACK_LINE_LENGTH))

@@ -23,6 +23,7 @@ from numba import cuda as _nb_cuda
 
 from ._internals import numba_cuda_can_compile as _numba_cuda_can_compile
 from ._numba_utils_fe_kernels import _gate_from_mi_njit
+from mlframe._numba_lcg import umuladd
 
 _CUDA_AVAIL_CACHED: "bool | None" = None
 _CUPY_CACHED: "tuple | None" = None
@@ -222,9 +223,9 @@ def _fisher_yates_shuffle(classes_y_safe: np.ndarray, base_seed: np.uint64, perm
     shuffled copy of ``classes_y_safe``."""
     ny = classes_y_safe.shape[0]
     local = classes_y_safe.copy()
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_index + 1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_index + 1))
     for j in range(ny - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         kk = int(state >> np.uint64(33)) % (j + 1)
         tmp = local[j]
         local[j] = local[kk]
@@ -423,9 +424,9 @@ def _build_shuffle_matrix(classes_y_safe: np.ndarray, base_seed: np.uint64, nper
     for i in prange(npermutations):
         for t in range(ny):
             out[i, t] = classes_y_safe[t]
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
         for j in range(ny - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             kk = int(state >> np.uint64(33)) % (j + 1)
             tmp = out[i, j]
             out[i, j] = out[i, kk]

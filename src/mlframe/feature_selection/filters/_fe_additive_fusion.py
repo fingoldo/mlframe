@@ -577,6 +577,7 @@ def _subsumed_raw_operand_check(self, ha, hb, subsumed_raws, X, _raw_bin_cache, 
     """Check each candidate fusion operand against the raw columns the selection already subsumes."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
     from mlframe.feature_selection.filters._fe_raw_redundancy_drop import raw_retains_signal_given_genuine_children
+    from mlframe.feature_selection.filters._fe_raw_redundancy_anchors import _is_numeric_column
     from mlframe.feature_selection.filters._fe_raw_redundancy_helpers import raw_is_tail_concentrated_subsumed
 
     for _rn in ha["tokens"] | hb["tokens"]:
@@ -585,7 +586,9 @@ def _subsumed_raw_operand_check(self, ha, hb, subsumed_raws, X, _raw_bin_cache, 
         _rv = None
         try:
             if hasattr(X, "columns") and _rn in getattr(X, "columns", []):
-                _rv = np.asarray(X[_rn], dtype=_crit_np_dtype()).ravel()
+                # a categorical operand has no values to fuse or bin by quantile: it is skipped, as the failed float cast skipped it (with a warning per fit)
+                if _is_numeric_column(X[_rn]):
+                    _rv = np.asarray(X[_rn], dtype=_crit_np_dtype()).ravel()
         except Exception as e:
             log_throttle(logger, "fe_additive_fusion.hot_loop_warning", logging.WARNING, "reading raw column %r for the fusion residual failed: %s", _rn, e)
             _rv = None

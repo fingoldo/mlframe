@@ -387,8 +387,16 @@ class TestRoundTripAcrossBackends:
             monkeypatch.setenv("MLFRAME_POLYEVAL_BACKEND", fit_backend)
         m = MRMR(**kw).fit(X, y)
         sup_fit = list(m.get_feature_names_out())
-        # Sanity: hybrid signal was recovered.
+        # Sanity: the hybrid Hermite stage recovered x1__He3, and its recipe from the same hybrid generator is replayed under both backends (Contract E.3).
         assert "x1__He3" in sup_fit, f"E fit_backend={fit_backend!r}: hybrid must recover x1__He3 under fit-time backend; got {sup_fit}"
+        from mlframe.feature_selection.filters._orthogonal_univariate_fe import hybrid_orth_mi_fe_with_recipes
+
+        _, _, _recipes = hybrid_orth_mi_fe_with_recipes(X, y, degrees=kw["fe_hybrid_orth_degrees"], basis=kw["fe_hybrid_orth_basis"], top_k=kw["fe_hybrid_orth_top_k"])
+        he3 = [r for r in _recipes if r.name == "x1__He3" and r.kind == "orth_univariate"]
+        assert he3, f"E fit_backend={fit_backend!r}: the hybrid generator must emit the x1__He3 Hermite recipe; got {[r.name for r in _recipes]}"
+        from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
+
+        he3_ref = np.asarray(apply_recipe(he3[0], X), dtype=np.float64)
 
         # Transform reference under fit backend.
         X_ref = m.transform(X)
@@ -421,6 +429,14 @@ class TestRoundTripAcrossBackends:
                 f"dispatcher is NOT stateless; backend swap rewrote a "
                 f"basis column."
             ),
+        )
+        # Contract E.3: the Hermite He_3 replay itself is backend-invariant.
+        np.testing.assert_allclose(
+            np.asarray(apply_recipe(he3[0], X), dtype=np.float64),
+            he3_ref,
+            rtol=1e-9,
+            atol=1e-10,
+            err_msg=f"E fit={fit_backend!r} -> tx={transform_backend!r}: the x1__He3 Hermite replay diverged across polyeval backends.",
         )
 
 

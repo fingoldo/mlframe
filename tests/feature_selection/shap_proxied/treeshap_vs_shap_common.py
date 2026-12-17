@@ -60,7 +60,8 @@ def xgb_ref64(model, X):
     """Official shap C++ float64 path-dependent kernel on an XGBoost model.
 
     ``shap.TreeExplainer(xgb_model)`` delegates to xgboost's native float32 ``pred_contribs`` (about 1e-6 off a double-precision TreeSHAP), so the exact reference feeds shap the same trees as a plain dict
-    parsed independently through ``trees_to_dataframe`` (xgboost routes ``x < split``, shap ``x <= threshold``: the threshold is moved one float32 down). Returns phi (n, f).
+    parsed independently through ``trees_to_dataframe`` (xgboost routes ``x < split``, shap ``x <= threshold``: the threshold is moved one float32 down). Splits and leaf values are re-rounded to float32: xgboost >= 3.4 builds
+    the frame from the JSON model, whose shortest float32 repr parses to a float64 up to half a float32 ulp off the stored value). Returns phi (n, f).
     """
     ex = _xgb_dict_explainer(model)
     return np.asarray(ex.shap_values(np.asarray(X, dtype=np.float64), check_additivity=False), dtype=np.float64)
@@ -95,8 +96,8 @@ def _xgb_dict_explainer(model):
                 children_default=child("Missing"),
                 features=np.array([-2 if lf else (names.index(f) if names else int(f[1:])) for lf, f in zip(leaf, g["Feature"])]),
                 thresholds=np.where(leaf, 0.0, np.nextafter(split, np.float32(-np.inf)).astype(np.float64)),
-                values=np.where(leaf, g["Gain"], 0.0).reshape(-1, 1),
-                node_sample_weight=g["Cover"].to_numpy(),
+                values=np.where(leaf, g["Gain"].to_numpy(np.float64, na_value=0.0).astype(np.float32).astype(np.float64), 0.0).reshape(-1, 1),
+                node_sample_weight=g["Cover"].to_numpy(np.float64).astype(np.float32).astype(np.float64),
             )
         )
     return shap.TreeExplainer({"trees": trees}, feature_perturbation="tree_path_dependent")

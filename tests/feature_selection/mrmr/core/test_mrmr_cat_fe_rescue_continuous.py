@@ -87,8 +87,9 @@ def test_the_rescue_returns_an_encoding_with_held_out_gain_and_leaves_a_noise_en
 def test_count_and_frequency_encodings_get_the_same_outcome_and_the_category_information_reaches_the_output():
     """Count and frequency encodings of one column are the same information up to a scale (freq = count / n): whatever the finished selection does with one it does with the other, and
     the information of the category reaches the output through the raw column or an encoding."""
-    by_count = _fit(20, fe_count_encoding_enable=True)
-    by_freq = _fit(20, fe_frequency_encoding_enable=True)
+    # both families default on since 826abd493: each arm turns the other one off, or both arms run the same config and the second encoding is deduplicated away
+    by_count = _fit(20, fe_count_encoding_enable=True, fe_frequency_encoding_enable=False)
+    by_freq = _fit(20, fe_frequency_encoding_enable=True, fe_count_encoding_enable=False)
     out_count = set(by_count.get_feature_names_out())
     out_freq = set(by_freq.get_feature_names_out())
     assert bool(by_count.count_encoding_features_) == bool(by_freq.frequency_encoding_features_), (by_count.count_encoding_features_, by_freq.frequency_encoding_features_)

@@ -89,10 +89,11 @@ def test_validate_inputs_memory_cap_uses_available_ram_not_absolute(monkeypatch)
 
     monkeypatch.setattr(psutil, "virtual_memory", lambda: _FakeVM())
 
-    # Build a SHAPE that exceeds the old 1e9 cell ceiling but stays under the new RAM-relative cap. ~5_000_000 rows * 250 cols = 1.25e9 cells -> ~5 GB int32 working set; clearly under 128 GB half-RAM headroom.
+    # Build a SHAPE that exceeds the old 1e9 cell ceiling but stays under the new RAM-relative cap. ~5_000_000 rows * 1000 cols = 5e9 cells -> ~5 GB at the
+    # int8 codes the guard sizes by since 77dca3c52 (20 GB at int32); under 128 GB half-RAM headroom, above the 4 GB of the tiny host below.
     class _FakeFrame:
         """Groups tests covering FakeFrame."""
-        shape = (5_000_000, 250)
+        shape = (5_000_000, 1000)
 
     sel = _fast_mrmr()
     # _validate_inputs is the only thing under test -- y is provided to satisfy the duplicate-column check path. The full fit would OOM the test runner; intercepting after _validate_inputs is sufficient.
@@ -121,9 +122,9 @@ def test_validate_inputs_memory_cap_rejects_when_footprint_exceeds_half_ram(monk
     monkeypatch.setattr(psutil, "virtual_memory", lambda: _FakeVM())
 
     class _FakeFrame:
-        # 1_000_000 rows * 500 cols = 5e8 cells -> ~2 GB int32, exceeds half-of-2GB headroom of 1 GB.
+        # 4_000_000 rows * 500 cols = 2e9 cells -> ~2 GB even at the one-byte int8 codes the guard sizes by (77dca3c52), above the 1 GB headroom.
         """Groups tests covering FakeFrame."""
-        shape = (1_000_000, 500)
+        shape = (4_000_000, 500)
 
     sel = _fast_mrmr()
     with pytest.raises(ValueError, match=r"available RAM"):

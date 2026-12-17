@@ -171,7 +171,16 @@ def test_c3_pickle_refused_by_default_on_read(tmp_path) -> None:
     with pytest.raises(CachePickleRefusedError, match="allow_pickle is False"):
         _deserialize(str(p), allow_pickle=False)
 
-    # Opt-in returns the value.
+    # Opt-in alone is not enough: a pickle with no sha256 sidecar (a file the cache did not write) is refused too.
+    from pyutilz.core.safe_pickle import PickleVerificationError
+
+    with pytest.raises(PickleVerificationError, match="sidecar"):
+        _deserialize(str(p), allow_pickle=True)
+
+    # Opt-in over a file whose sidecar the cache wrote returns the value.
+    from mlframe.utils.safe_pickle import write_sidecar
+
+    write_sidecar(str(p))
     val = _deserialize(str(p), allow_pickle=True)
     assert val == {"payload": [1, 2, 3]}
 
@@ -233,6 +242,7 @@ def test_c4_c5_c6_weighted_loss_normalises_by_weight_sum() -> None:
         """Groups tests covering stub c e."""
         is_regression = False
         task_type = "classification"
+        class_weight = None  # the unweighted-class branch: the sample-weighted mean divides by the sum of the sample weights
         _loss_fn_unreduced = staticmethod(lambda logits, labels: torch.ones(logits.shape[0]))
         _loss_fn_mean = staticmethod(lambda logits, labels: torch.tensor(1.0))
 

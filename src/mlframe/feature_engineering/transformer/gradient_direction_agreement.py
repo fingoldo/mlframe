@@ -40,7 +40,8 @@ def _gradient(model, X: np.ndarray, is_binary: bool, eps: float) -> np.ndarray:
     p_base = _predict(model, X, is_binary)
     if d > 1 and d * n * d <= _MAX_STACK_ELEMS:
         # One predict over the d perturbed copies stacked into (d*n, d) instead of d separate calls, as fisher_weighted_residual does: tree and linear
-        # members score rows independently, so the gradients equal the per-column loop's, and the per-call overhead is paid once, not d times (09-F30).
+        # members score rows independently, so the gradients equal the per-column loop's up to the BLAS blocking of the bigger product (a float32 ulp of a prediction),
+        # and the per-call overhead is paid once, not d times (09-F30).
         stack = np.broadcast_to(X, (d, n, d)).reshape(d * n, d)
         if not stack.flags.writeable:
             stack = stack.copy()

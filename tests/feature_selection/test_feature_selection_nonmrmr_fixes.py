@@ -213,6 +213,7 @@ def test_f8_single_seed_ensemble_warns():
     logger = logging.getLogger(logger_name)
     h = _Handler()
     logger.addHandler(h)
+    old_level = logger.level
     logger.setLevel(logging.WARNING)
     try:
         result = stochastic_bandit_selection_ensemble(
@@ -220,6 +221,8 @@ def test_f8_single_seed_ensemble_warns():
         )
     finally:
         logger.removeHandler(h)
+        # Restore the level: a leaked WARNING level hides this module's INFO selection summary from every later test in the worker.
+        logger.setLevel(old_level)
     assert result is not None
     assert any("only 1 seed" in msg for msg in handler_records)
 

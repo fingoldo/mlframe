@@ -47,7 +47,7 @@ from ._permutation_null_pair_cells import (  # the pair-table helpers live in a 
     _validate_pair_floor_inputs as _validate_pair_floor_inputs,
 )
 from numba import prange
-from ._numba_utils_shuffle import bounded, next_state, seed_state
+from ._numba_utils_shuffle import UNSEEDED_NULL_SEED, bounded, next_state, null_rng, seed_state
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 
 
@@ -191,7 +191,7 @@ def _generate_target_shuffles(y_codes: np.ndarray, nperm: int, dtype, rng, *, ra
         logger.warning("shufflegen_use_numba() check failed, result degraded to the numpy shuffle path: %s", e)
         use_numba = False
     if use_numba:
-        base = 0x9E3779B9 if random_seed is None else (int(random_seed) & 0x7FFFFFFF)
+        base = UNSEEDED_NULL_SEED if random_seed is None else (int(random_seed) & 0x7FFFFFFF)
         out = _gen_target_shuffles_par_njit(y_codes.astype(dtype), int(nperm), np.int64(base))
         return np.ascontiguousarray(out)
     y_perm = y_codes.astype(dtype)
@@ -482,7 +482,7 @@ def pooled_permutation_null_gain_floor(
         return 0.0
 
     nperm = int(n_permutations)
-    rng = np.random.default_rng(random_seed)
+    rng = null_rng(random_seed)
     # Pre-generate the K target shuffles in numpy (it owns the RNG draw sequence, matching the legacy per-shuffle ``rng.shuffle(y_perm)`` order exactly) so the fused
     # njit MI pass below stays bit-identical to the pure-Python loop. y codes are < nbins_y -> int32 holds them; the (nperm x n) pool halves vs int64. shuffle still
     # runs on an int32 buffer (numpy RNG draw order preserved -> floor stays bit-identical). Shuffle-gen is the DOMINANT large-n cost of this floor (~88% of wall at
@@ -545,7 +545,7 @@ _PAIR_FLOOR_MEMO_MIN_WORK = 50_000_000  # pairs x shuffles x rows from which has
 
 def _sequential_label_shuffles(classes_y: np.ndarray, k: int, random_seed: Any) -> np.ndarray:
     """``(k, n)`` labels after each of ``k`` SEQUENTIAL in-place shuffles from ``default_rng(random_seed)`` (the per-shuffle loop's permutations)."""
-    rng = np.random.default_rng(random_seed)
+    rng = null_rng(random_seed)
     y_perm = np.ascontiguousarray(classes_y).astype(np.int64)
     y_perms = np.empty((k, y_perm.shape[0]), dtype=np.int64)
     for i in range(k):
@@ -829,7 +829,7 @@ def pooled_triple_permutation_null_joint_mi_floor(
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     fy = np.ascontiguousarray(freqs_y, dtype=np.float64)
 
-    rng = np.random.default_rng(random_seed)
+    rng = null_rng(random_seed)
     K = int(n_permutations)
     y_perm = np.ascontiguousarray(classes_y).astype(np.int64)
     y_perms = np.empty((K, y_perm.shape[0]), dtype=np.int64)

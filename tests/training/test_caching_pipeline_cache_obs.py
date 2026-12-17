@@ -12,8 +12,12 @@ import pandas as pd
 from mlframe.training.strategies import PipelineCache
 
 
-def test_pipeline_cache_counts_hits_and_misses():
+def test_pipeline_cache_counts_hits_and_misses(monkeypatch):
     """Pipeline cache counts hits and misses."""
+    import mlframe.training.strategies.pipeline_cache as pipeline_cache
+
+    # the cache re-reads free RAM on every set and caps any limit at it; a host with under 16 GiB free (a macOS CI runner) would keep only the newest key
+    monkeypatch.setattr(pipeline_cache, "_resolve_pipeline_cache_budget", lambda fraction=None: 1 << 30)
     cache = PipelineCache()
     df = pd.DataFrame({"a": [1, 2, 3]})
 

@@ -51,6 +51,7 @@ def test_values_are_the_ones_the_screen_held(fitted):
     out_names = {str(c) for c in m.get_feature_names_out()}
     assert cs["in_output"].tolist() == [str(c) in out_names for c in cs["column"]]
     assert cs["in_output"].any()
+    assert any("x2" in n for n in out_names), f"x2 carries the marginal signal and must reach the output; got {sorted(out_names)}"
 
 
 def test_fit_meta_describes_the_target_and_the_gate(fitted):

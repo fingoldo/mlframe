@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import warnings
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -311,9 +313,11 @@ def test_combined_nan_does_not_break_numeric_relevance():
     sel.fit(df_tr, y_tr)
     fni = list(sel.feature_names_in_)
     sel_names = {fni[i] for i in sel.support_ if i < len(fni)}
-    # At least one planted signal (numeric x0/x5 or the cat interaction) survives.
-    engineered = {r.name for r in getattr(sel, "_engineered_recipes_", [])}
-    assert (sel_names & {"x0", "x5"}) or (sel_names & engineered), f"combined NaN load destroyed all planted signal; selected {sel_names}"
+    # At least one planted numeric signal survives, raw or as an operand of an engineered output column (``add(sin(x0),(x0__add__x5))``): with the raws subsumed
+    # by such compounds the raw support is only ``cat_a``. The engineered names are matched by operand token; comparing them with the raw support names never matched.
+    engineered = [str(r.name) for r in getattr(sel, "_engineered_recipes_", [])]
+    carried = {tok for name in engineered for tok in re.split(r"[(),|*\s]+|__", name)} & {"x0", "x5"}
+    assert (sel_names & {"x0", "x5"}) or carried, f"combined NaN load destroyed all planted signal; selected {sel_names}, engineered {engineered}"
     out = sel.transform(df_tr)
     # Raw NaN preserved on x0 (separate_bin keeps it for NaN-aware models).
     if "x0" in out.columns:

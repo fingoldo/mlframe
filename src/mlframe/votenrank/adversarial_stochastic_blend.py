@@ -184,6 +184,10 @@ def adversarial_stochastic_blend(
         # variation roughly tenfold with no cancellation involved at all. An undefined CV is the honest answer.
         with np.errstate(divide="ignore", invalid="ignore"):
             per_iter_cov = np.where(np.abs(cum_mean) > 1e-12, cum_std / np.where(np.abs(cum_mean) > 1e-12, np.abs(cum_mean), 1.0), np.nan)
+        # A coefficient of variation within a few ulps is rounding of identical weights, not variation: the weights agree to the last bits, and the raw
+        # values (~1e-17) then wobbled in a way that read as an unstable curve. Below 8 machine epsilons it is reported as exactly zero; the converged-to-1e-9
+        # case above has a CV near 4e-9, far above this floor.
+        per_iter_cov = np.where(per_iter_cov < 8.0 * np.finfo(np.float64).eps, 0.0, per_iter_cov)  # Intentional float64: the CV is computed in double
         convergence_curve = np.nanmean(per_iter_cov, axis=1)
         result["convergence_curve"] = convergence_curve
         result["stability_score"] = float(1.0 / (1.0 + convergence_curve[-1]))

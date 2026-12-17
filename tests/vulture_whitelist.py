@@ -200,3 +200,14 @@ cf_va  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54
 autoreset  # tests/test_colorama_init_patch_covers_package_binding.py:15
 is_partial_fit  # tests/training/test_pipeline_composite_fe_p2_fixes.py:97
 z_joint  # tests/feature_selection/fe/gates/test_three_gate_batched_cmi_splits_on_out_of_memory.py:23 (mock replacement parameter kept for the real signature)
+
+# --- 2026-12-14: replacement-function params matching the real signature, and a side-effect fixture. ---
+lookup_only  # test_auto_scorer_shared_device_block.py, test_column_scan_resident_goes_to_device.py -- frame_columns signature
+apply_fn  # test_replay_memo_shared_host_copies.py -- device_replay signature
+exact_above  # test_orthogonal_pair_filter_vectorised.py -- cached_dense_finite_corr_matrix signature
+passes_prevalence  # test_pairs_main_loop_arrays_equivalence.py -- patched method signature
+passes_maxt
+mem_size  # test_oof_warp_device_scan.py -- cupy memory hook malloc_postprocess signature
+mem_ptr
+pmem_id
+omp_loads  # test_numba_layer_pinned_before_pynndescent.py -- skip-if-omp-cannot-load fixture

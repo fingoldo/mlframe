@@ -117,7 +117,7 @@ def credit_unary_forms(
     from ._unary_credit_stats import credit_columns, has_continuous_target_values
     from .engineered_recipes import build_unary_credit_recipe
 
-    if not unary_credit_enabled() or y_continuous is None or not isinstance(X, pd.DataFrame):
+    if not unary_credit_enabled() or not bool(getattr(mrmr, "fe_unary_credit_enable", True)) or y_continuous is None or not isinstance(X, pd.DataFrame):
         return []
     y = np.asarray(y_continuous)
     if y.ndim != 1 or y.shape[0] != len(X) or not np.issubdtype(y.dtype, np.number):
@@ -273,8 +273,8 @@ def _credit_products(
     mrmr: Any, X: Any, y: np.ndarray, selected: "list[str]", single_form: "dict[str, Any]", taken: "set[str]", *, seed: int, verbose: int
 ) -> "tuple[dict[str, Any], list[tuple[Any, str]]]":
     """``(verdicts of the interaction credit by column, [(recipe, name)] of the products)`` among the sources of the engineered pair columns (see the module docstring)."""
-    from ._unary_credit_interaction import credit_interactions, select_products
-    from .engineered_recipes import build_unary_credit_product_recipe
+    from ._unary_credit_interaction import credit_interactions, merge_product_components, select_products
+    from .engineered_recipes import build_unary_credit_multi_product_recipe, build_unary_credit_product_recipe
 
     # a column with a missing or infinite value cannot stand in the regression designs of the interaction test (every other column's design holds it as a main effect, and its decomposition does not converge)
     # Intentional float64: inf and NaN tests need numbers, so object-dtype numeric columns are converted before np.isfinite
@@ -298,13 +298,17 @@ def _credit_products(
     block_c = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in candidates])
     accepted = select_products(block_c, y, [form_of[nm] for nm in candidates], pairs, seed=seed)
     out = []
-    for i, j in accepted:
-        a, b = candidates[i], candidates[j]
-        form_a, form_b = form_of[a], form_of[b]
-        name = f"mul({form_a.name + '(' + a + ')' if form_a else a},{form_b.name + '(' + b + ')' if form_b else b})"
+    for factors in merge_product_components(block_c, y, [form_of[nm] for nm in candidates], accepted, seed=seed):
+        sources = [candidates[k] for k in factors]
+        forms = [form_of[nm] for nm in sources]
+        name = "mul(" + ",".join(f"{f.name}({nm})" if f else nm for nm, f in zip(sources, forms)) + ")"
         if name in taken:
             continue
-        out.append((build_unary_credit_product_recipe(name=name, src_a=a, form_a=form_a, src_b=b, form_b=form_b), name))
+        if len(sources) == 2:
+            recipe = build_unary_credit_product_recipe(name=name, src_a=sources[0], form_a=forms[0], src_b=sources[1], form_b=forms[1])
+        else:
+            recipe = build_unary_credit_multi_product_recipe(name=name, sources=sources, forms=forms)
+        out.append((recipe, name))
         if verbose:
             logger.info("MRMR interaction credit: %s", name)
     return found_verdicts, out

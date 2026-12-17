@@ -252,14 +252,13 @@ def test_noise_control_gate_med_engineers_nothing():
 
 
 # ---------------------------------------------------------------------------
-# DEFAULT-UNCHANGED: the opt-in flag defaults OFF, so a default MRMR never registers the gate_med pseudo-unary.
+# DEFAULT: since 826abd493 (2026-11-09) every fe_*_enable family except the GBM seeder and the alternate hybrid-orth scorers defaults ON, gate_med included.
 # ---------------------------------------------------------------------------
 def test_default_mrmr_does_not_register_gate_med():
-    """``fe_gate_med_enable`` defaults to False, so a vanilla MRMR (and the OFF arm of the A/B) never engineers a gate_med column -- the default fit path is
-    byte-unchanged by this feature."""
-    assert (
-        MRMR(verbose=0).fe_gate_med_enable is False
-    ), "fe_gate_med_enable must default to False (opt-in); the median gate must not tax the default minimal path"
+    """``fe_gate_med_enable`` defaults to True (the all-families-on default of 826abd493) and an explicit False turns it off,
+    which is what the OFF arm of the A/B relies on."""
+    assert MRMR(verbose=0).fe_gate_med_enable is True, "fe_gate_med_enable must follow the all-families-on default"
+    assert MRMR(verbose=0, fe_gate_med_enable=False).fe_gate_med_enable is False
     df, y, _ = _make_and_skew()
     fs_off = _fit(lambda: _unb(gate_med=False), df, y)
     gate_cols = [nm for nm in _eng_names(fs_off) if "gate_med" in nm]

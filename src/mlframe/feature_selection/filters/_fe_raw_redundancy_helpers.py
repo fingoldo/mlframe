@@ -54,11 +54,12 @@ RAW_SELF_RETAIN_FRAC = 0.05
 _MIN_ROWS = 500
 
 
-def _is_pseudo_remix_child(name: str) -> bool:
+def _is_pseudo_remix_child(name: object) -> bool:
     """True iff the engineered name is a conditional-gate / binned-numeric-agg / row-argmax pseudo-child - a threshold/binning re-mix that can MASK (not subsume) a raw
     operand's genuine private signal and so must NOT condition the raw's redundancy verdict. Detected by the canonical name prefix family."""
-    nm = name or ""
-    return any(nm.startswith(p) for p in _PSEUDO_CHILD_PREFIXES)
+    if not isinstance(name, str):  # a non-string label (``pd.DataFrame(ndarray)`` gives 0..p-1) is a raw column, never an engineered name
+        return False
+    return any(name.startswith(p) for p in _PSEUDO_CHILD_PREFIXES)
 
 
 def _resident_to_host(codes_dev) -> np.ndarray:

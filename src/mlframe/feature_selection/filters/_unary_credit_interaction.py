@@ -19,6 +19,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from mlframe.utils.union_find import find_root
+
 from ._fe_credit_parsimony import rank_hats
 from ._unary_credit_folds_gpu import folds_device_chosen
 from ._unary_credit_stats import (
@@ -498,3 +500,57 @@ def select_products(X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]
         accepted.append((i, j))
         remaining.remove((i, j))
     return accepted
+
+
+def merge_product_components(
+    X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]", accepted: "list[tuple[int, int]]", *, seed: int = 0
+) -> "list[tuple[int, ...]]":
+    """The accepted products as factor tuples: the pairs of a connected group of three or more columns become ONE product of all of them when that fits the held-out half better.
+
+    ``select_products`` accepts pairs, so ``y = sq0(a) * recip(b) * log(c) * sin(d)`` came out as the star ``sin(d)`` times each of the others, three columns a linear head cannot multiply back
+    together (held-out Ridge R^2 0.955 against 0.995 for the true product). For each connected group of the accepted pairs, the least-squares fit on the discovery half with the group's pair products is
+    compared on the replication half (MAE) with the fit that has the product of every column of the group instead; the full product replaces the pairs only when its held-out MAE is lower. The other
+    accepted pairs stay in both designs."""
+    if len(accepted) < 2:
+        return [tuple(pq) for pq in accepted]
+    parent = {k: k for pq in accepted for k in pq}
+
+    for i, j in accepted:
+        parent[find_root(parent, i)] = find_root(parent, j)
+    groups: "dict[int, list[int]]" = {}
+    for k in parent:
+        groups.setdefault(find_root(parent, k), []).append(k)
+    big = [sorted(g) for g in groups.values() if len(g) >= 3]
+    if not big:
+        return [tuple(pq) for pq in accepted]
+    # Intentional float64: regression sums of squares of the interaction credit test
+    X = np.asarray(X, dtype=np.float64)
+    # Intentional float64: regression sums of squares of the interaction credit test
+    y = np.asarray(y, dtype=np.float64)
+    n, m = X.shape
+    rng = np.random.default_rng(seed)
+    if n > MAX_ROWS:
+        keep = np.sort(rng.choice(n, MAX_ROWS, replace=False))
+        X, y = X[keep], y[keep]
+        n = MAX_ROWS
+    z = stack_columns([X[:, k] if f is None else apply_form(f, X[:, k]) for k in range(m) for f in [forms[k]]])
+    if not np.isfinite(z).all():
+        return [tuple(pq) for pq in accepted]
+    disc, held = _split(n, rng)
+
+    def held_mae(columns: "list[np.ndarray]") -> float:
+        """Replication-half MAE of the least-squares fit on the discovery half of ``z``, the intercept and ``columns``."""
+        design = stack_columns([np.ones(n), z, *columns])
+        coef = np.linalg.lstsq(design[disc], y[disc], rcond=None)[0]
+        return float(np.abs(y[held] - design[held] @ coef).mean())
+
+    out: "list[tuple[int, ...]]" = []
+    merged_pairs: "set[tuple[int, int]]" = set()
+    for group in big:
+        inside = [pq for pq in accepted if pq[0] in group]
+        outside = [z[:, i] * z[:, j] for i, j in accepted if i not in group]
+        full = np.prod(z[:, group], axis=1)
+        if held_mae([*outside, full]) < held_mae([*outside, *(z[:, i] * z[:, j] for i, j in inside)]):
+            out.append(tuple(group))
+            merged_pairs.update(inside)
+    return out + [tuple(pq) for pq in accepted if pq not in merged_pairs]

@@ -182,8 +182,9 @@ class TestScenarioAFinancialCross:
         # a real lift, not a tie).
         lift = auc_h - auc_b
         assert lift >= 0.20, f"A seed={seed}: hybrid AUC lift {lift:+.3f} should be >= +0.20 (base={auc_b:.3f}, hybrid={auc_h:.3f}); support={sup_h}"
-        # Contract A.4: cross-basis term enters the support. Allow either leg ordering ("price*volume" or "volume*price") since both can appear.
-        has_cross = any(("*" in c) and ("price" in c) and ("volume" in c) for c in sup_h)
+        # Contract A.4: an engineered price x volume cross enters the support. The pair step may deliver it (``(price__mul__volume)``, ``mul(cbrt(price),cbrt(volume))``)
+        # instead of the hybrid ``price*volume`` basis column; A.2/A.3 already pin the held-out lift, so any engineered column built on both legs recovers the structure.
+        has_cross = _engineered_uses(sup_h, "price", "volume")
         assert has_cross, f"A seed={seed}: expected a price*volume cross-basis column in hybrid support; got {sup_h}"
 
 
@@ -231,8 +232,8 @@ def _engineered_uses(support, *vars_) -> bool:
         s = str(col)
         if not any(tok in s for tok in ("(", "__", "*")):
             continue  # a bare raw column is not an engineered recovery
-        # After the var, either NOT a word char (``sqr(a)``) or the ``__`` FE-suffix separator (``a__He2``) -- a bare word char (``ab``) is a different identifier.
-        if all(re.search(rf"(?<![0-9A-Za-z_]){re.escape(v)}(?=__|[^0-9A-Za-z_]|$)", s) for v in vars_):
+        # Before the var, a non-word char or the ``__`` separator (``(price__mul__volume)``). After the var, either NOT a word char (``sqr(a)``) or the ``__`` FE-suffix separator (``a__He2``) -- a bare word char (``ab``) is a different identifier.
+        if all(re.search(rf"(?:(?<![0-9A-Za-z_])|(?<=__)){re.escape(v)}(?=__|[^0-9A-Za-z_]|$)", s) for v in vars_):
             return True
     return False
 
@@ -252,9 +253,11 @@ class TestScenarioBSensorUShape:
         auc_b = _classifier_holdout_auc(mb, Xtr, ytr, Xte, yte)
         sup_b = list(mb.get_feature_names_out())
 
-        assert _has_univariate_basis_of(
+        # The even detector may arrive as ``temperature__He2`` or as a monotone |x|-family twin (``sq0(temperature)``, unary credit): the engineered dedup keeps the
+        # requested |x|-family column on an exact MI tie (``_engineered_dedup._eng_dedup_prefer``), so the held-out AUC below is the value contract, as in scenario C.
+        assert _engineered_uses(
             sup_b, "temperature"
-        ), f"B seed={seed}: a temperature univariate basis detector (the U-shape recoverer) must be in the DEFAULT support; got {sup_b}"
+        ), f"B seed={seed}: an engineered temperature detector (the U-shape recoverer) must be in the DEFAULT support; got {sup_b}"
         assert (
             auc_b >= 0.90
         ), f"B seed={seed}: DEFAULT AUC {auc_b:.3f} should clear 0.90 -- the univariate He_2 basis captures y = sign(temp^2-1) exactly; support={sup_b}"
@@ -343,7 +346,8 @@ class TestScenarioDPolynomialRegression:
         r2_b = _regressor_holdout_r2(mb, Xtr, ytr, Xte, yte)
         sup_b = list(mb.get_feature_names_out())
 
-        assert _has_univariate_basis_of(sup_b, "x"), f"D seed={seed}: an x univariate basis detector must enter the DEFAULT regression support; got {sup_b}"
+        # ``x__He2`` or its monotone twin ``sq(x)`` / ``sq0(x)`` (unary credit) both linearise the quadratic; the held-out R^2 below is the value contract (see B).
+        assert _engineered_uses(sup_b, "x"), f"D seed={seed}: an engineered x detector must enter the DEFAULT regression support; got {sup_b}"
         assert (
             r2_b >= 0.85
         ), f"D seed={seed}: DEFAULT R^2 {r2_b:.3f} should clear 0.85 -- the univariate-basis-augmented LR essentially fits the quadratic; support={sup_b}"

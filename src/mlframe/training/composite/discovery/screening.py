@@ -739,13 +739,11 @@ def _mi_to_target(
     target_finite = np.isfinite(target)
     if int(target_finite.sum()) < 50:
         return 0.0
-    n_cols = feature_matrix.shape[1]
-    per_feat = np.zeros(n_cols, dtype=np.float64)
     if estimator == "bin":
-        # ``_mi_pair_bin`` masks ``isfinite(x) & isfinite(y)`` itself, so pass full columns + full target; its own gate returns 0.0 for columns with too few
-        # jointly-finite rows.
-        for j in range(n_cols):
-            per_feat[j] = _mi_pair_bin(feature_matrix[:, j], target, nbins=nbins)
+        # Per-pair ``isfinite(x) & isfinite(y)`` masking with ``_mi_pair_bin``'s own ``5 * nbins`` row gate (``min_finite=0``), but the target is quantile-binned once
+        # and its codes reused for every all-finite column instead of re-binned per column: the same MI (the joint-table kernel differs from ``_mi_pair_bin``'s numpy
+        # sum only in FP reduction order, ~1e-16), at about half the cost on few columns, where the target binning was half of each pair's work.
+        per_feat = _mi_per_feature_y_fixed_per_col(feature_matrix, target, nbins=nbins, min_finite=0)
     else:
         # The kNN sweep lives in _mi_per_feature_knn; one copy, so a fix to the pair mask cannot miss this path (audit 35-F38).
         per_feat = _mi_per_feature_knn(feature_matrix, target, n_neighbors=n_neighbors, random_state=random_state)

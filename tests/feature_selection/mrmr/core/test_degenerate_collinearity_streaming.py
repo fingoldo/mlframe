@@ -49,21 +49,40 @@ def test_streaming_branch_is_logged_and_not_skipped(caplog):
     assert sum("the collinearity pass streams" in r.getMessage() for r in caplog.records) == 2
 
 
-def test_streaming_holds_only_a_few_vectors():
-    """The streamed pass allocates no (p, n) matrix: its traced peak stays far below the frame size."""
-    import tracemalloc
+_PEAK_SCRIPT = """
+import json, tracemalloc
+import numpy as np, pandas as pd
+from mlframe.feature_selection.filters import _mrmr_degenerate as dg
+rng = np.random.default_rng(5)
+n, p = 5_000, 800
+X = pd.DataFrame(rng.standard_normal((n, p)), columns=[f"c{j}" for j in range(p)])
+X["copy"] = 2.0 * X["c7"] - 1.0
+dg.audit_degenerate_columns(X.iloc[:300], max_collinearity_cols=3)
+tracemalloc.start()
+reasons = dg.audit_degenerate_columns(X, max_collinearity_cols=3)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+print(json.dumps({"copy": reasons.get("copy"), "fraction": peak / (n * p * 8)}))
+"""
 
-    rng = np.random.default_rng(5)
-    # wide enough that the scan's contiguous block (one chunk of columns, a constant of the scan) is a small share of the frame
-    n, p = 5_000, 800
-    X = pd.DataFrame(rng.standard_normal((n, p)), columns=[f"c{j}" for j in range(p)])
-    X["copy"] = 2.0 * X["c7"] - 1.0
-    dg.audit_degenerate_columns(X.iloc[:300], max_collinearity_cols=3)  # warm
-    tracemalloc.start()
-    try:
-        reasons = dg.audit_degenerate_columns(X, max_collinearity_cols=3)
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-    assert reasons["copy"] == "collinear_with:c7"
-    assert peak < 0.35 * n * p * 8, f"streamed audit peak {peak / (n * p * 8):.2f} frame copies"
+
+def test_streaming_holds_only_a_few_vectors():
+    """The streamed pass allocates no (p, n) matrix: its traced peak stays far below the frame size.
+
+    Measured in a fresh interpreter: ``tracemalloc`` counts the allocations of every thread of the process, and in a shared CI worker the pools an earlier test left
+    running pushed the in-process reading from 0.13-0.17 to 0.43 of a frame (macOS shard 9) while the same file sequence alone reads 0.13-0.17."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    import mlframe
+
+    env = dict(os.environ)
+    package_root = os.path.dirname(os.path.dirname(mlframe.__file__))  # the directory that holds the mlframe package this test imported
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (package_root, env.get("PYTHONPATH", "")) if p)
+    done = subprocess.run([sys.executable, "-c", _PEAK_SCRIPT], capture_output=True, text=True, env=env, timeout=600, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    result = json.loads(done.stdout.strip().splitlines()[-1])
+    assert result["copy"] == "collinear_with:c7"
+    assert result["fraction"] < 0.35, f"streamed audit peak {result['fraction']:.2f} frame copies"

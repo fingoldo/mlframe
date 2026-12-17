@@ -63,8 +63,9 @@ def test_argmax_classes_safe_imports_present() -> None:
     # ....utils.nan_safe`` variants the post-split siblings may use depending on their own depth. Counting the symbol-name occurrences in ``from`` statements is
     # robust to either form.
     n_imports = sum(1 for ln in src.splitlines() if ln.lstrip().startswith("from") and "nan_safe" in ln and "argmax_classes_safe" in ln)
-    # Wave-21 added 2 per-model sites; wave-91 adds 4 ensemble sites = 6 total.
-    assert n_imports >= 6, f"expected >= 6 argmax_classes_safe imports (2 per-model + 4 ensemble); found {n_imports}"
+    # Wave-21 added 2 per-model sites, wave-91 4 ensemble sites; the suite-wide ensemble of the suite path now calls the in-memory path's _apply_suite_ensemble
+    # instead of a copy of it, so its site is shared: 5 in all.
+    assert n_imports == 5, f"expected 5 argmax_classes_safe imports (2 per-model + 3 ensemble, the suite-wide one shared); found {n_imports}"
 
 
 def test_argmax_classes_safe_all_nan_row_falls_back_to_zero(caplog) -> None:

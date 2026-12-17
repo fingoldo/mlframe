@@ -127,12 +127,14 @@ def base_ordered(indices: Sequence[int], base_of: Callable[[int], str]) -> list:
 
 
 def release_fold_caches() -> None:
-    """Drop the shared LightGBM and Ridge fold entries of matrices that are gone: after the rerank, all of its per-base ones."""
+    """Drop the shared LightGBM and Ridge fold entries and the y-scale row gathers of matrices that are gone: after the rerank, all of its per-base ones."""
     from ._lgb_shared_fold import prune_dead as prune_lgb
     from ._ridge_shared_fold import prune_dead as prune_ridge
+    from ._row_gather_cache import prune_dead as prune_gathers
 
     prune_lgb()
     prune_ridge()
+    prune_gathers()
 
 
 __all__ = ["BoundedMemo", "PerBaseMatrices", "base_ordered", "release_fold_caches"]

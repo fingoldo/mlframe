@@ -24,7 +24,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-warnings.simplefilter("ignore")
+warnings.simplefilter("ignore", category=FutureWarning)
+warnings.simplefilter("ignore", category=DeprecationWarning)
 
 _ROOT = Path(__file__).resolve().parents[5]
 _ID = re.compile(r"[a-zA-Z_]\w*")

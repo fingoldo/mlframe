@@ -117,12 +117,14 @@ def test_multioutput_invalid_strategy_raises():
 
 
 def test_multioutput_joint_treats_2d_y_as_single_target():
-    """strategy='joint' does NOT run the per-column union path; no multioutput_strategy_ attr
-    is set (the 2D y is collapsed to a single joint target via the legacy single-fit path)."""
+    """strategy='joint' does NOT run the per-column union path; no per-column strategy or supports
+    are recorded (the 2D y is collapsed to a single joint target via the legacy single-fit path)."""
     X, _ = _xy()
     Y2 = np.column_stack([(X[:, 0] > 0).astype(int), (X[:, 2] > 0).astype(int)])
     ydf = pd.DataFrame(Y2, columns=["y0", "y1"])
     MRMR._FIT_CACHE.clear()
     m = _fast(multioutput_strategy="joint").fit(pd.DataFrame(X, columns=_COLS), ydf)
-    assert not hasattr(m, "multioutput_strategy_")
+    # an estimator restored through __setstate__ (the fit cache hands one back) carries the attribute with its legacy default None, so check the value
+    assert getattr(m, "multioutput_strategy_", None) is None
+    assert not getattr(m, "multioutput_supports_", None)
     assert np.asarray(m.support_).size >= 1

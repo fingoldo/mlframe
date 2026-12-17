@@ -682,7 +682,7 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_grouped_quantile_fe": ("_grouped_quantile_ranks", "_grouped_quantile_gpu"),
     "_orthogonal_bootstrap_mi_fe": ("_bootstrap_rank_mi_njit", "_bootstrap_rank_mi_gpu", "_bootstrap_rank_mi_tied_gpu"),
     "_hinge_basis_fe": ("_hinge_precheck_gpu", "_hinge_detect_gpu_resident", "_hinge_detect_gpu_resident_batch"),
-    "_fe_sufficient_summary": ("_fe_sufficient_summary_pairs",),
+    "_fe_sufficient_summary": ("_fe_sufficient_summary_pairs", "_fe_sufficient_summary_design"),
     "_group_distance_fe": ("_group_distance_gpu",),
     "_orthogonal_copula_mi_fe": ("_orthogonal_copula_gpu",),
     "_orthogonal_tail_dependence_fe": ("_tail_dependence_gpu",),

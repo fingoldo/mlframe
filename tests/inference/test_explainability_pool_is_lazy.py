@@ -25,11 +25,20 @@ def _fn() -> ast.FunctionDef:
 
 
 def _guarded_by_the_native_flag(node: ast.AST, fn: ast.FunctionDef) -> bool:
-    """True when `node` sits inside an `if catboost_native_feature_importance:` block."""
+    """True when `node` sits inside an `if catboost_native_feature_importance:` block or the `else:` of `if not catboost_native_feature_importance:`."""
+    flag = "catboost_native_feature_importance"
     for parent in ast.walk(fn):
-        if isinstance(parent, ast.If) and isinstance(parent.test, ast.Name) and parent.test.id == "catboost_native_feature_importance":
-            if any(n is node for stmt in parent.body for n in ast.walk(stmt)):
-                return True
+        if not isinstance(parent, ast.If):
+            continue
+        test = parent.test
+        if isinstance(test, ast.Name) and test.id == flag:
+            branch = parent.body
+        elif isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Name) and test.operand.id == flag:
+            branch = parent.orelse
+        else:
+            continue
+        if any(n is node for stmt in branch for n in ast.walk(stmt)):
+            return True
     return False
 
 

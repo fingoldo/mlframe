@@ -207,6 +207,18 @@ def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
     return _dev_from_cont
 
 
+def _is_numeric_column(col: Any) -> bool:
+    """Whether a pandas or polars column holds numbers (a boolean counts); string, categorical and object columns do not."""
+    dtype = getattr(col, "dtype", None)
+    if dtype is None:
+        return False
+    if hasattr(dtype, "is_numeric"):  # polars
+        return bool(dtype.is_numeric()) or str(dtype) == "Boolean"
+    import pandas as pd
+
+    return bool(pd.api.types.is_numeric_dtype(dtype) or pd.api.types.is_bool_dtype(dtype))
+
+
 def _build_raw_redundancy_step2_def_raw_codes(_raw_codes_cache, data, raw_X, _eng_card, n_rows, _dev_from_cont, _dev_from_codes, _raw_dev_cache, st, cols, y_arr, seed):
     """Step 2 of build_raw_redundancy_anchors: lines starting at ``def _raw_codes(_rname, _ridx):``."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
@@ -223,7 +235,8 @@ def _build_raw_redundancy_step2_def_raw_codes(_raw_codes_cache, data, raw_X, _en
         if raw_X is not None and 0 < _levels < _eng_card:
             try:
                 _rc = None
-                if hasattr(raw_X, "columns") and _rname in getattr(raw_X, "columns", []):
+                # a categorical raw has no finer resolution than its level codes, which the fit codes already are: only a numeric column is up-resolved
+                if hasattr(raw_X, "columns") and _rname in getattr(raw_X, "columns", []) and _is_numeric_column(raw_X[_rname]):
                     _rc = np.asarray(raw_X[_rname], dtype=_crit_np_dtype()).ravel()
                 if _rc is not None and _rc.shape[0] == n_rows and np.isfinite(_rc).any():
                     _clean = np.nan_to_num(_rc, nan=0.0, posinf=0.0, neginf=0.0)

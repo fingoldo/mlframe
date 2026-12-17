@@ -115,8 +115,14 @@ def test_qr_insert_raises_on_exact_duplicate_matching_lstsq_reject_outcome():
     assert old_dup_r2 - old_base < 0.005, "exact duplicate must not clear the R^2 floor via lstsq"
 
     Q, R = sla.qr(base_tr, mode="economic")
-    with pytest.raises(np.linalg.LinAlgError):
-        sla.qr_insert(Q, R, dup[tr], Q.shape[1], which="col")
+    # Whether qr_insert raises on an exactly dependent column depends on the LAPACK build: OpenBLAS (Linux, Windows) sees an exact zero
+    # residual norm and raises, the macOS arm64 build leaves a rounding-level residual and returns. Either way the inserted column must
+    # carry no new direction: a raise, or a new diagonal entry of R at rounding level relative to the column norm.
+    try:
+        _Q1, R1 = sla.qr_insert(Q, R, dup[tr], Q.shape[1], which="col")
+    except np.linalg.LinAlgError:
+        return
+    assert abs(R1[-1, -1]) <= 1e-8 * float(np.linalg.norm(dup[tr])), f"duplicate column left a residual direction: R[-1,-1]={R1[-1, -1]!r}"
 
 
 @pytest.mark.slow

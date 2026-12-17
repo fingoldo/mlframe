@@ -22,6 +22,7 @@ from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
 from ._oom_retry import oom_resilient, reraise_oom
+from mlframe._numba_lcg import umuladd
 
 _logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -60,7 +61,7 @@ def _partial_fisher_yates(members, k, lcg_seed):
         return m
     state = np.uint64(lcg_seed) | np.uint64(1)
     for i in range(k):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = i + int(state >> np.uint64(33)) % (nm - i)
         tmp = m[i]
         m[i] = m[j]

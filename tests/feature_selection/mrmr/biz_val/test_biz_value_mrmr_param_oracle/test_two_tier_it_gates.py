@@ -295,11 +295,10 @@ class TestMRMRIntegration:
         assert n_on <= 5
         # The count-driven signal lives in pred_cat's level frequencies. Count-encoding (MI ~0.12) is ~0.97 correlated with pred_cat's target-encoding (MI ~0.124), so the
         # stronger TE sibling wins selection and the redundant count-encoding is correctly pruned. The discriminating contract is that the count signal is RECOVERED via
-        # some pred_cat-derived encoding (count or TE), not the specific count column.
+        # some pred_cat-derived encoding (count or TE), not the specific count column. The encoding may be wrapped by the FE step (``log(pred_cat__te)``), so the
+        # ``pred_cat__`` encoding token is matched anywhere in the name.
         picks = list(m_on.get_feature_names_out())
-        assert any(
-            str(p).startswith("pred_cat") and str(p) != "pred_cat" for p in picks
-        ), f"seed={seed}: count-driven pred_cat signal not recovered by any engineered encoding; picks={picks}"
+        assert any("pred_cat__" in str(p) for p in picks), f"seed={seed}: count-driven pred_cat signal not recovered by any engineered encoding; picks={picks}"
 
     def test_unified_gate_drops_count_or_freq(self):
         """With BOTH count and freq encoding enabled on the same cats, the Tier-2 gate prunes the redundant sibling end-to-end inside MRMR.fit."""

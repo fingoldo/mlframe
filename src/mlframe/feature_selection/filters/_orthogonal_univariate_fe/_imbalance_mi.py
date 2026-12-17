@@ -157,7 +157,9 @@ def compute_class_weights(y: np.ndarray) -> np.ndarray | None:
     return w
 
 
-@njit(cache=True, fastmath=True, parallel=True, nogil=True)
+# fastmath without nnan/ninf: the NaN run is grouped through ``prev != prev``, which the nnan flag lets LLVM fold to False (it does on arm64,
+# splitting every NaN into its own bin and changing the MI on columns with missing values).
+@njit(cache=True, fastmath={"reassoc", "contract", "arcp", "afn", "nsz"}, parallel=True, nogil=True)
 def _class_balanced_mi_batch_njit(
     X_cols: np.ndarray,
     y: np.ndarray,

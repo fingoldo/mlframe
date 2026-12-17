@@ -39,6 +39,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
+
 from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
 from .shared import SimpleFeaturesAndTargetsExtractor
@@ -396,6 +398,9 @@ def test_scenario04_heavy_tail_lognormal_target(tmp_path, caplog):
 # ---------------------------------------------------------------------------
 
 
+# Full suite run with MRMR feature engineering: interpreted (nightly NUMBA_DISABLE_JIT=1) it ran past an hour locally, beyond the shard's 1800 s timeout,
+# whose kill crashes the xdist worker (INTERNALERROR); see skip_scale_test_under_numba_disabled_jit in tests/conftest.py.
+@skip_scale_test_under_numba_disabled_jit
 def test_scenario05_mixed_scale_features(tmp_path, caplog):
     """col_a ~ N(0, 1e-3), col_b ~ N(0, 1e6). The suite's pre-pipeline scaler should normalize both columns before any model sees them.
 

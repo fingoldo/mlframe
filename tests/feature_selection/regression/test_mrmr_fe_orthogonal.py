@@ -316,7 +316,9 @@ def test_regression_auto_scorer_recipe_freezes_preprocess_params():
     signal = (x1 - 10.0) ** 2 + 0.6 * (x2**2)
     y = ((signal + 0.05 * rng.standard_normal(n)) > float(np.median(signal))).astype(int)
 
-    X_aug, _scores, recipes = hybrid_orth_mi_auto_scorer_fe_with_recipes(X, y)
+    # Scoring x1 alone keeps the candidate pool under the four rows the MAD noise floors need: with all three columns the floors (taken over
+    # the baselines of several scorers' scales) sit above the HSIC-scale MI of x1's winning form, and this test is about replay, not admission.
+    X_aug, _scores, recipes = hybrid_orth_mi_auto_scorer_fe_with_recipes(X, y, cols=["x1"])
     assert recipes, "the auto-scorer emitted no recipes on this fixture; cannot exercise the replay contract"
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 

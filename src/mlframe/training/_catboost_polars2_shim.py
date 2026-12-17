@@ -7,7 +7,10 @@ columns of the frame are declared as Enum over their own values (the same remap 
 
 from __future__ import annotations
 
+import importlib.abc
+import importlib.util
 import logging
+import sys
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -54,3 +57,36 @@ def install_catboost_polars2_shim() -> bool:
     pool_cls.__init__ = _init_with_enum_columns
     setattr(pool_cls, _MARKER, True)
     return True
+
+
+class _PatchCatboostOnImport(importlib.abc.MetaPathFinder):
+    """Meta-path finder that lets the normal finders load ``catboost`` and then installs the shim on the freshly executed module."""
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        """Spec of ``catboost`` from the remaining finders, with its loader wrapped so the shim is installed right after the module executes."""
+        if fullname != "catboost":
+            return None
+        sys.meta_path.remove(self)
+        spec = importlib.util.find_spec(fullname)
+        if spec is None or spec.loader is None:
+            return spec
+        loader = spec.loader
+        orig_exec = loader.exec_module
+
+        def _exec_then_patch(module: Any) -> None:
+            """Execute catboost as usual, then patch its Pool."""
+            orig_exec(module)
+            install_catboost_polars2_shim()
+
+        loader.exec_module = _exec_then_patch  # type: ignore[method-assign]
+        return spec
+
+
+def install_catboost_polars2_shim_on_import() -> None:
+    """Install the shim now if catboost is already imported, else the moment something imports it: importing catboost costs seconds, so loading
+    ``mlframe.training`` must not do it (on polars 2 the eager install imported catboost in every process that touched training)."""
+    if "catboost" in sys.modules:
+        install_catboost_polars2_shim()
+        return
+    if not any(isinstance(f, _PatchCatboostOnImport) for f in sys.meta_path):
+        sys.meta_path.insert(0, _PatchCatboostOnImport())

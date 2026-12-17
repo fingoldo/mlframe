@@ -112,7 +112,7 @@ def main(argv: "list[str] | None" = None) -> int:
         return threadpool_limits(limits=t, user_api="openmp")
 
     max_threads = numba.config.NUMBA_NUM_THREADS
-    sweep = sorted({1, 2, 4, max_threads})
+    sweep = sorted({min(t, max_threads) for t in (1, 2, 4, max_threads)})  # set_num_threads rejects counts above the pool size
     print(f"thread sweep (best ms; same thread count for shap native and numba; GPU rows above do not depend on it), logical cores {max_threads}")
     print(f"{'threads':>8s} {'shap':>10s} {'numba path':>11s} {'numba table':>12s} {'table x shap(same t)':>21s} {'table x shap(1 thread)':>23s}")
     shap_1 = None

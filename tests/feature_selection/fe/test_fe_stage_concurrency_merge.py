@@ -111,3 +111,19 @@ def test_appended_since_name_lists_use_set_lookup_and_keep_order():
     big = [f"f{i}" for i in range(5000)]
     assert _appended_since([*before, "n1", "f7", "n2"], before, big) == ["n1", "n2"]
     assert _appended_since(["a", "b", 3], before, [3.0]) == []  # a non-string item: the element comparison (3 == 3.0)
+
+
+def test_private_copy_of_an_mrmr_adds_no_legacy_pickle_attributes():
+    """Regression: ``private_copy`` went through ``copy.copy`` and so ``MRMR.__setstate__``, which injected the legacy-pickle roster (``multioutput_supports_ = None``
+    and other fitted attributes) into every stage copy; the merge saw them as stage results and wrote them onto the fitted estimator, so a
+    ``multioutput_strategy=None`` fit carried a ``multioutput_supports_`` it never computed."""
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    est = MRMR()
+    est.multioutput_strategy = None
+    clone = private_copy(est)
+    assert type(clone) is MRMR and set(vars(clone)) == set(vars(est))
+    assert not hasattr(clone, "multioutput_supports_")
+    before = snapshot(est)
+    merge_stage_state(est, before, [clone])
+    assert not hasattr(est, "multioutput_supports_")

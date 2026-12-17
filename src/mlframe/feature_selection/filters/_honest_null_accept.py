@@ -87,7 +87,25 @@ def _order_and_ties(raw_cont):
         return order, _tie_flags(raw_cont, order)
 
 
-def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx_table, cp, n_perm, min_split_size, alpha, accepted_c, order, tie, overlap_host_work=None):
+def _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total, min_split_size, alpha, analytic_min_n, analytic_min_cell) -> None:
+    """Replace, in place, the device verdicts of the columns with tied values by the weighted-cell root verdicts.
+
+    The device kernels score every sorted row boundary outside a tie run with the labels of the two rows next to it, which is the weighted-cell search only when every cell is one row. A tied cell's
+    boundary is a class boundary when the cell's largest label differs from the next cell's smallest, which the row labels in tie order do not give, so those columns are decided on the host."""
+    from ._numba_utils_mdlp_weighted import weighted_root_accepts
+
+    tied = np.flatnonzero(np.asarray(tie).any(axis=1)).astype(np.int64)
+    if tied.size == 0:
+        return
+    log_throttle(logger, "honest_null_tied_root_on_host", logging.INFO, "honest null: %d of %d continuous columns have tied values; their root split is decided on the host weighted cells", tied.size, accepted_c.shape[1])
+    with parallel_kernel_entry():
+        verdicts = weighted_root_accepts(
+            np.ascontiguousarray(order), np.ascontiguousarray(tie), np.ascontiguousarray(y_raw_perm), tied, int(n_classes_total), int(min_split_size), float(alpha), int(analytic_min_n), float(analytic_min_cell)
+        )
+    accepted_c[:, tied] = verdicts
+
+
+def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx_table, cp, n_perm, min_split_size, alpha, accepted_c, order, tie, overlap_host_work=None, analytic_min_n=0, analytic_min_cell=0.0):
     """Stage of ``honest_null_columns_device``. ``overlap_host_work``: a host callable run once the accept kernels are launched and before the blocking read of their results, so the host prepares the
     next device pass while the device scans (the launches are asynchronous; the read is the wait). It runs exactly once, here or, with no continuous column, not at all (the caller then runs it).
     """
@@ -176,5 +194,6 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         if h_full > 0.0:
             with parallel_kernel_entry():
                 accepted_c = _accepted(gain, ncand, bidx, n, n_classes_total, float(alpha))
+            _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total, min_split_size, alpha, analytic_min_n, analytic_min_cell)
         record_fe_family_wall("stage:honest_accepted_host", perf_counter() - _t0)
     return accepted_c, order, tie

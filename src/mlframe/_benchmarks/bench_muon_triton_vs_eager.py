@@ -229,12 +229,12 @@ def main():
         ampere_plus = cc >= (8, 0)
         print(f"Ampere+:  {'YES (TensorCores available)' if ampere_plus else 'NO (no TensorCores; Triton SYRK likely loses)'}")
     else:
-        print("No CUDA device — abort.")
+        print("No CUDA device - abort.")
         return
 
     triton_ns = _build_triton_ns()
     if triton_ns is None:
-        print("Triton compile failed — bench will skip Triton column.")
+        print("Triton compile failed -- bench will skip Triton column.")
 
     sizes = [int(s) for s in args.sizes.split(",")]
     print()

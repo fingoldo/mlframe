@@ -11,12 +11,13 @@ import pytest
 
 
 def test_anchor_strictly_past_hides_own_label() -> None:
-    """04-F3: default mode leaks the anchor's own label; strictly_past=True does not and matches a hand-computed projection."""
+    """04-F3: strictly_past=False leaks the anchor's own label; strictly_past=True (the default) does not and matches a hand-computed projection."""
     from mlframe.feature_engineering.anchor import add_anchor_extrapolation_features
 
     label = np.array([1.0, np.nan, 3.0, np.nan, 7.0, np.nan])
     anchor = np.array([True, False, True, False, True, False])
-    leaky = add_anchor_extrapolation_features(label, anchor, K_slope=2)
+    # strictly_past=True became the default (the leak-free mode); the leaky mode is the explicit opt-out
+    leaky = add_anchor_extrapolation_features(label, anchor, K_slope=2, strictly_past=False)
     assert np.allclose(leaky["last_anchor_value"][anchor], label[anchor])
     strict = add_anchor_extrapolation_features(label, anchor, K_slope=2, strictly_past=True)
     last = strict["last_anchor_value"]

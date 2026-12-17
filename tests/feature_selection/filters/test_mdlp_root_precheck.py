@@ -53,14 +53,11 @@ def test_precheck_agrees_with_the_general_route_on_noise_and_planted_signal(ties
         ys = (rng.random(n) < np.clip(p, 0.0, 1.0)).astype(np.int8)
         got, want = _precheck(xs, ys), _general(xs, ys)
         if got == UNDECIDED:
-            assert ties == "coarse", "only a column whose deduplicated size falls below analytic_min_n may be left to the general route"
-            continue
+            pytest.fail("the weighted-cell stream keeps every row, so a 20000-row column is always judged by the analytic test")
         assert got == want, f"trial {trial} strength {strength:.4f}: precheck {got}, general route {want}"
         verdicts.append(got)
-    if ties == "coarse":
-        assert not verdicts, "~100 distinct (x, y) points: every root is judged by the permutation test"
-    else:
-        assert ACCEPTED in verdicts and REJECTED in verdicts, "the sweep must exercise both outcomes"
+    # The weighted-cell search judges a node on its row count, not on its distinct (x, y) points, so the coarse column (about 100 values) is decided analytically like the others.
+    assert ACCEPTED in verdicts and REJECTED in verdicts, "the sweep must exercise both outcomes"
 
 
 def test_precheck_agrees_on_skewed_class_priors():

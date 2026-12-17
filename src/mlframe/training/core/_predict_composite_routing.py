@@ -130,10 +130,15 @@ def _spec_transform_names(specs: Iterable[Any] | None) -> list[str]:
 
 
 def original_target_of(metadata: Any, target_type: Any, target_name: Any) -> Any:
-    """Original target a composite target (or its ``_CT_ENSEMBLE__`` entry) predicts; raw targets map to themselves."""
+    """Original target a composite target (or its ``_CT_ENSEMBLE__`` entry, or a ``__mixoff`` companion) predicts; raw targets map to themselves."""
     name = str(target_name)
     if name.startswith("_CT_ENSEMBLE__"):
         return name[len("_CT_ENSEMBLE__") :]
+    # A mix-offset companion is returned to its source's y scale at predict time, so it predicts the source target: pooling it with the source is the
+    # single-target ensemble, keeping it apart dropped ``ensemble_predictions`` of every suite that grew one.
+    mix = ((metadata.get("mix_offset_targets") or {}) if isinstance(metadata, dict) else {}).get(str(target_type), {}).get(name)
+    if isinstance(mix, dict) and mix.get("source") is not None:
+        return mix["source"]
     specs = (metadata.get("composite_target_specs") or {}) if isinstance(metadata, dict) else {}
     by_target = specs.get(str(target_type))
     if by_target is None:

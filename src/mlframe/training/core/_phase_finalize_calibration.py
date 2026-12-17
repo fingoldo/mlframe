@@ -222,6 +222,11 @@ def _compute_entry_confidences(entries_by_key: dict, segment_ids) -> tuple[dict,
     confidences: dict = {}
     preds: dict = {}
     for _key, (_e, _oof_preds, _train_target, _test_preds) in entries_by_key.items():
+        # the confidence is mean(oof | label==1) / mean(oof | label==0): defined only for a {0, 1} target. A continuous target has no label==1 rows, scores the
+        # neutral 1.0, and apply_confidence_shrinkage then collapses every prediction onto neutral_value (0.5) - a constant regressor.
+        _finite_t = _train_target[np.isfinite(_train_target)]
+        if not np.isin(_finite_t, (0, 1)).all():
+            continue
         try:
             confidences[_key] = compute_oof_confidence(_oof_preds, _train_target, segment_ids=segment_ids)
         except Exception as _conf_err:

@@ -90,12 +90,18 @@ def test_pipeline_cache_pandas_frame_size_accounted(monkeypatch) -> None:
 
 
 def test_pipeline_cache_default_byte_limit_is_dynamic(monkeypatch) -> None:
-    """2026-05-25: hardcoded 2 GB default replaced with psutil-driven (available RAM - 8 GB reserve), clamped to [2 GB, 64 GB]. The env var override knob still wins.
-    On any dev/CI box with > 10 GB free we expect at least 2 GB and at most 64 GB."""
+    """Without the env override the byte limit follows the host: 15% of total RAM on a roomy host, nothing on a host with less than the 16 GiB headroom free."""
+    from types import SimpleNamespace
+
+    import psutil
+
+    gib = 1024**3
     monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT", raising=False)
-    cache = PipelineCache(verbose=False)
-    assert cache._bytes_limit >= 2 * 1024 * 1024 * 1024
-    assert cache._bytes_limit <= 64 * 1024 * 1024 * 1024
+    monkeypatch.delenv("MLFRAME_PIPELINE_CACHE_RAM_FRACTION", raising=False)
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=128 * gib, available=100 * gib))
+    assert PipelineCache(verbose=False)._bytes_limit == int(128 * gib * 0.15)
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=7 * gib, available=3 * gib))
+    assert PipelineCache(verbose=False)._bytes_limit == 0
 
 
 def test_pipeline_cache_eviction_logs_at_info(monkeypatch, caplog) -> None:
