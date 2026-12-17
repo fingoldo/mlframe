@@ -255,6 +255,10 @@ _ENGINEERED_ROSTER_ATTRS: tuple[str, ...] = (
 def all_on_fitted():
     """Module-scoped fixture: one all-on fit shared by every L70 test."""
     X, y = _build_kitchen_sink_frame(seed=0)
+    # Warm-up on a small frame of a different seed: a cold process spends most of the first fit compiling numba kernels (216 s cold against 20 s warm for this
+    # exact fit), which the budget below is not about. A different seed keeps the timed fit out of the fit memo.
+    Xw, yw = _build_kitchen_sink_frame(seed=1, n=400)
+    _build_all_on_mrmr().fit(Xw, yw)
     m = _build_all_on_mrmr()
     t0 = time.perf_counter()
     m.fit(X, y)
