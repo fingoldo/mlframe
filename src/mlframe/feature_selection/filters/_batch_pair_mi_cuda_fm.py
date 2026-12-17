@@ -110,6 +110,96 @@ void pair_mi_feature_major(
 """)
 
 
+# Version 2 (``_PAIR_MI_FM_V2_SRC``): the same counts and the same finalising arithmetic, so the MI of a pair is the same double. Version 1 added two shared atomics a row: the joint (x, y) cell
+# and the x marginal; the marginal of cell x is the sum of its ``n_classes_y`` joint cells, so here the finalising loop forms it from the table (``n_classes_y`` shared reads per non-empty
+# cell) and a row costs one atomic. The row index ``(a * nb_b + b) * ny + y`` of two rows rides the 16-bit halves of one word (``__byte_perm`` pulls bytes 0 and 2 or 1 and 3), and the
+# columns are read sixteen rows a load when the row pitch is a multiple of 16 (the launcher pads to 16). ``NY`` compiles the class count in (2 for a binary target).
+# Measured on the GTX 1050 Ti (launcher walls, interleaved, 51 to 65 C at 1721 to 1746 MHz): the fit's call, 507528 pairs of 1008 columns at 100000 rows, 18 bins, binary target: 1740.9 ms
+# against 1182.3 ms (median of 3); 2016 pairs of 64 columns, 3 classes: 15.1 against 12.8 ms; bit-identical MI. nvprof at 8128 pairs: occupancy 0.97 for both, DRAM read 31.8 against 50.0 GB/s,
+# stall_exec_dependency 41.9 against 49.6 percent: the shared atomics (random cells, bank conflicts within a warp) bound the kernel now, not the loads.
+_PAIR_MI_FM_V2_SRC = render(r"""
+#ifndef NY
+#define NY 0
+#endif
+#define FM_ROW4(A, B, Y) {                                                                                     \
+        const unsigned ae = __byte_perm(A, 0u, 0x4240), ao = __byte_perm(A, 0u, 0x4341);                     \
+        const unsigned be = __byte_perm(B, 0u, 0x4240), bo = __byte_perm(B, 0u, 0x4341);                     \
+        const unsigned ye = __byte_perm(Y, 0u, 0x4240), yo = __byte_perm(Y, 0u, 0x4341);                     \
+        const unsigned oe = ae * ma4 + be * ny4 + (ye << 2), oo = ao * ma4 + bo * ny4 + (yo << 2);           \
+        atomicAdd((int*)(hb + (oe & 0xffffu)), 1); atomicAdd((int*)(hb + (oe >> 16)), 1);                    \
+        atomicAdd((int*)(hb + (oo & 0xffffu)), 1); atomicAdd((int*)(hb + (oo >> 16)), 1); }
+
+extern "C" __global__
+void pair_mi_feature_major_v2(
+    const unsigned char* __restrict__ cm, const unsigned char* __restrict__ ycodes, const long long* __restrict__ pair_a, const long long* __restrict__ pair_b,
+    const int* __restrict__ nbins, const {ACC}* __restrict__ freqs_y, const long long n_samples, const long long n_pad, const int n_pairs,
+    const int max_joint, const int n_classes_y, const {ACC} inv_n, {ACC}* __restrict__ mi_out
+) {
+    extern __shared__ int sh[];
+    __shared__ {ACC} warp_sums[32];
+    const int ny = NY > 0 ? NY : n_classes_y;
+    const int n_joint_cells = max_joint * ny;
+    const int tid = threadIdx.x, nt = blockDim.x;
+    for (int i = tid; i < n_joint_cells; i += nt) sh[i] = 0;
+    __syncthreads();
+    const int p = blockIdx.x;
+    if (p >= n_pairs) return;
+    const long long a = pair_a[p], b = pair_b[p];
+    const int nb_b = nbins[b];
+    // byte steps of one a code and one b code: the table fits the shared memory, so both stay below 2^16 and the two 16-bit halves of a word never carry into each other
+    const unsigned ma4 = (unsigned)(nb_b * ny) << 2, ny4 = (unsigned)ny << 2;
+    char* hb = (char*)sh;
+    const unsigned char* ca = cm + a * n_pad;
+    const unsigned char* cb = cm + b * n_pad;
+    const int n = (int)n_samples;
+    int w0 = 0;
+    if ((n_pad & 15) == 0) {
+        const int n16 = n >> 4;
+        const uint4* a16 = (const uint4*)ca;
+        const uint4* b16 = (const uint4*)cb;
+        const uint4* y16 = (const uint4*)ycodes;
+        for (int g = tid; g < n16; g += nt) {
+            const uint4 va = a16[g], vb = b16[g], vy = y16[g];
+            FM_ROW4(va.x, vb.x, vy.x)
+            FM_ROW4(va.y, vb.y, vy.y)
+            FM_ROW4(va.z, vb.z, vy.z)
+            FM_ROW4(va.w, vb.w, vy.w)
+        }
+        w0 = n16 << 2;
+    }
+    const int n4 = n >> 2;
+    for (int g = w0 + tid; g < n4; g += nt) {
+        const unsigned xa = ((const unsigned*)ca)[g], xb = ((const unsigned*)cb)[g], xy = ((const unsigned*)ycodes)[g];
+        FM_ROW4(xa, xb, xy)
+    }
+    for (int i = (n4 << 2) + tid; i < n; i += nt) atomicAdd(&sh[((int)ca[i] * nb_b + (int)cb[i]) * ny + (int)ycodes[i]], 1);
+    __syncthreads();
+    {ACC} loc = 0.0;
+    for (int idx = tid; idx < n_joint_cells; idx += nt) {
+        const int jc = sh[idx];
+        if (jc == 0) continue;
+        const int i = idx / ny;
+        const int j = idx - i * ny;
+        int fx = 0;
+        for (int t = 0; t < ny; ++t) fx += sh[i * ny + t];
+        const {ACC} prob_y = freqs_y[j];
+        if (prob_y <= 0.0) continue;
+        const {ACC} prob_x = ({ACC})fx * inv_n;
+        const {ACC} jf = ({ACC})jc * inv_n;
+        loc += jf * log(jf / (prob_x * prob_y));
+    }
+    for (int off = 16; off > 0; off >>= 1) loc += __shfl_down_sync(0xffffffffu, loc, off);
+    if ((tid & 31) == 0) warp_sums[tid >> 5] = loc;
+    __syncthreads();
+    if (tid == 0) {
+        {ACC} total = 0.0;
+        for (int w = 0; w < (nt >> 5); ++w) total += warp_sums[w];
+        mi_out[p] = total;
+    }
+}
+""")
+
+
 def codes_fit_bytes(factors_data: np.ndarray, classes_y: np.ndarray, nbins: np.ndarray, freqs_y: np.ndarray) -> bool:
     """Whether every code, class and cardinality fits the byte layout (the kernel's applicability test)."""
     if int(freqs_y.shape[0]) > 256 or (nbins.size and int(np.max(nbins)) > 256):
@@ -129,6 +219,26 @@ def _get_kernel() -> Any:
     if _FM_KERNEL is None:
         _FM_KERNEL = _cp.RawKernel(_PAIR_MI_FM_SRC, "pair_mi_feature_major")
     return _FM_KERNEL
+
+
+_FM_V2_KERNELS: dict = {}
+
+
+def fm_v2_enabled() -> bool:
+    """Version 2 of the kernel, on unless ``MLFRAME_PAIR_FM_V2=0``."""
+    import os
+
+    return os.environ.get("MLFRAME_PAIR_FM_V2", "1").strip() != "0"
+
+
+def _get_kernel_v2(n_classes_y: int) -> Any:
+    """The version-2 kernel, with the class count compiled in for a binary target (``NY`` 2) and read at run time otherwise; built once per process and form."""
+    ny = 2 if int(n_classes_y) == 2 else 0
+    with _LAUNCH_LOCK:
+        kern = _FM_V2_KERNELS.get(ny)
+        if kern is None:
+            kern = _FM_V2_KERNELS[ny] = _cp.RawKernel("#define NY %d\n" % ny + _PAIR_MI_FM_V2_SRC, "pair_mi_feature_major_v2")
+        return kern
 
 
 def batch_pair_mi_cuda_feature_major(
@@ -202,11 +312,13 @@ def _launch_pairs(
     n_samples = int(factors_data.shape[0])
     n_pairs = int(pa.shape[0])
     n_classes_y = int(freqs_y.shape[0])
-    n_pad = (n_samples + 3) & ~3
+    v2 = fm_v2_enabled()
+    pad = 16 if v2 else 4  # version 2 reads sixteen rows a load from a 16-byte aligned column
+    n_pad = (n_samples + pad - 1) & ~(pad - 1)
     if gather_on_host:
         # the columns of the chunk are gathered and transposed on the host on every core, already padded to whole words: one upload, no device transpose
         used, inverse = np.unique(np.concatenate([pa, pb]), return_inverse=True)
-        d_cm = _cp.asarray(gather_columns_cm(factors_data, used, pad_to=4))
+        d_cm = _cp.asarray(gather_columns_cm(factors_data, used, pad_to=pad))
         nbins_i = np.ascontiguousarray(nbins_i[used])
         pa, pb = inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64)
     else:
@@ -226,7 +338,9 @@ def _launch_pairs(
     d_nbins = _cp.asarray(nbins_i)
     d_freqs = _cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))  # Intentional float64: the kernel signature declares double
     d_out = _cp.zeros(n_pairs, dtype=_cp.float64)  # Intentional float64: the kernel signature declares double
-    kernel = _get_kernel()
+    kernel = _get_kernel_v2(n_classes_y) if v2 else _get_kernel()
+    if v2:
+        shared_bytes = int(max_joint) * n_classes_y * 4  # no marginal row
     static_budget = 49152 - _DRIVER_SHARED_MEM_HEADROOM_BYTES
     with _LAUNCH_LOCK:
         if shared_bytes > static_budget:

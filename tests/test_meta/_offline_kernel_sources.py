@@ -194,6 +194,8 @@ _RECIPES: dict = {
     "_pair_mi_perm_cuda_bin.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     "_pair_mi_perm_cuda_bin.py::_SRC_LUT": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     # the warp-transform form is built once per permutations-a-pass (``_kernel_warp``): a cell over 2 lanes, 8, 32, and 32 lanes with 2 or 8 values each
+    # the feature-major pair MI, version 2: the class count compiled in for a binary target (``NY`` 2) or read at run time (``NY`` 0)
+    "_batch_pair_mi_cuda_fm.py::_PAIR_MI_FM_V2_SRC": lambda s: [(f"NY={ny}", _fill(s, **{"{ACC}": "double"}), (f"-DNY={ny}",)) for ny in (0, 2)],
     "_pair_mi_perm_cuda_bin.py::_SRC_WARP": lambda s: [(f"KB={kb}", _fill(s, **{"{ACC}": "double"}), (f"-DKB={kb}",)) for kb in (1, 3, 5, 6, 8)],
     # the label types of the encoded MDLP target (``_mdlp_gpu_presort._LABEL_CTYPE``): the unpack kernel is built once for the dtype of the labels
     "_mdlp_gpu_presort.py::_UNPACK_SRC": lambda s: [(dt, _fill(s, **{"{REAL}": "float", "{LAB}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long")],
@@ -291,6 +293,10 @@ _RECIPES: dict = {
     "_family_maxt_counts_device.py::_SRC": lambda s: [("MAXC=64", _fill(s, **{"MAXC": "64"}), ())],
     "_permutation_null_joint_kernel.py::_SRC": lambda s: [
         (f"{x}/{y}", _fill(s, **{"{XT}": x, "{YT}": y}), ()) for x, y in (("short", "signed char"), ("long long", "int"), ("unsigned char", "unsigned char"))
+    ],
+    "_permutation_null_joint_kernel.py::_SRC_V2": lambda s: [
+        (f"{x}/{y}/G={g}/VEC={v}", _fill(s, **{"{XT}": x, "{YT}": y}), (f"-DG={g}", f"-DVEC={v}", "--maxrregcount=32"))
+        for x, y, g, v in (("unsigned char", "unsigned char", 4, 1), ("short", "signed char", 4, 0), ("unsigned short", "unsigned char", 1, 0))
     ],
     "_null_max_perm_gpu.py::_SRC": lambda s: [(x, _fill(s, **{"{XT}": x, "{REAL}": "float", "{ACC}": "double"}), ()) for x in _REAL_TYPES],
     "_offset_product_gpu.py::_SRC": lambda s: [("default", _fill(s, **{"__NSUB__": "2000", "__NF__": "8", "__THREADS__": "256", "{ACC}": "double"}), ())],

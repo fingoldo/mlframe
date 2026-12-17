@@ -221,7 +221,11 @@ def _materialise_and_finalise_fe_candidates_part1(
 ) -> tuple[Any, ...]:
     """Extracted block of ``materialise_and_finalise_fe_candidates`` (part 1); returns the names the caller still uses."""
     st = _materialise_and_fina_step1_st_simplenamespace_long(self, _is_polars_input, X, cols)
-    if st._fe_acceptance == "conditional_mi" and prospective_additions:
+    # The pool's marginal MI is built under both acceptances: the CMI gate reads it, and so do two pruning passes after it (the weakest-first order of the
+    # cross-group over-materialisation drop and the strength test of the gate-composite drop). Built only for ``conditional_mi`` before, a ``prevalence_ratio`` fit
+    # visited the over-materialised nodes in name order and compared every gate composite with 0.0: on the redundancy-gate fixture its step 0 dropped 9 columns
+    # where the conditional_mi fit dropped 5, from the same admissions, and the second step searched another pool.
+    if prospective_additions:
         from .._fe_cmi_redundancy_gate import apply_cmi_redundancy_gate
         from ..mrmr import discretize_array  # already imported above; re-bind for clarity
 
@@ -272,7 +276,7 @@ def _materialise_and_finalise_fe_candidates_part1(
         if not _batched_done:
             _score_candidates_one_by_one(self, st, prospective_additions, _gate_stride, _y_dense_g)
 
-        if len(st._cmi_cands) >= 2:
+        if st._fe_acceptance == "conditional_mi" and len(st._cmi_cands) >= 2:
             _retain = float(getattr(self, "fe_engineered_cmi_retain_frac", 0.15))
             _escape = float(getattr(self, "fe_engineered_cmi_significance_escape_margin", 3.0))
             _cmi_max_cands = int(getattr(self, "fe_engineered_cmi_max_candidates", 64))
