@@ -9,6 +9,7 @@ sequential sums).
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Optional
 
 import numpy as np
@@ -57,15 +58,17 @@ extern "C" __global__ void ksg_prepare(const {REAL}* __restrict__ xd, const long
 }
 """
 _MODULES: dict = {}
+_MODULES_LOCK = threading.Lock()
 
 
 def _module(real: Any) -> RawModuleCache:
     """The compiled module for the element type ``real`` of the input block."""
     key = ctype_of(real)
-    mod = _MODULES.get(key)
-    if mod is None:
-        mod = _MODULES[key] = RawModuleCache(render(_SRC, real=real))
-    return mod
+    with _MODULES_LOCK:
+        mod = _MODULES.get(key)
+        if mod is None:
+            mod = _MODULES[key] = RawModuleCache(render(_SRC, real=real))
+        return mod
 
 
 def kernel(cp: Any, real: Any = np.float32) -> Any:

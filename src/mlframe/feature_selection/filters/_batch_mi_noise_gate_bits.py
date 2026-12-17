@@ -197,6 +197,7 @@ extern "C" __global__ void colmax_multi(const unsigned long long* __restrict__ p
 // bin a word: 100000 rows, 180 columns of 10 bins were 2.8 million atomics on 1800 counters)
 extern "C" __global__ void pack_bins_multi_wpt(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ ld, const int* __restrict__ bstart, const int nb, const long long n,
                                                const int words, const int g0, const int kg, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
+    // coalescing-ok: the thread index is the COLUMN (kl -> col), so the lanes of a warp read adjacent columns of one batch row; ldb is the row step every lane takes together
     const int kl = blockIdx.x * blockDim.x + threadIdx.x;
     if (kl >= kg) return;
     const int g = g0 + kl;
@@ -331,7 +332,7 @@ extern "C" __global__ void colmax_rows_cap_vec(const unsigned long long* __restr
             #pragma unroll
             for (int k = 0; k < VPW; ++k) mk[k] = (int)c[k] > mk[k] ? (int)c[k] : mk[k];
         }
-        const int col0 = (int)((q_first * VPW) % w);
+        const int col0 = (int)((q_first * (long long)VPW) % w);
         #pragma unroll
         for (int k = 0; k < VPW; ++k) atomicMax(&smax[(col0 + k) % w], (unsigned int)mk[k] ^ 0x80000000u);
         for (long long e = q_end * VPW + t; e < e_end; e += S) atomicMax(&smax[e % w], (unsigned int)(int)disc[e] ^ 0x80000000u);

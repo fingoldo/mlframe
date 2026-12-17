@@ -138,6 +138,7 @@ void analytic_obs_mi_bins_i8_split_once(const signed char* __restrict__ codes, c
                                         const int Kx, const int Ky, const int tile, const {ACC} inv_n,
                                         {ACC}* __restrict__ mi_out, {ACC}* __restrict__ bins_out,
                                         const long long rows_per_split, int* __restrict__ hist, unsigned int* __restrict__ arrivals) {
+    // coalescing-ok: as analytic_obs_mi_bins_i8: the lanes are `tile` adjacent columns of one row (codes[i * K + col], consecutive bytes); the strided term is the row-group step
     extern __shared__ int sh[];                       // (tile, Kx*Ky) joint histograms
     __shared__ int s_last;
     const int M = Kx * Ky;

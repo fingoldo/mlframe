@@ -13,6 +13,7 @@ import threading
 from typing import Any, Optional
 
 import numpy as np
+from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._column_bounds_gpu import sm_count
 
@@ -85,8 +86,10 @@ def code_range(cp: Any, a: Any) -> "Optional[tuple[int, int]]":
     if total == 0:
         return None
     out = cp.asarray(_SEED)
-    blocks = max(1, min(-(-total // (_THREADS * (16 // int(a.dtype.itemsize)))), _BLOCKS_PER_SM * sm_count(cp)))
-    kernel(cp, a.dtype)((blocks,), (_THREADS,), (a, np.int64(total), out))
+    ker = kernel(cp, a.dtype)
+    threads = block_size_for(ker, max_width=_THREADS)  # grid-stride with a warp fold: any warp multiple up to the launch bound
+    blocks = max(1, min(-(-total // (threads * (16 // int(a.dtype.itemsize)))), _BLOCKS_PER_SM * sm_count(cp)))
+    ker((blocks,), (threads,), (a, np.int64(total), out))
     lo, hi = (int(v) for v in out.get())
     return lo, hi
 

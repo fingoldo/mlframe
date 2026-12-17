@@ -116,7 +116,7 @@ def _launch_radix_f32_v4(cp, data_cm, n: int, K: int, ranks_g, R: int, osv, thre
         return False
 
 
-def launch_radix_f32_select(cp, data_cm, n: int, K: int, ranks_g, R: int, osv, threads: int, shmem: int) -> None:
+def launch_radix_f32_select(cp: Any, data_cm: Any, n: int, K: int, ranks_g: Any, R: int, osv: Any, threads: int, shmem: int) -> None:
     """The ``(R, K)`` f32 order statistics of the ``(K, n)`` column-major ``data_cm`` into ``osv``: the compaction kernel (``v5``) where the per-host variant is ``v5``
     and its scratch fits the VRAM, else the dispatched one-block-a-column kernel (``v3`` / ``bsearch`` / ``linear``). Every f32 select of the package goes through here,
     so the variant the KTC sweep forces is the kernel that runs. At 100000 rows, 1000 columns and 38 ranks: 24.4 ms against 55.5 (v3) and 96.8 (bsearch)."""

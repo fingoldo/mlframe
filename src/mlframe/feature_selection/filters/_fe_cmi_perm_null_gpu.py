@@ -130,7 +130,7 @@ def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, f
         # one launch ranks the unsorted values in shared memory for the two order statistics and sums them for the mean: the sort (a copy, a radix sort and two device copies), the mean and
         # the join of the three values were seven device operations before the read
         packed = cp.empty(3, dtype=cp.float64)  # Intentional float64: the floor and the mean are read back as double scalars
-        kernel_floor_mean(cp, flat.dtype.type)((1,), (256,), (flat, np.int64(m), np.int64(lo), np.int64(hi), packed))
+        kernel_floor_mean(cp, flat.dtype.type)((1,), (256,), (flat, np.int64(m), np.int64(lo), np.int64(hi), packed))  # launch-ok: red[256] and its sum tree are sized by the block
         packed = cp.asnumpy(packed)
         return float(packed[0]) + (float(packed[1]) - float(packed[0])) * frac, float(packed[2])
     vs = device_sort(flat)

@@ -205,12 +205,22 @@ def test_con21_baseline_cache_rejects_id_recycle_with_different_frame():
     from mlframe.training.baselines import _dummy_baseline_compute as dbc
     from collections import OrderedDict
 
-    X = pl.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
-    dbc._TO_PANDAS_BASELINE_CACHE = OrderedDict()
-    # Plant a stale entry under id(X) with a MISMATCHED signature (different cols).
-    dbc._TO_PANDAS_BASELINE_CACHE[id(X)] = (("wrong", "cols"), X.shape, "STALE_VIEW")
+    import weakref
 
-    out = dbc._to_pandas_for_baseline(X)
-    # The mismatch must be detected -> a fresh real pandas view, never the planted "STALE_VIEW".
-    assert out is not None and not isinstance(out, str)
-    dbc._TO_PANDAS_BASELINE_CACHE = None
+    X = pl.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
+    other = pl.DataFrame({"a": [5.0, 6.0], "b": [7.0, 8.0]})
+    try:
+        dbc._TO_PANDAS_BASELINE_CACHE = OrderedDict()
+        # Entries are (cols, shape, view, weakref to the frame). A stale entry under id(X) with a MISMATCHED signature (different cols) but X's own reference:
+        dbc._TO_PANDAS_BASELINE_CACHE[id(X)] = (("wrong", "cols"), X.shape, "STALE_VIEW", weakref.ref(X))
+        out = dbc._to_pandas_for_baseline(X)
+        # The mismatch must be detected -> a fresh real pandas view, never the planted "STALE_VIEW".
+        assert out is not None and not isinstance(out, str)
+        assert list(out["a"]) == [1.0, 2.0]
+        # The id() recycled onto X from another frame of the same schema and shape: the signature matches, the reference does not.
+        dbc._TO_PANDAS_BASELINE_CACHE[id(X)] = (tuple(X.columns), X.shape, "STALE_VIEW", weakref.ref(other))
+        out = dbc._to_pandas_for_baseline(X)
+        assert out is not None and not isinstance(out, str)
+        assert list(out["a"]) == [1.0, 2.0]
+    finally:
+        dbc._TO_PANDAS_BASELINE_CACHE = None

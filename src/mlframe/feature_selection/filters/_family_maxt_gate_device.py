@@ -131,8 +131,10 @@ def px_stats(cp: Any, px: Any, table: Any, ca: Any, occ: Any) -> None:
     k, cap = int(px.shape[0]), int(px.shape[1])
     if k == 0:
         return
-    grid = (k * 32 + _PX_STATS_THREADS - 1) // _PX_STATS_THREADS
-    kernel_px_stats_warp(cp, table.dtype)((grid,), (_PX_STATS_THREADS,), (px, table, np.int32(k), np.int32(cap), ca, occ))
+    ker = kernel_px_stats_warp(cp, table.dtype)
+    threads = block_size_for(ker, max_width=_PX_STATS_THREADS, work_items=k * 32)  # a warp a row: any warp multiple up to the launch bound
+    grid = (k * 32 + threads - 1) // threads
+    ker((grid,), (threads,), (px, table, np.int32(k), np.int32(cap), ca, occ))
 
 
 def _upload_limit_bytes(cp: Any) -> int:
@@ -369,11 +371,105 @@ def _colmax_cap_on() -> bool:
     return os.environ.get("MLFRAME_COLMAX_CAP", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def _family_level_counts(cp: Any, parts: "list", layout: Any, n: int, k_total: int, n_y: int) -> "tuple[list, Any, Any]":
+    """``(parts, n_x, cap_dev)``: the batches (made contiguous when there is no multi-batch layout), the per-column level counts ``n_x`` (int64, max code + 1) and, from the
+    one-launch row-split route, their maximum on the device (``None`` otherwise)."""
+    cap_dev = None
+    if layout is None:
+        parts = [d if d.flags.c_contiguous else cp.ascontiguousarray(d) for d in parts]  # the per-batch kernels read a contiguous matrix
+    if layout is not None:
+        # one launch scans every column of every batch in place (a launch, a copy and a Python call per batch before: 101545 maxima in a default fit)
+        from ._batch_mi_noise_gate_bits import _pack_module as _pm
+
+        _c_type, _ptrs, _ld, _bstart, _widths = layout
+        n_x = cp.empty(k_total, dtype=cp.int64)
+        if _colmax_cap_on():
+            # the level counts and their maximum from one launch (the cap below then needs no reduction of its own)
+            from ._column_bounds_gpu import sm_count
+            from ._zeroed_workspace import zeroed_workspace
+
+            _mod = _pm(cp, 1, n_y, _c_type)
+            cap_dev = cp.empty(1, dtype=cp.int64)
+            # row chunks: about 64 blocks an SM over all batches, at least 512 rows a block (100000 x 180 int8 in 30 batches: 4 an SM 1439 us, 16 852 us, 64 750 us)
+            _chunks = max(1, min(-(-n // 512), -(-64 * sm_count(cp) // len(parts))))
+            _chunk = (-(-n // _chunks) + 3) // 4 * 4  # a multiple of 4 rows: the word reads of a contiguous batch start on a 4-byte boundary
+            _ws = zeroed_workspace(cp, "colmax_rows_cap", k_total + 1, np.uint32)
+            _grid = (-(-n // _chunk), len(parts))
+            _vec = _mod.get_function("colmax_rows_cap_vec")
+            _vblk = block_size_for(_vec, work_items=n * k_total)
+            _item = int(parts[0].dtype.itemsize)
+            if _item <= 2 and all(
+                1 <= int(d.shape[1]) <= _vblk and int(d.strides[0]) == int(d.shape[1]) * _item and int(d.strides[1]) == _item and int(d.data.ptr) % 4 == 0 for d in parts
+            ):
+                # every batch is a contiguous block of 1- or 2-byte codes on a word boundary: read a 4-byte word a lane (3.1x on 30 int8 batches, 1.8x on int16)
+                _vec(_grid, (_vblk,), (_ptrs, _bstart, np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
+            else:
+                _colmax = _mod.get_function("colmax_rows_cap")
+                _blk = block_size_for(_colmax, work_items=n * k_total)
+                _colmax(_grid, (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
+        else:
+            _colmax = _pm(cp, 1, n_y, _c_type).get_function("colmax_multi")
+            _blk = block_size_for(_colmax, work_items=k_total)
+            _colmax(((k_total + _blk - 1) // _blk,), (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), n_x))
+    else:
+        # per-column level counts: one maximum per batch, then ONE widening and ONE increment over the concatenated vector (the per-batch ``+ 1`` and ``astype`` were two more launches per batch);
+        # widening before the increment also keeps an int8 maximum of 127 from wrapping to -128
+        n_x = cp.concatenate([d.max(axis=0) for d in parts]).astype(cp.int64) + 1 if k_total else cp.zeros(0, dtype=cp.int64)
+    return parts, n_x, cap_dev
+
+
+def _pack_family_group(cp: Any, parts: "list", layout: Any, starts: np.ndarray, cap: int, n_y: int, n: int, words: int, g0: int, g1: int) -> "tuple[Any, Any]":
+    """``(bits, px)`` of the family's columns ``g0:g1``: their ``(cap, words, kg)`` bit sets and ``(kg, cap)`` level counts, packed in one launch over every batch (``layout``)
+    or a launch per batch it touches."""
+    from ._batch_mi_noise_gate_bits import _C_TYPES, _pack_module, pack_tiles
+
+    kg = g1 - g0
+    bits = cp.empty((cap, words, kg), dtype=cp.uint64)
+    px = cp.zeros((kg, cap), dtype=cp.int64)
+    if layout is not None:
+        # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
+        _wpt = _PACK_WPT if _pack_wpt_on() else 1  # words a thread packs (the bin counts reach px once per WPT words)
+        for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
+            _pack_multi = _pack_module(cp, cap, n_y, layout[0], _b0, _capt).get_function("pack_bins_multi_wpt" if _wpt > 1 else "pack_bins_multi")
+            _bb = block_size_for(_pack_multi, work_items=kg)
+            _pack_multi(
+                ((kg + _bb - 1) // _bb, -(-words // _wpt)),
+                (_bb,),
+                (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
+            )
+    else:
+        for codes, p0, p1 in zip(parts, starts[:-1], starts[1:]):
+            lo, hi = max(g0, int(p0)), min(g1, int(p1))
+            if lo >= hi:
+                continue
+            width = hi - lo
+            for _b0, _capt in pack_tiles(cap):
+                pack_bins = _pack_module(cp, cap, n_y, _C_TYPES[codes.dtype], _b0, _capt).get_function("pack_bins")
+                bins_block = block_size_for(pack_bins, work_items=width)
+                pack_bins(
+                    ((width + bins_block - 1) // bins_block, words),
+                    (bins_block,),
+                    (
+                        codes,
+                        np.int64(n),
+                        np.int32(codes.shape[1]),
+                        np.int32(lo - int(p0)),
+                        np.int32(width),
+                        np.int32(words),
+                        np.int32(kg),
+                        np.int32(lo - g0),
+                        bits,
+                        px,
+                    ),
+                )
+    return bits, px
+
+
 class _FamilyOnDevice:
     """The column bit sets of one family on the device, with the observed-MI and null-maximum evaluations over them."""
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
-        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module, pack_tiles
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS
         from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
@@ -388,47 +484,7 @@ class _FamilyOnDevice:
         k_total = int(sum(int(d.shape[1]) for d in parts))
         self.n, self.k_total = n, k_total
         layout = _multi_layout(cp, parts, n) if n > 0 and k_total > 0 else None
-        cap_dev = None
-        if layout is None:
-            parts = [d if d.flags.c_contiguous else cp.ascontiguousarray(d) for d in parts]  # the per-batch kernels read a contiguous matrix
-        if layout is not None:
-            # one launch scans every column of every batch in place (a launch, a copy and a Python call per batch before: 101545 maxima in a default fit)
-            from ._batch_mi_noise_gate_bits import _pack_module as _pm
-
-            _c_type, _ptrs, _ld, _bstart, _widths = layout
-            n_x = cp.empty(k_total, dtype=cp.int64)
-            if _colmax_cap_on():
-                # the level counts and their maximum from one launch (the cap below then needs no reduction of its own)
-                from ._column_bounds_gpu import sm_count
-                from ._zeroed_workspace import zeroed_workspace
-
-                _mod = _pm(cp, 1, self.n_y, _c_type)
-                cap_dev = cp.empty(1, dtype=cp.int64)
-                # row chunks: about 64 blocks an SM over all batches, at least 512 rows a block (100000 x 180 int8 in 30 batches: 4 an SM 1439 us, 16 852 us, 64 750 us)
-                _chunks = max(1, min(-(-n // 512), -(-64 * sm_count(cp) // len(parts))))
-                _chunk = (-(-n // _chunks) + 3) // 4 * 4  # a multiple of 4 rows: the word reads of a contiguous batch start on a 4-byte boundary
-                _ws = zeroed_workspace(cp, "colmax_rows_cap", k_total + 1, np.uint32)
-                _grid = (-(-n // _chunk), len(parts))
-                _vec = _mod.get_function("colmax_rows_cap_vec")
-                _vblk = block_size_for(_vec, work_items=n * k_total)
-                _item = int(parts[0].dtype.itemsize)
-                if _item <= 2 and all(
-                    1 <= int(d.shape[1]) <= _vblk and int(d.strides[0]) == int(d.shape[1]) * _item and int(d.strides[1]) == _item and int(d.data.ptr) % 4 == 0 for d in parts
-                ):
-                    # every batch is a contiguous block of 1- or 2-byte codes on a word boundary: read a 4-byte word a lane (3.1x on 30 int8 batches, 1.8x on int16)
-                    _vec(_grid, (_vblk,), (_ptrs, _bstart, np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
-                else:
-                    _colmax = _mod.get_function("colmax_rows_cap")
-                    _blk = block_size_for(_colmax, work_items=n * k_total)
-                    _colmax(_grid, (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), np.int64(_chunk), n_x, _ws, cap_dev))
-            else:
-                _colmax = _pm(cp, 1, self.n_y, _c_type).get_function("colmax_multi")
-                _blk = block_size_for(_colmax, work_items=k_total)
-                _colmax(((k_total + _blk - 1) // _blk,), (_blk,), (_ptrs, _ld, _bstart, np.int32(len(parts)), np.int64(n), np.int32(k_total), n_x))
-        else:
-            # per-column level counts: one maximum per batch, then ONE widening and ONE increment over the concatenated vector (the per-batch ``+ 1`` and ``astype`` were two more launches per batch);
-            # widening before the increment also keeps an int8 maximum of 127 from wrapping to -128
-            n_x = cp.concatenate([d.max(axis=0) for d in parts]).astype(cp.int64) + 1 if k_total else cp.zeros(0, dtype=cp.int64)
+        parts, n_x, cap_dev = _family_level_counts(cp, parts, layout, n, k_total, self.n_y)
         # The host needs only the largest level count (the bit-set depth): one scalar crosses the bus, not the per-column vector (the same vector was copied once per family).
         cap = (int(cap_dev.get()[0]) if cap_dev is not None else int(n_x.max())) if k_total else 0
         words = (n + 63) // 64
@@ -452,44 +508,7 @@ class _FamilyOnDevice:
         for g0 in range(0, k_total, group):
             g1 = min(g0 + group, k_total)
             kg = g1 - g0
-            bits = cp.empty((cap, words, kg), dtype=cp.uint64)
-            px = cp.zeros((kg, cap), dtype=cp.int64)
-            if layout is not None:
-                # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
-                _wpt = _PACK_WPT if _pack_wpt_on() else 1  # words a thread packs (the bin counts reach px once per WPT words)
-                for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
-                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi_wpt" if _wpt > 1 else "pack_bins_multi")
-                    _bb = block_size_for(_pack_multi, work_items=kg)
-                    _pack_multi(
-                        ((kg + _bb - 1) // _bb, -(-words // _wpt)),
-                        (_bb,),
-                        (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
-                    )
-            else:
-                for codes, p0, p1 in zip(parts, starts[:-1], starts[1:]):
-                    lo, hi = max(g0, int(p0)), min(g1, int(p1))
-                    if lo >= hi:
-                        continue
-                    width = hi - lo
-                    for _b0, _capt in pack_tiles(cap):
-                        pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype], _b0, _capt).get_function("pack_bins")
-                        bins_block = block_size_for(pack_bins, work_items=width)
-                        pack_bins(
-                            ((width + bins_block - 1) // bins_block, words),
-                            (bins_block,),
-                            (
-                                codes,
-                                np.int64(n),
-                                np.int32(codes.shape[1]),
-                                np.int32(lo - int(p0)),
-                                np.int32(width),
-                                np.int32(words),
-                                np.int32(kg),
-                                np.int32(lo - g0),
-                                bits,
-                                px,
-                            ),
-                        )
+            bits, px = _pack_family_group(cp, parts, layout, starts, cap, self.n_y, n, words, g0, g1)
             c_a = cp.empty(kg, dtype=self.table.dtype)
             px_c = cp.ascontiguousarray(px, dtype=cp.int64)
             if _px_stats_warp_on():

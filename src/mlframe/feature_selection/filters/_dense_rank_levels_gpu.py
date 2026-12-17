@@ -137,7 +137,7 @@ _MODULES: dict = {}
 #: Epochs a stream's state tells apart (22 bits of a status word); on the wrap the state is zeroed once.
 _EPOCHS = 1 << 22
 _STATES: dict = {}
-_STATE_LOCK = threading.Lock()
+_STATE_LOCK = threading.RLock()  # reentrant: _stream_state takes it again under the launcher's hold
 
 
 def _epoch_on() -> bool:
@@ -150,14 +150,15 @@ def _stream_state(cp: Any, slots: int) -> dict:
     from reading the base and the epoch until its launch is queued, so the launches of a stream take their tickets in the order they were given their bases. A grown table is
     a new zeroed one (its old statuses would carry valid-looking epochs of nothing). The memory is a direct device allocation, not a pool chunk (it outlives any stage's pool)."""
     key = (int(cp.cuda.Device().id), int(cp.cuda.get_current_stream().ptr))
-    ws = _STATES.get(key)
-    if ws is None or int(ws["state"].shape[0]) < slots:
-        cap = max(int(slots), 1024, 2 * int(ws["state"].shape[0]) if ws is not None else 0)
-        mem = cp.cuda.Memory((cap + 1) * 8)
-        whole = cp.ndarray((cap + 1,), dtype=cp.uint64, memptr=cp.cuda.MemoryPointer(mem, 0))
-        whole.fill(0)
-        ws = _STATES[key] = {"state": whole[:cap], "ticket": whole[cap:], "base": 0, "epoch": 0}
-    return ws
+    with _STATE_LOCK:  # reentrant: the launcher holds it across this call and its launch
+        ws = _STATES.get(key)
+        if ws is None or int(ws["state"].shape[0]) < slots:
+            cap = max(int(slots), 1024, 2 * int(ws["state"].shape[0]) if ws is not None else 0)
+            mem = cp.cuda.Memory((cap + 1) * 8)
+            whole = cp.ndarray((cap + 1,), dtype=cp.uint64, memptr=cp.cuda.MemoryPointer(mem, 0))
+            whole.fill(0)
+            ws = _STATES[key] = {"state": whole[:cap], "ticket": whole[cap:], "base": 0, "epoch": 0}
+        return ws
 
 
 def _items_for(rows: int) -> int:
@@ -214,13 +215,13 @@ def dense_rank_levels(cp: Any, v: Any, order: Any, out: Any, count: Any, nonfini
             if epoch >= _EPOCHS:
                 ws["state"].fill(0)  # every status of the stream back to unpublished before the epochs wrap
                 epoch = 1
-            ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), ws["state"], ws["ticket"], np.uint64(ws["base"]), np.uint64(epoch << 40), out, count, nonfinite))
+            ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), ws["state"], ws["ticket"], np.uint64(ws["base"]), np.uint64(epoch << 40), out, count, nonfinite))  # launch-ok: THREADS is compiled in (the s_warp array and the warp-0 prefix)
             ws["epoch"], ws["base"] = epoch, ws["base"] + rows * tiles  # only after the launch was queued: a refused launch took no tickets
         return
     state = cp.zeros(rows * tiles + 1 + (rows if nonfinite is None else 0), dtype=cp.uint64)  # the tile statuses, the ticket counter and the unkept flags: one memset
     if nonfinite is None:
         nonfinite = state[rows * tiles + 1 :].view(cp.int64)
-    ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), state, state[rows * tiles : rows * tiles + 1], np.uint64(0), np.uint64(0), out, count, nonfinite))
+    ker((rows * tiles,), (_THREADS,), (v, order, np.int64(n), np.int32(tiles), state, state[rows * tiles : rows * tiles + 1], np.uint64(0), np.uint64(0), out, count, nonfinite))  # launch-ok: THREADS is compiled in (the s_warp array and the warp-0 prefix)
 
 
 def dense_renumber(cp: Any, keys: Any, order: Any) -> "Optional[Tuple[Any, Any]]":

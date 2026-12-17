@@ -173,6 +173,7 @@ extern "C" __global__ void hat_fold_solve_arrow(const {ACC}* __restrict__ moment
     __syncthreads();
     const int f = threadIdx.x;
     if (f >= nf) return;
+    // coalescing-ok: one block, a thread per fold (nf of them, about 5) reading its own (2 + 4k)-long moment row once, after the coalesced fold sums above; L2-resident and off the time
     const {ACC}* m = moments + (long long)f * stride;  // the held-out fold, subtracted
     {ACC}* dg = sh + stride + (long long)f * 4 * k;
     {ACC}* up = dg + k;

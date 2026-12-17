@@ -199,67 +199,79 @@ def _batched_abs_corr(chunk_state, transformed_vars, buf_cols, y, y_finite):
         return None
 
 
-def _score_one_pair_step2_def_resolve_col(final_transformed_vals, chunk_state, transformed_vars):
-    """Step 2 of _score_one_pair: lines starting at ``def _resolve_col(_buf_col):``."""
+def _pair_host_col(final_transformed_vals, chunk_state, transformed_vars, _buf_col):
+    """Continuous candidate column ``_buf_col`` for the intermediate (subsample) scoring reads. Reads the filled chunk buffer when present; on the DEFERRED-float GPU
+    path the buffer is unfilled, so RE-MATERIALISE the column on the GPU via ``_fe_materialise_block_gpu`` - the SAME kernel that filled the bulk buffer, so the
+    bytes are BIT-IDENTICAL (no cupy-vs-numpy ULP shift). The operand table is uploaded ONCE per chunk and cached; resolved columns are cached per buf_col (a column
+    may be read several times). Returns a host float32 (n,) array, nan_to_num'd exactly as the bulk materialise (the kernel scrubs inline + we nan_to_num the D2H
+    copy)."""
+    if final_transformed_vals is not None:
+        return final_transformed_vals[:, _buf_col]
+    _cached = chunk_state["resolved_cols"].get(_buf_col)
+    if _cached is not None:
+        return _cached
+    import cupy as cp
+    from mlframe.feature_selection.filters._gpu_resident_fe import _fe_materialise_block_gpu, _resident_operand_table
 
-    def _resolve_col(_buf_col):
-        """Continuous candidate column ``_buf_col`` for the intermediate (subsample) scoring reads. Reads the filled chunk buffer when present; on the DEFERRED-float GPU
-        path the buffer is unfilled, so RE-MATERIALISE the column on the GPU via ``_fe_materialise_block_gpu`` - the SAME kernel that filled the bulk buffer, so the
-        bytes are BIT-IDENTICAL (no cupy-vs-numpy ULP shift). The operand table is uploaded ONCE per chunk and cached; resolved columns are cached per buf_col (a column
-        may be read several times). Returns a host float32 (n,) array, nan_to_num'd exactly as the bulk materialise (the kernel scrubs inline + we nan_to_num the D2H
-        copy)."""
-        if final_transformed_vals is not None:
-            return final_transformed_vals[:, _buf_col]
-        _cached = chunk_state["resolved_cols"].get(_buf_col)
-        if _cached is not None:
-            return _cached
+    if chunk_state["tv_gpu"] is None:
+        # per-step weakref-cached operand table (shared with gpu_materialise) -> one H2D/step
+        chunk_state["tv_gpu"] = _resident_operand_table(cp, transformed_vars)
+    _a, _b, _ops = chunk_state["defer_meta"]
+    _cand = _fe_materialise_block_gpu(
+        chunk_state["tv_gpu"],
+        _a[_buf_col : _buf_col + 1],
+        _b[_buf_col : _buf_col + 1],
+        _ops[_buf_col : _buf_col + 1],
+    )
+    _col = np.ascontiguousarray(cp.asnumpy(_cand)[:, 0])
+    scrub_nonfinite(_col)
+    chunk_state["resolved_cols"][_buf_col] = _col
+    del _cand
+    return _col
+
+
+def _pair_device_col(final_transformed_vals, chunk_state, transformed_vars, _buf_col):
+    """Candidate column ``_buf_col`` as a float32 DEVICE array (same kernel and bytes as ``_pair_host_col``, no copy back), or ``None`` when the
+    column is host-resident or the device path faults."""
+    if final_transformed_vals is not None:
+        return None
+    try:
         import cupy as cp
         from mlframe.feature_selection.filters._gpu_resident_fe import _fe_materialise_block_gpu, _resident_operand_table
 
         if chunk_state["tv_gpu"] is None:
-            # per-step weakref-cached operand table (shared with gpu_materialise) -> one H2D/step
             chunk_state["tv_gpu"] = _resident_operand_table(cp, transformed_vars)
-        _a, _b, _ops = chunk_state["defer_meta"]
-        _cand = _fe_materialise_block_gpu(
-            chunk_state["tv_gpu"],
-            _a[_buf_col : _buf_col + 1],
-            _b[_buf_col : _buf_col + 1],
-            _ops[_buf_col : _buf_col + 1],
-        )
-        _col = np.ascontiguousarray(cp.asnumpy(_cand)[:, 0])
-        scrub_nonfinite(_col)
-        chunk_state["resolved_cols"][_buf_col] = _col
-        del _cand
-        return _col
+        _meta = chunk_state["defer_meta"]
+        # the three index arrays of the chunk cross the bus once, not once per candidate column (0.42 -> 0.31 ms a column, 100000 rows)
+        if chunk_state.get("defer_meta_dev_src") is not _meta:
+            chunk_state["defer_meta_dev"] = (cp.asarray(_meta[0]), cp.asarray(_meta[1]), cp.asarray(_meta[2]))
+            chunk_state["defer_meta_dev_src"] = _meta
+        _a, _b, _ops = chunk_state["defer_meta_dev"]
+        return _fe_materialise_block_gpu(chunk_state["tv_gpu"], _a[_buf_col : _buf_col + 1], _b[_buf_col : _buf_col + 1], _ops[_buf_col : _buf_col + 1])[:, 0]
+    except Exception as e:
+        logger.warning("device candidate column failed, falling back to the host column: %s", e)
+        return None
+
+
+def _score_one_pair_step2_def_resolve_col(final_transformed_vals, chunk_state, transformed_vars):
+    """Step 2 of _score_one_pair: the chunk's column resolver (:func:`_pair_host_col`) with its optional device capabilities attached."""
+
+    def _resolve_col(_buf_col):
+        """The host column ``_buf_col`` of the chunk (see :func:`_pair_host_col`)."""
+        return _pair_host_col(final_transformed_vals, chunk_state, transformed_vars, _buf_col)
 
     def _device_col(_buf_col):
-        """Candidate column ``_buf_col`` as a float32 DEVICE array (same kernel and bytes as ``_resolve_col``, no copy back), or ``None`` when the
-        column is host-resident or the device path faults."""
-        if final_transformed_vals is not None:
-            return None
-        try:
-            import cupy as cp
-            from mlframe.feature_selection.filters._gpu_resident_fe import _fe_materialise_block_gpu, _resident_operand_table
+        """The device column ``_buf_col`` of the chunk, or ``None`` (see :func:`_pair_device_col`)."""
+        return _pair_device_col(final_transformed_vals, chunk_state, transformed_vars, _buf_col)
 
-            if chunk_state["tv_gpu"] is None:
-                chunk_state["tv_gpu"] = _resident_operand_table(cp, transformed_vars)
-            _meta = chunk_state["defer_meta"]
-            # the three index arrays of the chunk cross the bus once, not once per candidate column (0.42 -> 0.31 ms a column, 100000 rows)
-            if chunk_state.get("defer_meta_dev_src") is not _meta:
-                chunk_state["defer_meta_dev"] = (cp.asarray(_meta[0]), cp.asarray(_meta[1]), cp.asarray(_meta[2]))
-                chunk_state["defer_meta_dev_src"] = _meta
-            _a, _b, _ops = chunk_state["defer_meta_dev"]
-            return _fe_materialise_block_gpu(chunk_state["tv_gpu"], _a[_buf_col : _buf_col + 1], _b[_buf_col : _buf_col + 1], _ops[_buf_col : _buf_col + 1])[
-                :, 0
-            ]
-        except Exception as e:
-            logger.warning("device candidate column failed, falling back to the host column: %s", e)
-            return None
+    def _on_host(_buf_col):
+        """Whether column ``_buf_col`` is on the host already (the chunk buffer, or a copy an earlier reader made)."""
+        return final_transformed_vals is not None or chunk_state["resolved_cols"].get(_buf_col) is not None
 
     def _abs_corr(_buf_col, _y, _y_finite):
         """|corr(y)| of candidate column ``_buf_col`` computed ON the device (only the scalar crosses to the host), or ``None`` when the column is
         already on the host or the device path faults (the caller then reads ``_resolve_col``)."""
-        if final_transformed_vals is not None or chunk_state["resolved_cols"].get(_buf_col) is not None:
+        if _on_host(_buf_col):
             return None
         from ._pairs_abs_corr_gpu import abs_corr_or_none
 
@@ -272,14 +284,11 @@ def _score_one_pair_step2_def_resolve_col(final_transformed_vals, chunk_state, t
             return None
         return _batched_abs_corr(chunk_state, transformed_vars, _buf_cols, _y, _y_finite)
 
-    _resolve_col.abs_corr = _abs_corr  # type: ignore[attr-defined]
-
     def _device_col_unless_host(_buf_col):
-        """The device column for a reader that can work on the device, or ``None`` when the column is on the host already (the chunk buffer, or a copy an earlier reader made)."""
-        if final_transformed_vals is not None or chunk_state["resolved_cols"].get(_buf_col) is not None:
-            return None
-        return _device_col(_buf_col)
+        """The device column for a reader that can work on the device, or ``None`` when the column is on the host already."""
+        return None if _on_host(_buf_col) else _device_col(_buf_col)
 
+    _resolve_col.abs_corr = _abs_corr  # type: ignore[attr-defined]
     _resolve_col.device_col = _device_col_unless_host  # type: ignore[attr-defined]
     _resolve_col.abs_corr_many = _abs_corr_many  # type: ignore[attr-defined]  # optional capabilities probed with getattr by the emit step
     _resolve_col.device = _device_col  # type: ignore[attr-defined]

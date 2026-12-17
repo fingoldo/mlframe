@@ -5,9 +5,7 @@ import numpy as np
 import pytest
 
 cp = pytest.importorskip("cupy")
-try:
-    cp.cuda.runtime.getDeviceCount()
-except Exception:  # pragma: no cover - no device
+if cp.cuda.runtime.getDeviceCount() < 1:  # pragma: no cover - no device
     pytest.skip("no CUDA device", allow_module_level=True)
 
 from mlframe.feature_selection.filters import _cell_moments_kernel as mod
@@ -48,7 +46,7 @@ def test_moments_match_numpy_and_means_are_the_division(n, nf, nc, once, monkeyp
     monkeypatch.setenv("MLFRAME_FOLD_SUMS_ONCE", once)
     codes, v, fin, fold = _inputs(n + nf + nc, n, nf, nc)
     out = mod.fold_cell_moments(cp, cp.asarray(codes), cp.asarray(v), cp.asarray(fin), cp.asarray(fold), nf, nc)
-    assert out is not None
+    assert len(out) == 5  # counts, means and the three central moments
     cnt, mean, cm2, cm3, cm4 = (cp.asnumpy(a) for a in out)
     s1 = cp.asnumpy(out[0].base[1])  # the sums table of the first pass (the row after the counts in the one zeroed buffer)
     np.testing.assert_array_equal(mean, s1 / np.maximum(cnt, 1.0))

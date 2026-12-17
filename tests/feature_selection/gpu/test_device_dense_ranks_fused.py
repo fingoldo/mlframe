@@ -4,9 +4,7 @@ import numpy as np
 import pytest
 
 cp = pytest.importorskip("cupy")
-try:
-    cp.cuda.runtime.getDeviceCount()
-except Exception:  # pragma: no cover - no device
+if cp.cuda.runtime.getDeviceCount() < 1:  # pragma: no cover - no device
     pytest.skip("no CUDA device", allow_module_level=True)
 
 from mlframe.feature_selection.filters import _bootstrap_rank_mi_tied_gpu as mod
@@ -74,10 +72,13 @@ def test_the_fused_kernels_run(monkeypatch, fused):
     monkeypatch.setattr(D, "dense_rank_levels", one_launch)
     if not fused:
         monkeypatch.setattr(D, "supports", lambda v, order: False)
-    monkeypatch.setattr(cp, "take_along_axis", lambda *a, **k: pytest.fail("sorted copy taken"))
     dev = cp.asarray(np.random.default_rng(0).standard_normal((300, 40)).astype(np.float32))
-    mod.device_dense_ranks(cp, dev)
+    want = _chain(dev)[0]  # the reference takes the sorted copy the ranks must not: formed before the copy is forbidden
+    monkeypatch.setattr(cp, "take_along_axis", lambda *a, **k: pytest.fail("sorted copy taken"))
+    rk, _, _ = mod.device_dense_ranks(cp, dev)
     blocks = -(-40 // mod._RANK_SUB_BLOCK)
+    assert calls  # a kernel ran on either route
+    np.testing.assert_array_equal(cp.asnumpy(rk), want)
     if fused:
         assert calls == ["fused"] * blocks
     else:

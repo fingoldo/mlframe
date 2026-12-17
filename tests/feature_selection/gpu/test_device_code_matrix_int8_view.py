@@ -4,9 +4,7 @@ import numpy as np
 import pytest
 
 cp = pytest.importorskip("cupy")
-try:
-    cp.cuda.runtime.getDeviceCount()
-except Exception:  # pragma: no cover - no device
+if cp.cuda.runtime.getDeviceCount() < 1:  # pragma: no cover - no device
     pytest.skip("no CUDA device", allow_module_level=True)
 
 from mlframe.feature_selection.filters._fe_batched_mi import _device_code_matrix, batched_cmi_gpu

@@ -217,7 +217,7 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         # the references go up once, with their joint code with y, in chunks that fit beside a block of candidates: a chunk of references stays on the device while every block of candidates passes it (the candidate
         # blocks are bytes, so one more upload of them per chunk costs far less than one upload of every reference per block)
         n_refs = len(sel_bins)
-        per_chunk = max(1, min(n_refs, (int(device_room(cp)) // 4) // max(1, 2 * n * 8)))
+        per_chunk = max(1, min(n_refs, (int(device_room(cp)) // 4) // max(1, 2 * n * 8)))  # share-ok: the chunk (z and y-joint codes, 16 bytes a row a reference) stays resident while every candidate block runs its CMI against it, and those temporaries are not itemised; a quarter of the room leaves them the rest
         held_x = None  # the candidate codes when they form ONE block: they go up once, not once per chunk of references
         for r0 in range(0, n_refs, per_chunk):
             r1 = min(n_refs, r0 + per_chunk)

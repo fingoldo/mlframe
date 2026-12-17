@@ -134,7 +134,7 @@ def host_blocks(blocks: "list[Any]") -> "list[np.ndarray]":
 
 
 _DESIGN_MEMO: "collections.OrderedDict" = collections.OrderedDict()  # (content key) -> (q0, blocks): the target-free part of a partner design
-_DESIGN_MEMO_LOCK = threading.Lock()
+_DESIGN_MEMO_LOCK = threading.RLock()  # reentrant: _trim_residual_memo takes it again under its callers' hold
 #: Bytes of host memory the memo may hold. A count of 8 entries evicted a partner's design before the second dry run of the target-link choice asked for it again (28 forms x 2500 rows built and
 #: copied back twice in a strict fit); the designs are a few MB each.
 _DESIGN_MEMO_MAX_BYTES = 128 << 20  # the blocks are held on the card
@@ -167,11 +167,13 @@ def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, for
 
 
 def _trim_residual_memo() -> None:
-    """Drop the oldest host residuals while the memo holds more than ``_RESIDUAL_MEMO_MAX_BYTES`` (the newest one stays); the caller holds ``_DESIGN_MEMO_LOCK``."""
-    held = sum(int(v.nbytes) for v in _RESIDUAL_MEMO.values())
-    while len(_RESIDUAL_MEMO) > 1 and held > _RESIDUAL_MEMO_MAX_BYTES:
-        _, dropped = _RESIDUAL_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of (design, target); a miss recomputes the residual
-        held -= int(dropped.nbytes)
+    """Drop the oldest host residuals while the memo holds more than ``_RESIDUAL_MEMO_MAX_BYTES`` (the newest one stays); takes ``_DESIGN_MEMO_LOCK`` (reentrant: the callers hold it
+    already, so the insert and the trim are one step)."""
+    with _DESIGN_MEMO_LOCK:
+        held = sum(int(v.nbytes) for v in _RESIDUAL_MEMO.values())
+        while len(_RESIDUAL_MEMO) > 1 and held > _RESIDUAL_MEMO_MAX_BYTES:
+            _, dropped = _RESIDUAL_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of (design, target); a miss recomputes the residual
+            held -= int(dropped.nbytes)
 
 
 def _residual_key(design_key: tuple) -> tuple:

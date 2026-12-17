@@ -9,11 +9,16 @@ The array is read as 64-bit words and a tail of fewer than 8 bytes, or byte by b
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Optional
 
 import numpy as np
 
+from mlframe.utils.log_throttle import log_throttle
+
 from ._raw_module_cache import RawModuleCache
+
+logger = logging.getLogger(__name__)
 
 _THREADS = 256  # the shared reduction arrays are sized for it
 
@@ -60,7 +65,8 @@ def _grid(cp: Any, m: int) -> int:
     """Blocks for ``m`` words: enough to fill every SM a few times over, never more than the words need."""
     try:
         sms = int(cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["multiProcessorCount"])
-    except Exception:  # best-effort: an unreadable property gives a grid that still fills a small card
+    except Exception as exc:  # best-effort: an unreadable property gives a grid that still fills a small card
+        log_throttle(logger, "resident_content_key.sm_count", logging.WARNING, "device content key: SM count unreadable (%s: %s); hashing with a grid for 8 SMs", type(exc).__name__, exc)
         sms = 8
     return max(1, min((m + _THREADS - 1) // _THREADS, sms * 8))
 

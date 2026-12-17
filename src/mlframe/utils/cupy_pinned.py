@@ -22,6 +22,10 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
 
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.warning_filters import install_filter_once
@@ -31,6 +35,7 @@ logger = logging.getLogger(__name__)
 _CUDA_ERROR_MEMORY_ALLOCATION = 2
 _installed = False
 _install_lock = threading.Lock()
+_PINNED_POOL: list = []  # the pinned pool of the policy and of the explicit buffers (one entry once made)
 
 
 def _make_pool(pinned_memory):
@@ -58,7 +63,7 @@ def _install_locked() -> None:
         logger.debug("pinned policy not installed: %s", e)
         return
     cap = env_int("MLFRAME_PINNED_STAGING_MAX_MB", 0, minimum=0) << 20
-    pool = _make_pool(pinned_memory)
+    pool = _pool(pinned_memory)
 
     def _alloc(nbytes: int):
         """Pinned block from the pool, or the out-of-memory status that sends cupy to its synchronous pageable copy."""
@@ -76,4 +81,35 @@ def _install_locked() -> None:
     _installed = True
 
 
-__all__ = ["install_pinned_policy"]
+def _pool(pinned_memory: Any) -> Any:
+    """The one pinned pool of the process (made on first use, under ``_install_lock`` for a first use outside the install)."""
+    if not _PINNED_POOL:
+        _PINNED_POOL.append(_make_pool(pinned_memory))
+    return _PINNED_POOL[0]
+
+
+def alloc_pinned(nbytes: int) -> Any:
+    """Page-locked host memory for a buffer its caller fills or reads itself (a staging buffer of its own, a D2H target), from the policy's pool and not subject to the staging cap.
+
+    The cap is for cupy's implicit staging copy of a pageable source (see the module docstring); with it installed ``cupy.cuda.alloc_pinned_memory`` and ``cupyx.empty_pinned`` go through the
+    capped allocator and failed for every request at the default cap of 0, so a deliberate page-locked buffer (the MDLP presort's, the resident materialise's double-buffered D2H) never got one.
+    Raises cupy's ``CUDARuntimeError`` when the memory cannot be locked."""
+    from cupy.cuda import pinned_memory
+
+    with _install_lock:
+        pool = _pool(pinned_memory)
+    return pool.malloc(int(nbytes))
+
+
+def empty_pinned(shape: "int | tuple[int, ...]", dtype: Any) -> "np.ndarray":
+    """``cupyx.empty_pinned(shape, dtype)`` from :func:`alloc_pinned`: a numpy array in page-locked memory whatever the staging policy."""
+    import numpy as np
+
+    dtype = np.dtype(dtype)
+    shape = (int(shape),) if np.isscalar(shape) else tuple(int(s) for s in shape)
+    count = int(np.prod(shape)) if shape else 1
+    mem = alloc_pinned(max(1, count * dtype.itemsize))
+    return np.frombuffer(mem, dtype=dtype, count=count).reshape(shape)
+
+
+__all__ = ["alloc_pinned", "empty_pinned", "install_pinned_policy"]

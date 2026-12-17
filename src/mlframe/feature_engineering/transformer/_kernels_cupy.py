@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from mlframe.utils.cupy_pinned import alloc_pinned
 from mlframe.utils.cublas_probe import cublas_matmul_ok
 
 from ._utils import gpu_available_bytes, is_gpu_available
@@ -181,14 +182,13 @@ def _get_pinned_buffer(name: str, shape: tuple[int, ...], dtype: np.dtype):
     so we keep one buffer per ``(name, shape, dtype)`` triple and reuse across calls. The pool grows but never shrinks - that matches the existing
     ``_GpuBufferPool`` pattern in ``feature_selection.filters.gpu``.
     """
-    import cupy as cp
     key = (threading.get_ident(), name, tuple(shape), np.dtype(dtype))
     with _PINNED_BUFFERS_LOCK:
         cached = _PINNED_BUFFERS.get(key)
         if cached is not None and cached.shape == tuple(shape) and cached.dtype == np.dtype(dtype):
             _PINNED_BUFFERS.move_to_end(key)
             return cached
-        mem = cp.cuda.alloc_pinned_memory(int(np.prod(shape)) * np.dtype(dtype).itemsize)
+        mem = alloc_pinned(int(np.prod(shape)) * np.dtype(dtype).itemsize)  # the policy-free pinned pool: cp.cuda.alloc_pinned_memory is capped by the staging policy
         arr = np.frombuffer(mem, dtype=np.dtype(dtype), count=int(np.prod(shape))).reshape(shape)
         _PINNED_BUFFERS[key] = arr
         _PINNED_BUFFERS.move_to_end(key)

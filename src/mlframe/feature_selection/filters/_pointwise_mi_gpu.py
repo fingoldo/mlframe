@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import numpy as np
+from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
@@ -49,6 +50,7 @@ extern "C" __global__ void pointwise_gather(const int* __restrict__ codes, const
     const int col = blockIdx.y;
     const int* c = counts + (long long)col * cells;
     const int tid = threadIdx.x;
+    // coalescing-ok: the strided reads are the column's n_codes x ky count table (a few hundred ints, L2-resident) summed once a block into px / py; the row loop below is coalesced
     for (int k = tid; k < n_codes; k += blockDim.x) {
         long long s = 0;
         for (int j = 0; j < ky; ++j) s += c[k * ky + j];
@@ -90,6 +92,7 @@ extern "C" __global__ void pointwise_gather_clear(const int* __restrict__ codes,
     const int col = blockIdx.y;
     int* c = counts + (long long)col * cells;
     const int tid = threadIdx.x;
+    // coalescing-ok: the strided reads are the column's n_codes x ky count table (a few hundred ints, L2-resident) summed once a block into px / py; the row loop below is coalesced
     for (int k = tid; k < n_codes; k += blockDim.x) {
         long long s = 0;
         for (int j = 0; j < ky; ++j) s += c[k * ky + j];
@@ -165,19 +168,21 @@ def pointwise_mi(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Optio
     else:
         counts = cp.zeros(n_cols * n_codes * ky, dtype=cp.int32)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
-    chunks = max(1, min(-(-rows // _THREADS), -(-(sms * _BLOCKS_PER_SM) // n_cols)))
     mod = _MODULE.get(cp)
-    mod.get_function("pointwise_counts")(
-        (chunks, n_cols), (_THREADS,), (codes, y, mask_arg, np.int64(rows), np.int32(n_codes), np.int32(ky), counts), shared_mem=n_codes * ky * 4
-    )
+    counts_ker = mod.get_function("pointwise_counts")
+    gather_ker = kernel_gather_clear(cp) if clearing else mod.get_function("pointwise_gather")
+    # block-stride loops: any warp multiple; one width for both launches, the narrower the two kernels' resources allow
+    threads = min(block_size_for(counts_ker, dyn_smem=n_codes * ky * 4, max_width=_THREADS), block_size_for(gather_ker, dyn_smem=shared, max_width=_THREADS))
+    chunks = max(1, min(-(-rows // threads), -(-(sms * _BLOCKS_PER_SM) // n_cols)))
+    counts_ker((chunks, n_cols), (threads,), (codes, y, mask_arg, np.int64(rows), np.int32(n_codes), np.int32(ky), counts), shared_mem=n_codes * ky * 4)
     out = cp.empty((n_cols, rows), dtype=cp.float64)  # Intentional float64: pointwise MI in double, as _pointwise returns it
     if clearing:
         arrivals = zeroed_workspace(cp, "pointwise_arrivals", n_cols, np.uint32)
-        kernel_gather_clear(cp)(
-            (chunks, n_cols), (_THREADS,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out, arrivals), shared_mem=shared
+        gather_ker(
+            (chunks, n_cols), (threads,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out, arrivals), shared_mem=shared
         )
     else:
-        mod.get_function("pointwise_gather")((chunks, n_cols), (_THREADS,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out), shared_mem=shared)
+        gather_ker((chunks, n_cols), (threads,), (codes, y, mask_arg, counts, np.int64(rows), np.int32(n_codes), np.int32(ky), out), shared_mem=shared)
     return out
 
 

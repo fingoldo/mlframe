@@ -396,8 +396,11 @@ def device_argsort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     return out
 
 
-def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
-    """``cupy.sort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short."""
+def device_sort(a: Any, axis: int = -1, in_place: bool = False, **kwargs: Any) -> Any:
+    """``cupy.sort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short.
+
+    ``in_place``: the caller does not read ``a`` again, so the library route sorts it in place and returns it (``cupy.sort`` is a copy and the same in-place sort: the copy is the only difference,
+    0.37 ms of the 8.8 ms of a 151 x 15000 packed-key KSG block). The packed and two-pass routes return a new array either way."""
     import cupy as cp
 
     if not kwargs:
@@ -409,7 +412,13 @@ def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     with sort_room(a) as room:
         out = _torch_route(cp, a, axis, False) if not kwargs else None
         if out is None:
-            out = _sorted_per_vector(cp, a, axis, False) if not kwargs and _vectors_of(a, axis) is not None else cp.sort(a, axis=axis, **kwargs)
+            if not kwargs and _vectors_of(a, axis) is not None:
+                out = _sorted_per_vector(cp, a, axis, False)
+            elif in_place and not kwargs:
+                a.sort(axis=axis)
+                out = a
+            else:
+                out = cp.sort(a, axis=axis, **kwargs)
     out = detached(room, out)
     del room
     _sweep_live_rooms()
@@ -502,7 +511,7 @@ def packed_f32_sorted_keys(cp: Any, xd: Any) -> "tuple[Any, int] | None":
     pack, _ = _pack_kernels(cp)
     src = xd if xd.flags.c_contiguous and xd.dtype == cp.float32 else cp.ascontiguousarray(xd, dtype=cp.float32)
     packed = pack(src.reshape(-1), cp.int64(rows), cp.int32(row_bits))
-    return device_sort(packed), row_bits  # a short pool raises OutOfMemoryError in the sort, where thrust would abort the process
+    return device_sort(packed, in_place=True), row_bits  # a short pool raises OutOfMemoryError in the sort, where thrust would abort the process
 
 
 _PACK_FLAG: "dict[Any, Any]" = {}
@@ -543,7 +552,7 @@ def packed_f32_sorted_keys_finite(cp: Any, xd: Any) -> "tuple[Any, int] | None":
     _pack_flag_kernel(cp)(cp.ascontiguousarray(xd).reshape(-1), cp.int64(rows), cp.int32(row_bits), packed, bad)
     if int(bad.get()[0]):
         return None
-    return device_sort(packed), row_bits
+    return device_sort(packed, in_place=True), row_bits
 
 
 def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:
@@ -561,7 +570,7 @@ def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:
     key = (bits ^ flip).astype(cp.uint64)
     cols = (cp.arange(width, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
     packed = (cols | (key << cp.uint64(row_bits)) | cp.arange(rows, dtype=cp.uint64)[None, :]).ravel()
-    packed = device_sort(packed)  # a short pool raises OutOfMemoryError here, where thrust would abort the process
+    packed = device_sort(packed, in_place=True)  # a short pool raises OutOfMemoryError here, where thrust would abort the process
     return (packed & cp.uint64((1 << row_bits) - 1)).astype(cp.int64).reshape(width, rows)
 
 

@@ -270,7 +270,7 @@ _FOLD_ONCE: dict = {}
 _FOLD_ONCE_LOCK = threading.Lock()
 
 
-def kernel_sums_once(cp, real: Any = None) -> Any:
+def kernel_sums_once(cp: Any, real: Any = None) -> Any:
     """``fold_cell_sums_once`` compiled once (``real`` unused: the accumulators are double); registry factory."""
     with _FOLD_ONCE_LOCK:
         k = _FOLD_ONCE.get("k")

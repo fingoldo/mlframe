@@ -135,9 +135,9 @@ def column_bounds(cp: Any, m: Any, cols: "Any") -> "np.ndarray | None":
     chunks = (n + rows_per_chunk - 1) // rows_per_chunk
     part = cp.empty(2 * chunks * u, dtype=cp.int64)
     out = cp.empty((2, u), dtype=cp.int64)
-    kernel(cp, m.dtype)(
+    kernel(cp, m.dtype)(  # launch-ok: the 32 x 8 tile is the layout the kernel's shared arrays are written for
         (tiles, chunks),
-        (_THREADS_X, _THREADS_Y),  # launch-ok: the 32 x 8 tile is the layout the kernel's shared arrays are written for
+        (_THREADS_X, _THREADS_Y),
         (m, np.int64(n), np.int64(int(m.strides[0]) // item), cp.asarray(idx), np.int32(u), np.int64(rows_per_chunk), part, zeroed_workspace(cp, "column_bounds_arrivals", tiles, np.uint32), out),
     )
     return cp.asnumpy(out)

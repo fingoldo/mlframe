@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import contextmanager
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 
@@ -182,7 +182,7 @@ def _pack_key_flag_kernel(cp):
     return _PACK_KEY_FLAG
 
 
-def kernel_unpack_count(cp, real=None):
+def kernel_unpack_count(cp: Any, real: Any = None) -> Any:
     """``bootstrap_unpack_count``; registry factory."""
     return _UNPACK_COUNT.get(cp).get_function("bootstrap_unpack_count")
 
@@ -269,7 +269,7 @@ def _sorted_block_packed(cp, xd, width: int, n: int):
     total = int(width) * int(n)
     key = cp.empty(total, dtype=cp.uint64)
     _pack_key_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key)  # one launch for the column, value-key and row fields
-    srt = device_sort(key)
+    srt = device_sort(key, in_place=True)
     del key
     ord32 = cp.empty(total, dtype=cp.int32)
     tie = cp.empty(total, dtype=cp.uint8)
@@ -290,7 +290,7 @@ def _sorted_block_counted(cp, xd, width: int, n: int):
     flags = cp.zeros(2 * int(width), dtype=cp.int32)
     key = cp.empty(total, dtype=cp.uint64)
     _pack_key_flag_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key, flags)
-    srt = device_sort(key)
+    srt = device_sort(key, in_place=True)
     del key
     ord32 = cp.empty(total, dtype=cp.int32)
     tie = cp.empty(total, dtype=cp.uint8)
