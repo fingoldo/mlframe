@@ -44,7 +44,11 @@ def test_biz_val_relaxmrmr_fit_still_completes_and_selects():
         )
         sel.fit(df, ys)
     names = [str(n) for n in sel.get_feature_names_out()]
-    assert names == ["x0", "x0*x1*x2__T1_T1_T1"], names
+    # The product of the three T1-coded bits is +-1 times the parity, so it is the target exactly: the raw ``x0`` beside it (the old pinned output) was a stand-in
+    # that adds nothing, and the never-empty gate now leaves it out once no operand adds information beyond the composite. Either output is a complete selection;
+    # a noise column is not.
+    assert "x0*x1*x2__T1_T1_T1" in names, names
+    assert set(names) <= {"x0", "x1", "x2", "x0*x1*x2__T1_T1_T1"}, names
 
 
 def test_relaxmrmr_fit_deterministic_same_seed():

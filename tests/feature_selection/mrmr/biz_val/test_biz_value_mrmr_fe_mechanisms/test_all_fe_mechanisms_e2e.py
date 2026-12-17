@@ -505,12 +505,13 @@ class TestOrderIndependence:
         ).fit(X_tr, y_tr)
         # The combined engineered set must be a SUPERSET of the union (every mechanism that surfaced something alone also surfaced something together; order-independence
         # proper). Allows post-dedup pruning.
-        eng_a = set(getattr(m_a, "_engineered_features_", []) or [])
-        eng_b = set(getattr(m_b, "_engineered_features_", []) or [])
+        # Each mechanism's OWN columns (its roster) are compared, not every engineered column: the default FE families run in all three fits and compete for the same
+        # support, so a column they built in one fit can lose to an orth column in another. On seeds 1 and 101 the combined set equalled the orth-alone set exactly and
+        # every column "missing" from it (grpiqr, opat, sq0, fourier3, pade2, prewarp pairs) came from a default family, none from kfold_te or the orth family.
+        eng_a = set(getattr(m_a, "hybrid_orth_features_", []) or [])
+        eng_b = set(getattr(m_b, "kfold_te_features_", []) or [])
         eng_ab = set(getattr(m_ab, "_engineered_features_", []) or [])
-        # The combined set comes from running both constructors over the same source X, so every column that survived alone should appear in the combined fit too (no
-        # constructor's column was pruned by the other). Spearman cross-stage dedup may drop ONE side of monotone-equivalent cols, so we tolerate up to 2 dedup losses
-        # across the union.
+        # Spearman cross-stage dedup may drop ONE side of monotone-equivalent cols, so we tolerate up to 2 dedup losses across the union.
         missing = (eng_a | eng_b) - eng_ab
         assert len(missing) <= 2, (
             f"seed={seed}: combined-fit engineered set lost more than 2 "
