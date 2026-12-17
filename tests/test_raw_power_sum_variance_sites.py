@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import pytest
 
 
 def _raw_var(x):
@@ -155,43 +154,66 @@ class TestAConvergedBlendDoesNotClaimPerfectStability:
         assert self._curve(w)[-1] > self._curve(0.25 + rng.normal(0, 1e-10, size=(200, 4)))[-1]
 
 
-def test_the_blend_convergence_curve_is_wired_to_the_exported_score():
+def _run_blend_with_weights(monkeypatch, weights_per_iteration, n_iterations):
+    """``adversarial_stochastic_blend`` end to end with the per-iteration weight solve replaced by a fixed sequence, so the weights the convergence curve reads are exact.
+
+    The real SLSQP solve is not a usable fixture for this: on near-interchangeable members it leaves the start (uniform) weights untouched on some platforms (every
+    iteration then holds bit-identical weights, a zero spread, and a stability_score of exactly 1.0 is the CORRECT answer) and nudges them by rounding on others, so
+    whether the spread is tiny-but-real or exactly zero depends on the BLAS in use, not on the code under test."""
+    import importlib
+
+    mod = importlib.import_module("mlframe.votenrank.adversarial_stochastic_blend")  # the package re-exports the function under the module's own name
+
+    n_models = weights_per_iteration.shape[1]
+    calls = iter(range(n_iterations))
+
+    def _fixed_solve(sub_preds, sub_y, loss_fn, n_restarts=5, random_state=0, **_):
+        """Return the next scripted weights."""
+        return {"weights": weights_per_iteration[next(calls)]}
+
+    monkeypatch.setattr(mod, "constrained_weight_blend", _fixed_solve)
+    rng = np.random.default_rng(0)
+    n = 200
+    y = rng.integers(0, 2, n).astype(np.float64)
+    preds = [np.clip(y * 0.6 + rng.normal(0.0, 0.3, n), 0.0, 1.0) for _ in range(n_models)]
+    return mod.adversarial_stochastic_blend(
+        preds,
+        y,
+        test_likeness=np.ones(n),
+        loss_fn=lambda a, b: float(np.mean((np.asarray(a) - np.asarray(b)) ** 2)),
+        n_iterations=n_iterations,
+        random_state=0,
+        track_convergence=True,
+    )
+
+
+def test_the_blend_convergence_curve_is_wired_to_the_exported_score(monkeypatch):
     """A converged blend must not report a PERFECT `stability_score` of exactly 1.0.
 
     The class above validates the centred formula against a local reference; this exercises the real call path, where the artifact actually reached callers.
     `stability_score` is `1 / (1 + curve[-1])`, so an exact 1.0 means the convergence curve's last value was exactly 0.0 -- which is what the raw `E[w^2] - E[w]^2`
-    form produced when its cancellation floor swallowed a real spread and `np.maximum(..., 0.0)` clamped the result. Nearly identical per-iteration weights are
+    form produced when its cancellation floor swallowed a real spread and `np.maximum(..., 0.0)` clamped the result. Per-iteration weights agreeing to ~1e-9 are
     precisely the regime that triggered it, so that is what this drives, through the public function rather than by searching its source for the expression.
     """
-    pytest.importorskip("sklearn")
-    from mlframe.votenrank.adversarial_stochastic_blend import adversarial_stochastic_blend
-
+    n_iterations = 40
     rng = np.random.default_rng(0)
-    n = 400
-    y = rng.integers(0, 2, n).astype(np.float64)
-    # Three near-interchangeable members: every resample lands on almost the same weights, so the spread the
-    # curve measures is tiny but real -- exactly where the raw form clamped to zero.
-    base = y * 0.6 + rng.normal(0.0, 0.30, n)
-    preds = [np.clip(base + rng.normal(0.0, 1e-6, n), 0.0, 1.0) for _ in range(3)]
-
-    def _mse(a, b):
-        """Plain MSE loss for the blend search."""
-        return float(np.mean((np.asarray(a) - np.asarray(b)) ** 2))
-
-    out = adversarial_stochastic_blend(
-        preds,
-        y,
-        test_likeness=np.ones(n),
-        loss_fn=_mse,
-        n_iterations=40,
-        n_restarts=1,
-        random_state=0,
-        track_convergence=True,
-    )
+    w = 0.25 + rng.normal(0.0, 1e-9, size=(n_iterations, 4))
+    w /= w.sum(axis=1, keepdims=True)
+    out = _run_blend_with_weights(monkeypatch, w, n_iterations)
     score = out["stability_score"]
     curve = np.asarray(out["convergence_curve"], dtype=np.float64)
 
     assert 0.0 < score <= 1.0, f"stability_score out of range: {score!r}"
     assert score != 1.0, "stability_score is exactly 1.0, i.e. the convergence curve ended at exactly 0.0 -- the clamped-variance artifact is back"
-    assert curve.shape[0] == 40, f"one curve point per iteration expected, got {curve.shape}"
+    assert curve.shape[0] == n_iterations, f"one curve point per iteration expected, got {curve.shape}"
     assert np.isfinite(curve[-1]) and curve[-1] > 0.0, f"the final convergence value should be a small POSITIVE spread, got {curve[-1]!r}"
+
+
+def test_bit_identical_iteration_weights_score_exactly_one(monkeypatch):
+    """The other side of the wiring: weights that agree to the last bit (what SLSQP returns when it stays at the uniform start) ARE perfectly converged, and the
+    curve ends at exactly zero (the sub-8-epsilon floor), so the score is exactly 1.0 -- on every platform, whatever the rounding of the running mean."""
+    n_iterations = 40
+    w = np.tile(np.full(3, 1.0 / 3.0), (n_iterations, 1))
+    out = _run_blend_with_weights(monkeypatch, w, n_iterations)
+    assert out["convergence_curve"][-1] == 0.0
+    assert out["stability_score"] == 1.0
