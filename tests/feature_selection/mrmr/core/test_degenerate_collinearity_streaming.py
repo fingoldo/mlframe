@@ -57,7 +57,9 @@ rng = np.random.default_rng(5)
 n, p = 5_000, 800
 X = pd.DataFrame(rng.standard_normal((n, p)), columns=[f"c{j}" for j in range(p)])
 X["copy"] = 2.0 * X["c7"] - 1.0
-dg.audit_degenerate_columns(X.iloc[:300], max_collinearity_cols=3)
+# warm-up on the full frame: a cold numba cache compiles the tiled transpose and the candidate kernel inside the traced call
+# (0.67 frame copies cold, 0.13 warm); a 300-row frame reaches neither
+dg.audit_degenerate_columns(X, max_collinearity_cols=3)
 tracemalloc.start()
 reasons = dg.audit_degenerate_columns(X, max_collinearity_cols=3)
 _, peak = tracemalloc.get_traced_memory()
