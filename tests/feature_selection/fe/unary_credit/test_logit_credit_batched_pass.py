@@ -7,6 +7,7 @@ import pytest
 from scipy.optimize import minimize
 
 from mlframe.feature_selection.filters import _unary_credit_logit as ucl
+from tests.conftest import _need_cuda
 from mlframe.feature_selection.filters._unary_credit_stats import candidate_forms
 
 N = 1500
@@ -79,3 +80,47 @@ def test_the_stacked_newton_fit_matches_a_converged_optimiser():
         best = minimize(negll, np.zeros(2), method="BFGS", options={"gtol": 1e-10})
         converged = -best.fun
         assert ll[k] == pytest.approx(converged, rel=1e-7, abs=1e-6)
+
+
+def _stacked_numpy_observed(probes: list, y: np.ndarray) -> "list[np.ndarray]":
+    """The observed deviances as the numpy stacked fit computed them before the fused kernel took them over (the reference for the kernel routes)."""
+    n = y.shape[0]
+    offsets, designs, sizes = [], [], []
+    for p in probes:
+        k = p.z.shape[1]
+        offsets.append(np.repeat(p.offset[:, None], k + 1, axis=1))
+        designs.append(np.hstack([p.z, np.zeros((n, 1))]))
+        sizes.append(k + 1)
+    ll = np.asarray(ucl._newton_loglik(np.hstack(offsets), np.hstack(designs), y[:, None], ucl.NEWTON_STEPS, np.float64, np))[:, 0]
+    out, start = [], 0
+    for size in sizes:
+        seg = ll[start : start + size]
+        start += size
+        out.append(2.0 * (seg[:-1] - seg[-1]))
+    return out
+
+
+@pytest.mark.parametrize("route", ["host", pytest.param("device", marks=pytest.mark.skipif(not _need_cuda(), reason="no usable CUDA device"))])
+def test_the_observed_deviances_of_the_fused_kernel_equal_the_stacked_numpy_fit(route, monkeypatch):
+    """``_observed_lrt`` runs the observed classes through the fused logit kernel (every device-routed probe in one grouped launch) or its njit twin (one probe at a time); every probe's deviances
+    equal the numpy stacked fit it replaced, and the route asked for is the one that ran."""
+    X, y = _table(3)
+    probes = [ucl._probe_logit_credit(X[:, j], [X[:, k] for k in range(X.shape[1]) if k != j], y, candidate_forms(X[:, j]), 0.01, j) for j in range(X.shape[1])]
+    assert probes and all(p.z.shape[1] > 1 for p in probes)
+    cp = None
+    ran: "list[str]" = []
+    if route == "device":
+        cp = ucl._device_module()
+        assert cp is not None, "a usable CUDA device was found, so the device module must load"
+        monkeypatch.setattr(ucl, "backend_choice", lambda *a, **k: "cuda")
+        real_device = ucl.try_loglik_device_grouped
+        monkeypatch.setattr(ucl, "try_loglik_device_grouped", lambda *a, **k: (ran.append("device"), real_device(*a, **k))[1])
+    else:
+        real_host = ucl.loglik_host
+        monkeypatch.setattr(ucl, "loglik_host", lambda *a, **k: (ran.append("host"), real_host(*a, **k))[1])
+    got = ucl._observed_lrt(probes, y, cp)
+    want = _stacked_numpy_observed(probes, y)
+    assert ran == ([route] * len(probes) if route == "host" else ["device"])  # the device-routed probes share one launch
+    assert len(got) == len(want) == len(probes)
+    diffs = [float(np.max(np.abs(g - w) / np.maximum(np.abs(w), 1.0))) for g, w in zip(got, want)]
+    assert max(diffs) < 1e-8, diffs

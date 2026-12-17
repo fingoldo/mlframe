@@ -42,7 +42,11 @@ def test_basis_is_routed_generated_and_replayed(basis):
     sliced = np.asarray(apply_recipe(recipe, X.iloc[1000:3000]))
     np.testing.assert_array_equal(full[1000:3000], sliced)
     np.testing.assert_allclose(full, values, rtol=1e-5, atol=1e-6)
-    np.testing.assert_allclose(out[name].to_numpy(), values, rtol=1e-5, atol=1e-6)
+    # the generator's device block uses the arithmetic of the criterion dtype: double keeps it to float32 rounding, the default float to 4e-6 of the column scale
+    from mlframe.feature_selection.filters._kernel_types import acc_dtype
+
+    atol = 1e-6 if np.dtype(acc_dtype(np.float32)) == np.float64 else 4e-6 * max(1.0, float(np.abs(values).max()))
+    np.testing.assert_allclose(out[name].to_numpy(), values, rtol=1e-5, atol=atol)
 
 
 @pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre", "fourier", "rbf", "sigmoid", "pade"])

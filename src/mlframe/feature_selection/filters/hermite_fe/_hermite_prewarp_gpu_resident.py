@@ -65,17 +65,20 @@ def _build_basis_matrix_gpu(cp, basis: str, z_gpu, max_degree: int):
     # error in the deg-4 Laguerre coefficients vs f64). The design is device-BUILT (not H2D), so its dtype does not affect the H2D residency win - only the recurrence
     # stability - so it stays f64. (The relaxed prewarp path still halves the H2D by uploading the standardised COLUMN za/zb as f32; only this on-device recurrence
     # keeps f64.) A f32 input column is widened here.
-    # Intentional float64: the design recurrence is kept double regardless of the crit dtype (see the note above)
-    x = cp.ascontiguousarray(cp.asarray(z_gpu, dtype=cp.float64)).reshape(-1)
-    n = x.shape[0]
+    z = cp.asarray(z_gpu)
     nc = int(max_degree) + 1
     if _fused_basis_enabled():
         from ._basis_fused_gpu import basis_fused_chosen, build_basis_fused
 
-        if basis_fused_chosen(n):
-            fused = build_basis_fused(cp, basis, x, nc)
+        # Intentional float64: the fused kernel takes a float32 or a double column
+        if basis_fused_chosen(int(z.size)) and z.dtype in (cp.float32, cp.float64):
+            # the fused kernel reads a float32 column and widens each value as the cast below would: no cast launch
+            # Intentional float64: the design recurrence is kept double regardless of the crit dtype (see the note above)
+            fused = build_basis_fused(cp, basis, cp.ascontiguousarray(z).reshape(-1), nc, real=cp.float64)
             if fused is not None:
                 return fused
+    # Intentional float64: the design recurrence is kept double regardless of the crit dtype (see the note above)
+    x = cp.ascontiguousarray(cp.asarray(z, dtype=cp.float64)).reshape(-1)
     return _build_basis_matrix_loop(cp, basis, x, nc)
 
 

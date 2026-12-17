@@ -14,6 +14,7 @@ passthrough (identical result, same underlying call) when no scope is active, so
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 import weakref
 from typing import Any, Callable, Iterator, Optional, Sequence, cast
@@ -22,6 +23,8 @@ import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from numpy.typing import DTypeLike
+
+logger = logging.getLogger(__name__)
 
 # One table for the process, entered by a counted scope: the families run on the stage and pool threads, where a per-thread table (as this was) is never the one the scope's
 # owner made.
@@ -161,18 +164,49 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
         else:
             out[j] = hit
     if missing:
-        sub_block = None
-        if device_block is not None:
-            import cupy as cp
-
-            sub_block = device_block if len(missing) == X.shape[1] else device_block[cp.asarray(np.asarray(missing, dtype=np.int64))]
-        fresh = ksg_mi_discrete_target_columns(
-            select_columns(X, missing), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state), device_block=sub_block
-        )
+        if device_block is None:
+            fresh = ksg_mi_discrete_target_columns(select_columns(X, missing), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state))
+        else:
+            fresh = _ksg_missing_in_blocks(X, y_codes, device_block, missing, int(n_neighbors), int(random_state))
         for j, v in zip(missing, np.asarray(fresh).tolist()):
             out[j] = v
             _memo[keys[j]] = float(v)
     return out
+
+
+def _ksg_missing_in_blocks(X: Any, y_codes: Any, device_block: Any, missing: list, n_neighbors: int, random_state: int) -> np.ndarray:
+    """KSG of the columns ``missing`` of ``X`` scored from the resident ``(k, n)`` ``device_block``, in blocks of columns sized to the calling thread's pool room and halved on out of memory.
+
+    The gather of every missing row of the block at once (173 MB at 30000 rows) did not fit a stage slot pool shared by the scorer threads, and the error dropped the whole ensemble. Each
+    column draws the same fresh noise whatever its block (``ksg_mi_discrete_target_columns``), so the blocks give the values of one call. A single column that still does not fit is scored
+    from its host values."""
+    import cupy as cp
+
+    from .._device_blocks import first_block, run_column_blocks
+    from .._fe_frame_device_store import select_columns
+    from .._ksg_cd_fast import ksg_mi_discrete_target_columns
+
+    miss = np.asarray(missing, dtype=np.int64)
+
+    def score(lo: int, hi: int) -> np.ndarray:
+        """The KSG values of the missing columns ``lo:hi``."""
+        cols = miss[lo:hi]
+        try:
+            if cols.size == device_block.shape[0]:
+                sub = device_block
+            elif int(cols[-1]) - int(cols[0]) + 1 == cols.size:
+                sub = device_block[int(cols[0]) : int(cols[-1]) + 1]  # consecutive rows: a view, no copy
+            else:
+                sub = device_block[cp.asarray(cols)]
+            return np.asarray(ksg_mi_discrete_target_columns(select_columns(X, cols.tolist()), y_codes, n_neighbors=n_neighbors, random_state=random_state, device_block=sub))
+        except cp.cuda.memory.OutOfMemoryError:
+            if cols.size > 1:
+                raise  # run_column_blocks halves the block
+            logger.warning("KSG of one column scored from its host values: the slot pool cannot hold its resident rows")
+            return np.asarray(ksg_mi_discrete_target_columns(select_columns(X, cols.tolist()), y_codes, n_neighbors=n_neighbors, random_state=random_state))
+
+    first = first_block(cp, int(device_block.shape[1]), len(missing), int(device_block.dtype.itemsize), 4)
+    return np.concatenate(run_column_blocks(cp, len(missing), first, score))
 
 
 def orth_shared_memo_enabled() -> bool:
@@ -222,9 +256,15 @@ def _column_hashes(X: np.ndarray) -> list:
         for ref, key, hashes in _COLUMN_HASHES:
             if key == layout and ref() is X:
                 return list(hashes)
-    hashes = []
-    for _j0, rows in _column_blocks(X):
-        hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
+    if X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
+        # float32 / double: the 128-bit column hash read from the matrix in place (no transposed copy); integers keep the exact byte hash below (widening a large int64 to double would merge values)
+        from .._column_content_hash import column_hashes_host
+
+        hashes = [tuple(h) for h in column_hashes_host(X).tolist()]
+    else:
+        hashes = []
+        for _j0, rows in _column_blocks(X):
+            hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
     with _COLUMN_HASHES_LOCK:
         _COLUMN_HASHES.insert(0, (weakref.ref(X), layout, hashes))
         del _COLUMN_HASHES[2:]

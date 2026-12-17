@@ -36,12 +36,18 @@ def test_counts_path_equals_the_thread_per_pair_kernel_bit_for_bit_and_the_cpu_k
 
 
 def test_tiles_over_columns_and_permutations_give_the_same_maxima(monkeypatch):
-    """A tiny table budget and a two-permutation block force many (column block x permutation block) tiles; the maxima do not move."""
+    """A tiny table budget forces many (column block x permutation block) tiles, a partial permutation block among them; the maxima do not move. With the default budget the whole family is one tile."""
     cols, n_x, _y, perms = _family(5, 70, 2000, 20, 11)
+    shapes = []
+    real = counts_path.perm_joint_counts
+    monkeypatch.setattr(counts_path, "perm_joint_counts", lambda cp_, x, yp, mj: shapes.append((int(x.shape[0]), int(yp.shape[0]))) or real(cp_, x, yp, mj))
     whole = counts_path.family_null_max_counts(cols, n_x, perms, 20)
-    monkeypatch.setattr(counts_path, "_TABLE_BUDGET_BYTES", 3 * 2 * 20 * 20 * 4)
-    monkeypatch.setattr(counts_path, "_PERM_BLOCK", 2)
+    assert shapes == [(int(cols.shape[0]), int(perms.shape[0]))]
+    shapes.clear()
+    max_jc = int(np.max(n_x)) * 20
+    monkeypatch.setattr(counts_path, "_TABLE_BUDGET_BYTES", 3 * max_jc * 4)  # three tables: blocks of 3 permutations of one column
     tiled = counts_path.family_null_max_counts(cols, n_x, perms, 20)
+    assert len(shapes) > 1 and {s[0] for s in shapes} == {1} and {s[1] for s in shapes} == {3, perms.shape[0] % 3}
     np.testing.assert_array_equal(tiled, whole)
 
 

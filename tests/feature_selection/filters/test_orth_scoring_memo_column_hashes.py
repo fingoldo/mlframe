@@ -7,31 +7,38 @@ from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_sc
 
 
 def test_blocked_keys_equal_whole_transposed_copy_keys():
-    """Keys over more than one block (and a ragged last block) equal those hashed from one transposed copy, for C and F layouts."""
+    """Keys over more than one block (and a ragged last block) equal those hashed from one transposed copy, for C and F layouts: the 128-bit column hash for floats, the byte hash for integers."""
+    from mlframe.feature_selection.filters._column_content_hash import _row_hashes_njit
+
     rng = np.random.default_rng(1)
     base = rng.standard_normal((500, 2 * M._HASH_BLOCK_COLS + 7)).astype(np.float32)
     for X in (np.ascontiguousarray(base), np.asfortranarray(base)):
         rows = np.ascontiguousarray(X.T)
-        want = [("t", str(rows.dtype), int(rows.shape[1]), _content_hash(rows[j])) for j in range(rows.shape[0])]
+        h = np.empty((rows.shape[0], 2), dtype=np.uint64)
+        _row_hashes_njit(rows, h)
+        want = [("t", str(rows.dtype), int(rows.shape[1]), tuple(r)) for r in h.tolist()]
         assert M._column_keys(X, ("t",)) == want
+    ints = rng.integers(0, 1 << 40, (300, M._HASH_BLOCK_COLS + 3))
+    for X in (np.ascontiguousarray(ints), np.asfortranarray(ints)):
+        rows = np.ascontiguousarray(X.T)
+        assert M._column_keys(X, ("t",)) == [("t", str(rows.dtype), int(rows.shape[1]), _content_hash(rows[j])) for j in range(rows.shape[0])]
 
 
 def test_the_same_matrix_is_hashed_once(monkeypatch):
     """A second key request for the same live matrix reuses its hashes; a different matrix is hashed afresh."""
     calls = []
-    from mlframe.feature_selection.filters import _fe_resident_operands as R
+    from mlframe.feature_selection.filters import _column_content_hash as H
 
-    orig = R._content_hash
-    monkeypatch.setattr(R, "_content_hash", lambda a: (calls.append(1), orig(a))[1])
+    orig = H.column_hashes_host
+    monkeypatch.setattr(H, "column_hashes_host", lambda a: (calls.append(a.shape[1]), orig(a))[1])
     monkeypatch.setattr(M, "_COLUMN_HASHES", [])
     X = np.arange(40, dtype=np.float32).reshape(10, 4)
     M._column_keys(X, ("a",))
-    n = len(calls)
-    assert n == 4
+    assert calls == [4]
     M._column_keys(X, ("b",))
-    assert len(calls) == n
+    assert calls == [4]
     M._column_keys(X.copy(), ("a",))
-    assert len(calls) == n + 4
+    assert calls == [4, 4]
 
 
 def test_finite_columns_matches_numpy_for_layouts_and_dtypes():

@@ -393,6 +393,48 @@ LEG_NULL_SHUFFLES = 49
 LEG_NULL_ALPHA = 0.05
 
 
+def _triplet_cell_basis_columns(X: pd.DataFrame, legs: Sequence[str], eng_name: str, max_degree: int, basis: str) -> "list | None":
+    """The three basis columns (legs in name order) whose product is the cross-basis cell ``eng_name`` of :func:`generate_triplet_cross_basis_features`, or None when
+    the triplet emits no such cell (a non-numeric leg, an unknown routed basis, a name of another triplet)."""
+    if any(not pd.api.types.is_numeric_dtype(X[leg]) for leg in legs):
+        return None
+    leg_cache: dict = {}
+    got = [_triplet_leg(leg_cache, X, str(leg), basis) for leg in legs]
+    if any(b not in _POLY_BASES for _, b in got):
+        return None
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        for deg_a in range(1, int(max_degree) + 1):
+            for deg_b in range(1, int(max_degree) + 1):
+                for deg_c in range(1, int(max_degree) + 1):
+                    if _triplet_eng_col_name(str(legs[0]), str(legs[1]), str(legs[2]), got[0][1], deg_a, deg_b, deg_c) == eng_name:
+                        return [_evaluate_basis_column(x, b, d) for (x, b), d in zip(got, (deg_a, deg_b, deg_c))]
+    return None
+
+
+def _cell_product(h: Sequence[np.ndarray]) -> np.ndarray:
+    """``h[0] * h[1] * h[2]`` with a non-finite product scrubbed to 0, in the order and with the scrub of :func:`_triplet_cross_products`."""
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        return np.asarray(np.nan_to_num(h[0] * h[1] * h[2], nan=0.0, posinf=0.0, neginf=0.0))
+
+
+def _leg_null(h: Sequence[np.ndarray], li: int, base: int, k: int, nbins: int, y_codes: np.ndarray, pair_codes: np.ndarray) -> np.ndarray:
+    """``I(codes of the triplet with leg li permuted; y | pair_codes)`` for the ``k`` permutations drawn from ``base`` (``leg_permutations_host``: the stable argsort of counter-based
+    keys, which the device draws too), in the criterion dtype: on the device (``_triplet_leg_null_device``, the same values) when it applies, else one host rebuild per permutation.
+    ``rng.permutation`` per shuffle cost 2 ms at 100000 rows, two thirds of the gate once the rebuild was on the device."""
+    from . import _triplet_leg_null_device as dev
+
+    got = dev.leg_null_device(h, li, base, k, nbins, y_codes, pair_codes, _MIN_STRATUM_ROWS)
+    if got is not None:
+        return got.astype(_crit_np_dtype())
+    perms = dev.leg_permutations_host(base, k, int(h[0].shape[0]))
+    null = np.empty(perms.shape[0], dtype=_crit_np_dtype())
+    parts = list(h)
+    for b in range(perms.shape[0]):
+        parts[li] = h[li][perms[b]]
+        null[b] = _stratified_cmi(_quantile_codes(_cell_product(parts).astype(_crit_np_dtype(), copy=False), nbins), y_codes, pair_codes)
+    return null
+
+
 def _weakest_leg_gain(X: pd.DataFrame, legs: Sequence[str], eng_name: str, y_codes: np.ndarray, max_degree: int, basis: str, nbins: int, seed: int, n_tests: int = 3) -> float:
     """The smallest, over the three legs, of ``CMI(triplet; y | product of the other two legs)`` minus ``mean + z sd`` of the same statistic with that leg shuffled
     (its values and NaN positions moved together) and the triplet rebuilt; ``z = isf(LEG_NULL_ALPHA / n_tests)``, ``n_tests`` the legs times the candidates checked.
@@ -400,27 +442,26 @@ def _weakest_leg_gain(X: pd.DataFrame, legs: Sequence[str], eng_name: str, y_cod
     Positive only when every leg adds information beyond its sub-pair. A noise leg on a genuine pair (``n1*s0*s1`` on a target of s0 and s1) fails, also when
     missing values let the triplet re-encode the pair more finely than the pair's own bins (the shuffled-leg null carries the same artefact); a 3-way XOR
     (``y = sign(a*b*c)``) passes, because every sub-pair product is independent of y there and the shuffled leg destroys the signal.
+
+    The shuffled triplet is the leg's basis column permuted times the other two: the mean fill, the basis route and the basis preprocess read permutation-invariant
+    statistics of the leg and the basis is evaluated row by row, so this equals a rebuild from the shuffled raw column up to the summation order of those statistics.
+    A rebuild through :func:`generate_triplet_cross_basis_features` per shuffle (a frame copy, the fill, the route and the basis of all three legs) cost 147 rebuilds per
+    candidate.
     """
-    triplet = (str(legs[0]), str(legs[1]), str(legs[2]))
-    eng = generate_triplet_cross_basis_features(X, [triplet], max_degree=max_degree, basis=basis)
-    if eng_name not in eng.columns:
+    h = _triplet_cell_basis_columns(X, legs, eng_name, max_degree, basis)
+    if h is None:
         return float("nan")
-    eng_codes = _quantile_codes(eng[eng_name].to_numpy(dtype=_crit_np_dtype()), nbins)
+    eng_codes = _quantile_codes(_cell_product(h).astype(_crit_np_dtype(), copy=False), nbins)
     rng = np.random.default_rng([int(seed), zlib.crc32(str(eng_name).encode())])
     from scipy.stats import norm
 
     z = float(norm.isf(LEG_NULL_ALPHA / max(1, int(n_tests))))
     worst = float("inf")
-    for leg in legs:
+    for li, leg in enumerate(legs):
         o1, o2 = [other for other in legs if other != leg][:2]
         pair_codes = _quantile_codes(X[o1].to_numpy(dtype=_crit_np_dtype()) * X[o2].to_numpy(dtype=_crit_np_dtype()), nbins)
         observed = _stratified_cmi(eng_codes, y_codes, pair_codes)
-        Xs = X[list(legs)].copy()
-        null = np.empty(LEG_NULL_SHUFFLES, dtype=_crit_np_dtype())
-        for b in range(LEG_NULL_SHUFFLES):
-            Xs[leg] = X[leg].to_numpy()[rng.permutation(len(X))]
-            shuffled = generate_triplet_cross_basis_features(Xs, [triplet], max_degree=max_degree, basis=basis)
-            null[b] = _stratified_cmi(_quantile_codes(shuffled[eng_name].to_numpy(dtype=_crit_np_dtype()), nbins), y_codes, pair_codes)
+        null = _leg_null(h, li, int(rng.integers(0, 2**62)), LEG_NULL_SHUFFLES, nbins, y_codes, pair_codes)
         worst = min(worst, observed - (float(null.mean()) + z * float(null.std(ddof=1))))
         if worst <= 0:
             break

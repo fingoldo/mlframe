@@ -1,0 +1,164 @@
+diff --git a/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py b/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py
+index 3f3fab46f..a8ee72093 100644
+--- a/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py
++++ b/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py
+@@ -242,6 +242,9 @@ def _materialise_and_finalise_fe_candidates_part1(
+         _gate_n = int(_y_dense.shape[0])
+         _gate_stride = int(_gate_n // _gate_max_rows) if _gate_max_rows > 0 and _gate_n > _gate_max_rows else 1
+         _y_dense_g = _y_dense[::_gate_stride] if _gate_stride > 1 else _y_dense
++        from ._step_score_parts import raw_marginal_mi_of
++
++        st._raw_mi_of = raw_marginal_mi_of(self, X, _gate_stride, _y_dense_g)  # the cross-group prune orders its nodes by gain over their strongest raw operand
+
+         # DEVICE-BORN marginal MI (default ON under fe_gpu_strict_resident_enabled; opt-out MLFRAME_FE_GATE_RESIDENT_CANDS=0). The seed/relative-bar anchor marginal MI is
+         # computed by binning each candidate's continuous ``_vals`` ONCE on device and scoring MI from the RESIDENT int64 codes (``_cmi_from_binned`` dispatches to the
+diff --git a/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py b/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py
+index b693da02e..29707e127 100644
+--- a/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py
++++ b/src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py
+@@ -260,6 +260,40 @@ def _covered_by_alive(toks, name, alive):
+     return within_one, bool(toks) and toks <= union
+
+
++def raw_marginal_mi_of(self: Any, X: Any, stride: int, y_codes: Any) -> Any:
++    """``mi(name)``: the marginal MI of the raw column ``name`` of ``X`` against ``y_codes`` (the conditional-MI gate's binning and estimator, rows at ``stride``, the non-finite rows left out),
++    each column computed once; NaN for a name that is not a numeric column of ``X``."""
++    import numpy as np
++
++    from .._fe_usability_signal import _crit_np_dtype
++
++    memo: dict = {}
++    y_all = np.asarray(y_codes)
++
++    def mi(name: Any) -> float:
++        """Marginal MI of one raw column, memoised."""
++        if name in memo:
++            return memo[name]
++        out = float("nan")
++        try:
++            if hasattr(X, "columns") and name in X.columns:
++                v = np.asarray(X[name], dtype=_crit_np_dtype())
++                v = v[::stride] if stride > 1 else v
++                ok = np.isfinite(v)
++                if v.shape[0] == y_all.shape[0] and int(ok.sum()) >= 2:
++                    from .._mi_greedy_cmi_fe import _cmi_from_binned, _quantile_bin
++
++                    nb = int(self.quantization_nbins)
++                    vv, yy = (v, y_all) if bool(ok.all()) else (v[ok], y_all[ok])
++                    out = float(_cmi_from_binned(_quantile_bin(vv, nbins=nb), yy, None, kx=nb))
++        except (TypeError, ValueError) as exc:
++            logger.debug("raw marginal MI of %r not computed (%s: %s); it counts 0 in the cross-group order", name, type(exc).__name__, exc)
++        memo[name] = out
++        return out
++
++    return mi
++
++
+ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fsc, _raw_src_fsc, _clean_token_sets_fsc):
+     """Names of the over-materialised engineered columns to drop: standalone cross-group gates and cross-signal binary artefacts fully covered by the clean survivors.
+
+@@ -288,16 +322,22 @@ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fs
+         if len(_toks) < 2:
+             continue
+         binary_nodes.append((_nm, _toks))
+-    # Weakest first (the marginal MI of the conditional-MI acceptance pass, unknown last, ties by name): nodes that cover each other's operands leave the one visited
+-    # first dropped, so the visiting order decided which survived. On F2 with_outliers/mdlp the true compound mul(log(c),sin(d)) (MI 1.33) came first and was dropped as
+-    # covered by max(abs(a),log(d)) (1.31) and min(reciproc(a),sign(c)) (0.07, its c leaf inert); the weak artefacts are the ones to drop.
++    # Least gain over the strongest operand first, ties by name: nodes that cover each other's operands leave the one visited first dropped, so the visiting order decides
++    # which survives. A true compound carries much more than either operand (log(c)*sin(d) against c or d alone); a cross-signal artefact carries about what its strong
++    # operand carries (max(abs(a),log(d)) against a). Raw marginal MI alone was the wrong order: an artefact over the strong group outranks the compound of the weak one
++    # (CASE1 y = a**2/b + f/5 + log(c)*sin(d) lost its (c, d) term). F2 with_outliers/mdlp: the compound stays, max(abs(a),log(d)) and min(reciproc(a),sign(c)) drop.
+     _cand_mi = getattr(st, "_cmi_cands", None) or {}
++    _raw_mi_of = getattr(st, "_raw_mi_of", None)
+
+     def _strength(item: tuple) -> tuple:
+-        """Sort key of a binary node: its marginal MI when known, then its name."""
++        """Sort key of a binary node: its marginal MI less the largest marginal MI of its raw operands (unknown node MI last, an unknown operand MI counts 0), then its name."""
+         ent = _cand_mi.get(item[0])
+         mi = float(ent[1]) if ent is not None and len(ent) > 1 and math.isfinite(float(ent[1])) else float("inf")
+-        return (mi, str(item[0]))
++        best_operand = 0.0
++        if _raw_mi_of is not None and math.isfinite(mi):
++            known = [v for v in (_raw_mi_of(t) for t in item[1]) if math.isfinite(v)]
++            best_operand = max(known, default=0.0)
++        return (mi - best_operand, str(item[0]))
+
+     binary_nodes.sort(key=_strength)
+     for _nm, _toks in binary_nodes:
+diff --git a/tests/feature_selection/fe/gates/test_cross_group_drops_count_only_survivors.py b/tests/feature_selection/fe/gates/test_cross_group_drops_count_only_survivors.py
+index 212c85ed5..aa8819c00 100644
+--- a/tests/feature_selection/fe/gates/test_cross_group_drops_count_only_survivors.py
++++ b/tests/feature_selection/fe/gates/test_cross_group_drops_count_only_survivors.py
+@@ -30,20 +30,61 @@ def test_node_covered_by_a_single_column_is_kept():
+     assert "x(a,b)" not in _drops({"x(a,b)": {"a", "b"}, "y(a,b,c)": {"a", "b", "c"}})
+
+
++def _ordered_drops(raw: dict, mi: dict, raw_mi: "dict | None", order) -> set:
++    """The drops for the nodes ``raw`` arriving in ``order``, with node marginal MIs ``mi`` and raw-operand marginal MIs ``raw_mi`` (None: the pass has none)."""
++    import numpy as np
++
++    st = SimpleNamespace(_cmi_cands={nm: (np.zeros(3), v) for nm, v in mi.items()})
++    if raw_mi is not None:
++        st._raw_mi_of = lambda name: raw_mi.get(name, float("nan"))
++    toks = {nm: frozenset(raw[nm]) for nm in order}
++    return _cross_group_overmaterialised_drops(st, list(order), {}, {}, toks, [toks[nm] for nm in order])
++
++
+ def test_mutually_covering_nodes_drop_the_weak_artefacts_in_any_order():
+-    """F2 with_outliers/mdlp, step 0: the true compound {c,d} and the artefacts {a,d}, {a,c} cover each other's operands. The nodes are visited weakest first by the
+-    marginal MI of the acceptance pass, so the artefacts are dropped and the compound kept whatever order the names arrive in (the compound arrived first and was dropped)."""
++    """F2 with_outliers/mdlp, step 0: the true compound {c,d} and the artefacts {a,d}, {a,c} cover each other's operands. The nodes are visited by least gain over their
++    strongest raw operand, so the artefacts are dropped and the compound kept whatever order the names arrive in (the compound arrived first and was dropped)."""
+     from itertools import permutations
+
+-    import numpy as np
+-
+-    # names that sort with the compound first, so the name tie-break alone would drop it: only the MI order keeps it
++    # names that sort with the compound first, so the name tie-break alone would drop it
+     raw = {"k_cd": {"c", "d"}, "x_ad": {"a", "d"}, "y_ac": {"a", "c"}, "z_ab": {"a", "b"}}
+     mi = {"k_cd": 1.3346, "x_ad": 1.3117, "y_ac": 0.0729, "z_ab": 0.0585}
+-    st = SimpleNamespace(_cmi_cands={nm: (np.zeros(3), v) for nm, v in mi.items()})
+-    for order in permutations(raw):
+-        toks = {nm: frozenset(raw[nm]) for nm in order}
+-        drops = _cross_group_overmaterialised_drops(st, list(order), {}, {}, toks, [toks[nm] for nm in order])
+-        assert drops == {"x_ad", "y_ac"}, order
++    for raw_mi in ({"a": 1.2, "b": 0.05, "c": 0.3, "d": 0.3}, None):  # without raw MIs the gain is the node MI itself
++        for order in permutations(raw):
++            assert _ordered_drops(raw, mi, raw_mi, order) == {"x_ad", "y_ac"}, (order, raw_mi)
+     toks = {nm: frozenset(raw[nm]) for nm in raw}
+-    assert "k_cd" in _cross_group_overmaterialised_drops(SimpleNamespace(), list(raw), {}, {}, toks, list(toks.values()))  # without the MI the compound is the one dropped
++    assert "k_cd" in _cross_group_overmaterialised_drops(SimpleNamespace(), list(raw), {}, {}, toks, list(toks.values()))  # without any MI the compound is the one dropped
++
++
++def test_an_artefact_over_the_strong_operand_drops_before_the_weaker_true_compound():
++    """CASE1 (y = a**2/b + f/5 + log(c)*sin(d)): the artefacts {a,d} and {a,c} carry more marginal MI than the compound {c,d} because ``a`` alone carries most of y, so the
++    weakest-by-MI order dropped the compound and the fit lost its (c, d) term. By gain over the strongest operand the artefacts carry little beyond ``a`` and drop first."""
++    from itertools import permutations
++
++    raw = {"k_cd": {"c", "d"}, "x_ad": {"a", "d"}, "y_ac": {"a", "c"}, "z_ab": {"a", "b"}}
++    mi = {"k_cd": 0.60, "x_ad": 0.90, "y_ac": 0.95, "z_ab": 1.00}
++    raw_mi = {"a": 0.85, "b": 0.20, "c": 0.15, "d": 0.10}
++    for order in permutations(raw):
++        assert _ordered_drops(raw, mi, raw_mi, order) == {"x_ad", "y_ac"}, order
++    assert "k_cd" in _ordered_drops(raw, mi, None, list(raw)), "by node MI alone the compound is dropped: the case does not test the operand gain"
++
++
++def test_raw_marginal_mi_ranks_a_signal_column_above_noise_and_skips_non_columns():
++    """``raw_marginal_mi_of`` scores raw columns of the frame against the gate's target codes (non-finite rows left out, each column once) and gives NaN for a name that is no column."""
++    import math
++
++    import numpy as np
++    import pandas as pd
++
++    from mlframe.feature_selection.filters._mrmr_fe_step._step_score_parts import raw_marginal_mi_of
++
++    rng = np.random.default_rng(0)
++    n = 4000
++    sig, noise = rng.normal(size=n), rng.normal(size=n)
++    y = (sig > 0).astype(np.int64) + (sig > 1).astype(np.int64)
++    X = pd.DataFrame({"sig": np.where(rng.random(n) < 0.05, np.nan, sig), "noise": noise})
++    mi = raw_marginal_mi_of(SimpleNamespace(quantization_nbins=10), X, 1, y)
++    assert mi("sig") > 10 * max(mi("noise"), 1e-6)
++    assert math.isnan(mi("missing"))
++    strided = raw_marginal_mi_of(SimpleNamespace(quantization_nbins=10), X, 2, y[::2])
++    assert strided("sig") > 10 * max(strided("noise"), 1e-6)

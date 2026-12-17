@@ -1,4 +1,5 @@
 """Helpers carved out of ``_mi_greedy_cmi_fe`` to keep that module under its size budget."""
+
 from __future__ import annotations
 
 
@@ -18,6 +19,7 @@ try:
     from numba import njit
     from numba.core import types as _nb_types
     from numba.typed import Dict as _NbDict
+
     _NUMBA_AVAILABLE = True
 except ImportError:  # pragma: no cover - numba is a hard dep in practice
     _NUMBA_AVAILABLE = False
@@ -65,6 +67,35 @@ from mlframe.feature_selection.filters._mi_greedy_cmi_joint import (  # noqa: F4
     _renumber_two_dense_njit,
 )
 
+_RUN_START = None
+_SCATTER_DENSE = None
+
+
+def _run_start_kernel(cp):
+    """Elementwise ``is_new[i] = i == 0 or keys[order[i]] != keys[order[i - 1]]`` over the sorted positions ``i``."""
+    global _RUN_START
+    if _RUN_START is None:
+        _RUN_START = cp.ElementwiseKernel(
+            "raw T keys, raw I order",
+            "bool is_new",
+            "is_new = i == 0 || keys[order[i]] != keys[order[i - 1]];",
+            "mlframe_renumber_run_start",
+        )
+    return _RUN_START
+
+
+def _scatter_dense_kernel(cp):
+    """Elementwise ``inv[order[i]] = runs[i] - 1``: the 0-based dense id of every sorted position written back to its original position."""
+    global _SCATTER_DENSE
+    if _SCATTER_DENSE is None:
+        _SCATTER_DENSE = cp.ElementwiseKernel(
+            "I order, int64 runs",
+            "raw int64 inv",
+            "inv[order] = runs - 1;",
+            "mlframe_renumber_scatter_dense",
+        )
+    return _SCATTER_DENSE
+
 
 def _dense_renumber_device(cp, keys):
     """Value-order dense renumber of a resident int64 key array WITHOUT a device->host sync.
@@ -77,14 +108,18 @@ def _dense_renumber_device(cp, keys):
     if keys.size == 0:
         return keys.astype(cp.int64, copy=False), cp.asarray(1, dtype=cp.int64)
     order = device_argsort(keys, kind="stable")
-    ks = keys[order]
-    is_new = cp.empty(ks.shape, dtype=cp.bool_)
-    is_new[0] = True
-    is_new[1:] = ks[1:] != ks[:-1]
-    dense_sorted = cp.cumsum(is_new, dtype=cp.int64) - 1  # dense ids in sorted-value order (the cast rides inside the scan: one launch less than astype + cumsum)
-    inv = cp.empty(keys.shape, dtype=cp.int64)
-    inv[order] = dense_sorted
-    return inv, dense_sorted[-1] + 1  # k stays a device 0-dim scalar
+    from mlframe.feature_selection.filters._dense_rank_levels_gpu import dense_renumber
+
+    fused = dense_renumber(cp, keys, order)  # the run starts, their running count and the scatter in one launch
+    if fused is not None:
+        return fused
+    keys_c = cp.ascontiguousarray(keys)
+    is_new = cp.empty(keys_c.shape, dtype=cp.bool_)
+    _run_start_kernel(cp)(keys_c, order, is_new)  # a sorted value starts a run when it differs from its predecessor (read through the order: no gathered copy)
+    runs = cp.cumsum(is_new, dtype=cp.int64)  # 1-based dense ids in sorted-value order (the cast rides inside the scan)
+    inv = cp.empty(keys_c.shape, dtype=cp.int64)
+    _scatter_dense_kernel(cp)(order, runs, inv)  # inv[order[i]] = runs[i] - 1
+    return inv, runs[-1]  # k: the last 1-based id, a device 0-dim view
 
 
 def _renumber_joint_gpu(*cols):
@@ -157,13 +192,21 @@ def _joint_entropy_two_dense_njit(a: np.ndarray, b: np.ndarray) -> tuple:
     n = a.shape[0]
     if n == 0:
         return 0.0, 0
-    amax = a[0]; amin = a[0]; bmax = b[0]; bmin = b[0]
+    amax = a[0]
+    amin = a[0]
+    bmax = b[0]
+    bmin = b[0]
     for i in range(1, n):
-        av = a[i]; bv = b[i]
-        if av > amax: amax = av
-        if av < amin: amin = av
-        if bv > bmax: bmax = bv
-        if bv < bmin: bmin = bv
+        av = a[i]
+        bv = b[i]
+        if av > amax:
+            amax = av
+        if av < amin:
+            amin = av
+        if bv > bmax:
+            bmax = bv
+        if bv < bmin:
+            bmin = bv
     if amin < 0 or bmin < 0:
         return 0.0, -1
     stride = bmax + 1
@@ -238,7 +281,10 @@ def precompute_marginal_y_terms(y_codes: np.ndarray) -> tuple[np.ndarray, float,
 
 
 def marginal_mi_binned_fixed_y(
-    x_binned: np.ndarray, y_i: np.ndarray, h_y: float, k_y: int,
+    x_binned: np.ndarray,
+    y_i: np.ndarray,
+    h_y: float,
+    k_y: int,
 ) -> float:
     """Marginal binned MI ``MI(X;Y)`` reusing precomputed y terms from
     :func:`precompute_marginal_y_terms`. Bit-identical to ``_cmi_from_binned(x_binned,
@@ -253,7 +299,8 @@ def marginal_mi_binned_fixed_y(
 
 
 def precompute_cmi_yz_terms(
-    y: np.ndarray, z_joint: np.ndarray,
+    y: np.ndarray,
+    z_joint: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, float, float, int, int, float]:
     """Hoist the y/z-only terms of the conditional ``_cmi_from_binned`` out of a permutation loop that only resamples ``x``.
 
@@ -320,6 +367,7 @@ def cmi_from_binned_fixed_yz(
             )
             if _x_device:
                 import cupy as cp
+
                 x = cp.asnumpy(x)
                 if hasattr(y_i, "__cuda_array_interface__"):
                     y_i = cp.asnumpy(y_i)
@@ -347,14 +395,23 @@ def _cmi_gpu_enabled(*, n: Optional[int] = None, p: Optional[int] = None, min_p:
     ``n``/``p`` (optional): the calling dispatch's own shape, forwarded to ``fe_gpu_strict_enabled`` so the STRICT/AUTO decision is size-aware for THIS call instead
     of shape-blind. Omit when no natural shape is available at the call site (preserves prior behavior)."""
     import os as _os
+
     if _os.environ.get("MLFRAME_CMI_GPU", "") == "1":
         return True
     try:
         from ._fe_gpu_strict import fe_gpu_strict_enabled
+
         return bool(fe_gpu_strict_enabled(n=n, p=p, min_p=min_p))
     except Exception as e:
         # fallback: the strict-GPU gate is an optional probe; any failure keeps the CPU host path.
-        log_throttle(logger, "cmi_gpu_strict_probe", logging.WARNING, "fe_gpu_strict_enabled probe failed (%s: %s); the CMI entropies run on the CPU host path", type(e).__name__, e)
+        log_throttle(
+            logger,
+            "cmi_gpu_strict_probe",
+            logging.WARNING,
+            "fe_gpu_strict_enabled probe failed (%s: %s); the CMI entropies run on the CPU host path",
+            type(e).__name__,
+            e,
+        )
         return False
 
 
@@ -376,7 +433,9 @@ def _cmi_candidate_batch_on_device(*, n: int, p: int) -> bool:
         # the crossover is the per-host swept one (kernel-tuning entry cmi_candidate_batch_backend); the former fixed floors (64 candidates, 1e6 candidate-rows) are its pre-sweep fallback
         return bool(_cuda_usable()) and candidate_batch_device_chosen(int(n), int(p))
     except Exception as e:
-        log_throttle(logger, "cmi_candidate_batch_probe", logging.WARNING, "candidate-batch device probe failed (%s: %s); scoring on the host", type(e).__name__, e)
+        log_throttle(
+            logger, "cmi_candidate_batch_probe", logging.WARNING, "candidate-batch device probe failed (%s: %s); scoring on the host", type(e).__name__, e
+        )
         return False
 
 
@@ -429,6 +488,7 @@ def _cmi_from_binned_fixed_yz_cupy(x, y_i, z_i, h_yz, h_z, k_yz, k_z, n) -> floa
     # x is the per-permutation candidate (transient) -> NOT cached. y_i / z_i are fit/round-constants reused across every permutation in this CMI-null loop (H2D
     # instrumentation: 100x / 800 MB each at 1M) -> resident operand cache (uploaded once per fit; CMI is value-order invariant).
     from ._fe_resident_operands import resident_operand, resident_code_operand
+
     dx = cp.asarray(np.ascontiguousarray(x, dtype=np.int64).ravel())
     dy = resident_code_operand(y_i, "fixedyz_y")
     dz = resident_operand(z_i, "fixedyz_z", dtype=np.int64)
@@ -469,11 +529,23 @@ def _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy):
         from ._device_sort_safe import device_room
 
         if _lazy is not None:  # the candidates are made on the device, block by block, by the fused kernel
-            _binned = bin_candidate_pool(_cp, cand_names, range(len(cand_names)), nbins, _qbin_float_dtype(), _lazy.codes_block, pool_fingerprints, int(device_room(_cp)) // 6, n_rows=len(_lazy))
+            _binned = bin_candidate_pool(
+                _cp,
+                cand_names,
+                range(len(cand_names)),
+                nbins,
+                _qbin_float_dtype(),
+                _lazy.codes_block,
+                pool_fingerprints,
+                int(device_room(_cp)) // 6,
+                n_rows=len(_lazy),
+            )
             if _binned is None:
                 _cand_cols = [np.asarray(fe_column_values(_lazy, _name), dtype=_crit_np_dtype()) for _name in cand_names]
         else:
-            _binned = bin_candidate_pool(_cp, cand_names, cast(list, _cand_cols), nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
+            _binned = bin_candidate_pool(
+                _cp, cand_names, cast(list, _cand_cols), nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6
+            )
     elif _cand_cols is None:
         _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
     if _binned is not None:
@@ -503,6 +575,7 @@ def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbi
     _lazy = None
     try:
         from mlframe.feature_selection.filters._gpu_strict_fe import fe_gpu_strict_resident_enabled
+
         if fe_gpu_strict_resident_enabled():
             _lazy = engineered if hasattr(engineered, "codes_block") else None
             cand_bins_dev = _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy)
@@ -556,7 +629,9 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
         y_shuf = y_bin[idx]
         sample_size = min(24, len(cand_names))
         sample_names = rng_floor.choice(
-            np.array(cand_names, dtype=object), size=sample_size, replace=False,
+            np.array(cand_names, dtype=object),
+            size=sample_size,
+            replace=False,
         )
         # BATCHED (launch-reduction): y_shuf / z_joint are fixed across the sampled candidates -> score their CMI in ONE batched_cmi_gpu workload instead of a
         # per-candidate loop. The floor is the 0.95 quantile (order-independent) -> selection-equivalent. Per-candidate loop fallback on any error / GPU-off.
@@ -580,7 +655,8 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
                 _Xs = np.empty((int(y_shuf.shape[0]), len(sample_names)), dtype=np.int64)
                 for _j, _nm in enumerate(sample_names):
                     _Xs[:, _j] = _host_bins(_nm)
-                _cmis = np.asarray(batched_cmi_gpu(_Xs, y_shuf, _zc), dtype=np.float64)  # Intentional float64: batched CMI statistic vector compared at full precision
+                # Intentional float64: batched CMI statistic vector compared at full precision
+                _cmis = np.asarray(batched_cmi_gpu(_Xs, y_shuf, _zc), dtype=np.float64)
                 return float(np.quantile(_cmis, 0.95))
         except Exception as e:
             # Same reasoning as the two kernel handlers above: the CPU path below keeps the answer correct, so
@@ -676,10 +752,17 @@ def _batched_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _host_b
             for _bi_p, _bv_p in run_column_blocks(_cp, len(_scan), first_block(_cp, _n_rows, len(_scan), 8, 6), _block_argmax):
                 if _bi < 0 or _bv_p > _bv:
                     _bi, _bv = _bi_p, _bv_p
-            best_cmi = float(_bv); best_name = _scan[_bi]
+            best_cmi = float(_bv)
+            best_name = _scan[_bi]
             _batched_done = True
     except Exception as e:
-        log_throttle(logger, "mi_greedy_cmi_fe_steps.hot_loop_warning", logging.WARNING, "batched CMI argmax computation failed, falling back to the per-candidate path: %s", e)
+        log_throttle(
+            logger,
+            "mi_greedy_cmi_fe_steps.hot_loop_warning",
+            logging.WARNING,
+            "batched CMI argmax computation failed, falling back to the per-candidate path: %s",
+            e,
+        )
         _batched_done = False
     return _batched_done, best_name, best_cmi
 
@@ -717,7 +800,9 @@ def _per_candidate_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _
     return best_name, best_cmi
 
 
-def _greedy_cmi_fe_constr_step3_while_st_remaining(st, top_k, _noise_floor_for_current_z, min_cmi_gain, z_joint_dev, z_joint, y_bin, cand_bins_dev, _host_bins, nbins):
+def _greedy_cmi_fe_constr_step3_while_st_remaining(
+    st, top_k, _noise_floor_for_current_z, min_cmi_gain, z_joint_dev, z_joint, y_bin, cand_bins_dev, _host_bins, nbins
+):
     """Step 3 of greedy_cmi_fe_construct: lines starting at ``while st.remaining and len(st.winners) < int(top_k):``."""
     while st.remaining and len(st.winners) < int(top_k):
         # Recompute the noise floor when Z cardinality changes (i.e. Z was grown since last iter). Step 0 always recomputes.
@@ -751,13 +836,15 @@ def _greedy_cmi_fe_constr_step3_while_st_remaining(st, top_k, _noise_floor_for_c
         st.winners.append(best_name)
         st.winner_fps.add(st.cand_fp[best_name])
         src_cols, tname = st.name_to_parsed[best_name]
-        st.rows.append({
-            "engineered_col": best_name,
-            "transform": tname,
-            "source_cols": tuple(src_cols),
-            "cmi_at_selection": float(best_cmi),
-            "step": st.step,
-        })
+        st.rows.append(
+            {
+                "engineered_col": best_name,
+                "transform": tname,
+                "source_cols": tuple(src_cols),
+                "cmi_at_selection": float(best_cmi),
+                "step": st.step,
+            }
+        )
         # Fold the winner into the conditioning support so the next CMI measures the gain ON TOP OF this column. Same fragmentation cap as the seed-support build: if
         # folding would push joint Z past ``frag_cap`` cells, freeze Z (the winner still counts as selected, but later CMI continues against the previous Z so downstream
         # candidates are still measurable).

@@ -198,9 +198,11 @@ class TestDCDDuplicateDecoyPruning:
     contract: when two decoys are SU > tau_cluster similar, the second
     is pruned."""
 
-    @pytest.mark.parametrize("tau", [0.3, 0.4, 0.5])
+    # The decoys correlate at 0.972; their SU depends on the bin count of the default binning (equal-frequency, Sturges count): 0.528 at 10 bins, 0.497 at the 13 bins
+    # Sturges gives n=2500. tau=0.5 sat inside that range and stopped pruning when the default moved from 10 fixed bins to Sturges, so the strict grid stays under 0.497.
+    @pytest.mark.parametrize("tau", [0.3, 0.4, 0.45])
     def test_dcd_prunes_second_decoy_at_strict_tau(self, tau):
-        """With ``dcd_enable=True`` and a strict tau (<= 0.5), two near-duplicate decoys must collapse to ONE in support_."""
+        """With ``dcd_enable=True`` and a tau below the decoys' SU, two near-duplicate decoys must collapse to ONE in support_."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _build_two_decoy_dataset()

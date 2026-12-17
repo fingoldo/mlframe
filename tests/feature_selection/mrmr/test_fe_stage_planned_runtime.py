@@ -141,6 +141,45 @@ def test_the_dispatcher_admits_in_the_planned_order_within_the_capacity():
     assert not any(t.is_alive() for t in threads)
 
 
+def test_the_dispatcher_reports_the_reason_that_held_a_stage_longest(monkeypatch):
+    """A stage first behind the order for an instant and then behind a full resource for most of its wait is reported as held by the resource (the first reason seen was reported before).
+    The dispatcher's clock is a fake one the test moves forward while the stage waits on the resource, so the measured wait does not depend on the runner's speed."""
+    import types
+
+    from mlframe.feature_selection.filters._mrmr_fit_impl import _fe_stage_dispatch
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
+
+    clock = [100.0]
+    monkeypatch.setattr(_fe_stage_dispatch, "time", types.SimpleNamespace(perf_counter=lambda: clock[0]))
+    d = StageDispatcher([0, 1, 2], [{"gil": 0.5}, {"gil": 0.5}, {"gil": 0.5}], {"gil": 1.0})
+    behind_order = threading.Event()
+    behind_resource = threading.Event()
+
+    class _Watched(type(d._cond)):  # type: ignore[misc]
+        """A condition that says what the waiting stage waits for: the order (stage 2 not next) or the resource (stage 2 next, the lock full)."""
+
+        def wait(self, timeout=None):
+            """Report the reason of this wait, then wait."""
+            (behind_resource if d._order[d._next] == 2 else behind_order).set()
+            return super().wait(timeout)
+
+    d._cond = _Watched()
+    t = threading.Thread(target=lambda: (d.enter(2), d.leave(2)))
+    t.start()
+    assert behind_order.wait(30.0)  # stage 2 waits behind the order: stages 0 and 1 come first
+    d.enter(0)
+    d.enter(1)  # stage 2 is next now, but the two running stages hold the whole lock
+    assert behind_resource.wait(30.0)
+    with d._cond:
+        clock[0] += 5.0  # five seconds pass while stage 2 waits on the lock
+    d.leave(0)
+    t.join(30.0)
+    d.leave(1)
+    assert not t.is_alive() and d.admitted == [0, 1, 2]
+    seconds, why = d.waited[2]
+    assert seconds == 5.0 and why == "gil", d.waited
+
+
 def test_a_stage_that_leaves_with_an_error_releases_its_demand():
     """The dispatcher must not keep the demand of a stage that failed: the next stage still enters."""
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher

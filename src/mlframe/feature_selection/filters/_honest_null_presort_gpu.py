@@ -71,7 +71,7 @@ def _presort_by_keys(cp, raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray]
         ordered = bits ^ ((bits >> 31) * np.uint32(0xFFFFFFFF) | np.uint32(0x80000000))  # unsigned order of the float order
         key = (cp.arange(kc, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (ordered.astype(cp.uint64) << np.uint64(row_bits)) | rows
         del cm, bits, ordered
-        sk = device_sort(key.ravel())
+        sk = device_sort(key.ravel(), in_place=True)
         del key
         order[c0:c1] = cp.asnumpy((sk & row_mask).astype(cp.int32).reshape(kc, n))
         prefix = sk >> np.uint64(row_bits)
@@ -135,7 +135,7 @@ def _keys_sort_block(cp, cm, rows, row_bits: int) -> "tuple[np.ndarray, np.ndarr
     ordered = bits ^ ((bits >> 31) * np.uint32(0xFFFFFFFF) | np.uint32(0x80000000))
     key = (cp.arange(kc, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (ordered.astype(cp.uint64) << np.uint64(row_bits)) | rows
     del bits, ordered
-    sk = device_sort(key.ravel())
+    sk = device_sort(key.ravel(), in_place=True)
     del key
     order = cp.asnumpy((sk & np.uint64((1 << row_bits) - 1)).astype(cp.int32).reshape(kc, n))
     prefix = sk >> np.uint64(row_bits)

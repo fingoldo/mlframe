@@ -90,6 +90,21 @@ def _prefill_cached_pair_mis(
     return written
 
 
+def batch_covers_every_pair(pair_a: np.ndarray, pair_b: np.ndarray, ids: np.ndarray) -> bool:
+    """True when the batch pairs ``(pair_a, pair_b)`` are every unordered pair of the distinct ``ids`` exactly once, so after :func:`_prefill_cached_pair_mis` every pair of ``ids`` has its MI cached."""
+    a = np.asarray(pair_a, dtype=np.int64).ravel()
+    b = np.asarray(pair_b, dtype=np.int64).ravel()
+    ids = np.unique(np.asarray(ids, dtype=np.int64))
+    k = int(ids.size)
+    if a.shape != b.shape or int(a.size) != k * (k - 1) // 2 or a.size == 0:
+        return False
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    if bool((lo == hi).any()) or not (bool(np.isin(lo, ids).all()) and bool(np.isin(hi, ids).all())):
+        return False
+    rank_lo, rank_hi = np.searchsorted(ids, lo), np.searchsorted(ids, hi)
+    return int(np.unique(rank_lo * k + rank_hi).size) == int(a.size)
+
+
 def all_pairs_cached(ids: Any, cached_MIs: dict, cached_confident_MIs: dict) -> bool:
     """True when every pair of ``ids`` has its MI under the canonical sorted key (the key ``_prefill_cached_pair_mis`` and ``compute_pairs_mis`` write).
 
@@ -130,6 +145,7 @@ def compute_pair_mis_and_floor(
         self, numeric_vars_to_consider, cols, cached_MIs, verbose,
     )
     _batch_precompute_t0 = perf_counter()
+    _pairs_covered = False  # every pair of the pool has its MI from the batch (then the legacy sweep has nothing to compute)
     if _BATCH_PRECOMPUTE_ENABLED and n_pairs >= _MRMR_BATCH_PRECOMPUTE_MIN_PAIRS:
         try:
             from mlframe.feature_selection.filters.batch_pair_mi_gpu import dispatch_batch_pair_mi_chunked
@@ -147,6 +163,7 @@ def compute_pair_mis_and_floor(
             # Skip pairs already in cached_confident_MIs (those had a confident permutation outcome).
             _n_pairs_batch = int(_pair_a_arr.shape[0])
             _batch_prefill_count += _prefill_cached_pair_mis(_pair_a_arr, _pair_b_arr, _pair_mi_batch, cached_MIs, cached_confident_MIs)
+            _pairs_covered = batch_covers_every_pair(_pair_a_arr, _pair_b_arr, _ids_arr)
             if verbose:
                 _backend_summary = ", ".join(f"{k}={v}" for k, v in sorted(_backend_counts.items()))
                 logger.debug(
@@ -170,7 +187,7 @@ def compute_pair_mis_and_floor(
     _pair_maxt_floor, _pair_mm_bias, _prevalence_debias_auto = _compute_pair_mis_and_floor_part2(
         fe_npermutations, n_jobs, n_pairs, numeric_vars_to_consider, cached_MIs, cached_confident_MIs, verbose, compute_pairs_mis, tqdmu, data,
         target_indices, nbins, classes_y, classes_y_safe, freqs_y, fe_min_nonzero_confidence, fe_min_pair_mi, fe_min_pair_mi_prevalence, prefetch_factor,
-        parallel_kwargs, _lazy_chunks, self, _prevalence_debias_auto,
+        parallel_kwargs, _lazy_chunks, self, _prevalence_debias_auto, pairs_covered=_pairs_covered,
     )
 
     return numeric_vars_to_consider, _eng_cap, _pair_maxt_floor, _pair_mm_bias, _prevalence_debias_auto
@@ -288,7 +305,7 @@ def _compute_pair_mis_and_floor_part2(
     fe_npermutations: int, n_jobs: int, n_pairs: Any, numeric_vars_to_consider: set, cached_MIs: dict, cached_confident_MIs: dict, verbose: int,
     compute_pairs_mis: Any, tqdmu: Any, data: np.ndarray, target_indices: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray, classes_y_safe: np.ndarray,
     freqs_y: np.ndarray, fe_min_nonzero_confidence: float, fe_min_pair_mi: float, fe_min_pair_mi_prevalence: float, prefetch_factor: int,
-    parallel_kwargs: dict, _lazy_chunks: Any, self: Any, _prevalence_debias_auto: bool,
+    parallel_kwargs: dict, _lazy_chunks: Any, self: Any, _prevalence_debias_auto: bool, pairs_covered: bool = False,
 ) -> tuple[Any, ...]:
     """Extracted block of ``compute_pair_mis_and_floor`` (part 2); returns the names the caller still uses."""
     # SKIP THE LOKY POOL when the batch precompute above already covers every pair. With With the old pair-count cap removed, the batch precompute now runs
@@ -307,7 +324,12 @@ def _compute_pair_mis_and_floor_part2(
     _run_serial, _all_pairs_precomputed = _use_serial_pair_sweep(
         n_jobs, n_pairs, _below_perm_floor, lambda: all_pairs_cached(numeric_vars_to_consider, cached_MIs, cached_confident_MIs)
     )
-    if _run_serial:
+    # the batch gave every pair its MI and every operand has its own: the sweep would only look each pair up (0.72 s of dict lookups over 499500 pairs at 100000 x 1000)
+    _nothing_to_compute = pairs_covered and all(((v,) in cached_MIs or (v,) in cached_confident_MIs) for v in numeric_vars_to_consider)
+    if _nothing_to_compute:
+        if verbose:
+            logger.info("MRMR FE: all %d prospective pair MIs and their operands' MIs are cached by the batch precompute; no sweep.", n_pairs)
+    elif _run_serial:
         if verbose and _below_perm_floor and not _all_pairs_precomputed and n_jobs > 1 and n_pairs >= max(2, n_jobs):
             logger.debug(
                 "MRMR FE: fe_npermutations=%d < %d -- the loky pair-MI pool never wins at this budget "

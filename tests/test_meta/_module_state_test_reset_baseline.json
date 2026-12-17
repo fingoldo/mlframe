@@ -6,6 +6,10 @@
    "count": 1,
    "note": "benchmark-only diagnostic capture of the batch CMA evaluation count, written by the probe script itself; moved here from the top-level profiling/ tree"
   },
+  "module-state-no-test-reset::feature_selection/_benchmarks/profiling/fit_transfers.py::module-level `failed_reads` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "benchmark script run once per process: its utilisation sampler thread is the only writer of the skipped NVML read count; no test imports the script"
+  },
   "module-state-no-test-reset::feature_selection/_benchmarks/profiling/rss_scale_fit.py::module-level `_CALL_NONE` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "benchmark-only diagnostic capture, filled only when its RSS_* environment switch is set; no test runs that path"
@@ -49,6 +53,10 @@
   "module-state-no-test-reset::feature_selection/filters/_dcd_pair_su_gpu.py::module-level `_RESIDENT_FD` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "bounded (2) cache of device matrices keyed by the content key; entries drop when their source is collected"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_device_row_split.py::module-level `_SCATTER` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
   },
   "module-state-no-test-reset::feature_selection/filters/_device_sort_safe.py::module-level `_EXCLUSIVE_LOCKS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
@@ -98,9 +106,21 @@
    "count": 1,
    "note": "compiled-kernel registry keyed by kernel source and dtype; a kernel is a pure function of its key"
   },
+  "module-state-no-test-reset::feature_selection/filters/_gpu_resident_basis.py::module-level `_DEGREE_LISTS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "memo of tiny device index arrays keyed by (device, degree list): a pure function of its key"
+  },
   "module-state-no-test-reset::feature_selection/filters/_gpu_resident_rank_bin.py::module-level `_RANK_CODES_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "compiled-kernel registry keyed by kernel source and dtype; a kernel is a pure function of its key"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_gpu_resident_select_kernels.py::module-level `_RADIX_INTERP_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_ksg_cd_gpu.py::module-level `_DECODE_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
   },
   "module-state-no-test-reset::feature_selection/filters/_mah_twin_gpu.py::module-level `_SCRATCH` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
@@ -137,6 +157,10 @@
   "module-state-no-test-reset::feature_selection/filters/engineered_recipes/_recipe_unary_binary_gpu.py::module-level `_BATCH_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/hermite_fe/_nonpoly_cells_gpu.py::module-level `_DEGREE_TABLES` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "memo of tiny device degree tables keyed by (device, degree list): a pure function of its key"
   }
  }
 }

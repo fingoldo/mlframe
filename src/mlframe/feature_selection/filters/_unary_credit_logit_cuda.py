@@ -48,12 +48,9 @@ __device__ __forceinline__ acc_t warp_sum_acc(acc_t v) {
     return v;
 }
 // coalescing-ok: the threads of a block read consecutive rows of one candidate row of z, of the offset and of one draw row of y (stride-1 reads); the result is one value per block
-extern "C" __global__ void logit_null_loglik(const real_t* __restrict__ offset, const real_t* __restrict__ z, const unsigned char* __restrict__ y, const int n, const int steps,
-                                             acc_t* __restrict__ ll) {
-    const int k = blockIdx.x;  // candidate row of z; the last row is all zeros: the offset-plus-intercept model
-    const int d = blockIdx.y;  // draw
-    const real_t* __restrict__ zk = z + (size_t)k * n;
-    const unsigned char* __restrict__ yd = y + (size_t)d * n;
+// The fit of one (candidate row zk, class row yd) pair over the offset row off by the whole block; thread 0 of warp 0 writes the log-likelihood to *dst.
+__device__ __forceinline__ void fit_pair(const real_t* __restrict__ offset, const real_t* __restrict__ zk, const unsigned char* __restrict__ yd, const int n, const int steps,
+                                         acc_t* __restrict__ dst) {
     __shared__ real_t red[5][MAX_WARPS];
     __shared__ acc_t red_acc[MAX_WARPS];
     __shared__ real_t tot[5];
@@ -106,8 +103,25 @@ extern "C" __global__ void logit_null_loglik(const real_t* __restrict__ offset, 
     __syncthreads();
     if (warp == 0) {
         const acc_t t = warp_sum_acc(lane < nwarps ? red_acc[lane] : (acc_t)0);
-        if (lane == 0) ll[(size_t)k * gridDim.y + d] = t;
+        if (lane == 0) *dst = t;
     }
+}
+
+// One block per (candidate row k, draw d) over one offset and the class rows y.
+extern "C" __global__ void logit_null_loglik(const real_t* __restrict__ offset, const real_t* __restrict__ z, const unsigned char* __restrict__ y, const int n, const int steps,
+                                             acc_t* __restrict__ ll) {
+    const int k = blockIdx.x;  // candidate row of z; the last row is all zeros: the offset-plus-intercept model
+    const int d = blockIdx.y;  // draw
+    fit_pair(offset, z + (size_t)k * n, y + (size_t)d * n, n, steps, ll + (size_t)k * gridDim.y + d);
+}
+
+// The rows of several probes in one launch: row k belongs to probe group[k], which owns offset row group[k] and the class rows group[k] * y_per_group + d (y_per_group = 0: one class
+// row shared by every probe). The pair's arithmetic is the single-probe kernel's.
+extern "C" __global__ void logit_null_loglik_grouped(const real_t* __restrict__ offsets, const real_t* __restrict__ z, const unsigned char* __restrict__ y, const int* __restrict__ group,
+                                                     const int y_per_group, const int n, const int steps, acc_t* __restrict__ ll) {
+    const int k = blockIdx.x, d = blockIdx.y;
+    const int g = group[k];
+    fit_pair(offsets + (size_t)g * n, z + (size_t)k * n, y + ((size_t)g * y_per_group + d) * n, n, steps, ll + (size_t)k * gridDim.y + d);
 }
 """
 
@@ -147,6 +161,35 @@ def loglik_device(cp: Any, offset: Any, z: Any, y: Any, steps: int) -> Any:
     block = min(_MAX_BLOCK, block_size_for(kernel, work_items=n, max_width=_MAX_BLOCK))
     kernel((k_rows, n_draws), (block,), (offset, z, y.view(cp.uint8), np.int32(n), np.int32(steps), out))
     return out
+
+
+def loglik_device_grouped(cp: Any, offsets: Any, z: Any, y: Any, group: Any, n_draws: int, y_per_group: int, steps: int) -> Any:
+    """:func:`loglik_device` of several probes in one launch: ``offsets`` ``(P, n)``, ``z`` ``(K, n)`` the candidate rows of every probe one after the other, ``group`` ``(K,)`` int32 the probe of each row,
+    ``y`` the class bytes, ``(P * y_per_group, n)`` (the ``n_draws`` rows of each probe) or one ``(1, n)`` row every probe shares (``y_per_group = 0``). A ``(K, n_draws)`` double device array, each value
+    the single-probe kernel's (same block width, same reductions)."""
+    real = "float" if z.dtype == np.float32 else "double"
+    k_rows, n = int(z.shape[0]), int(z.shape[1])
+    # Intentional float64: log-likelihood statistic of the logit null (the float32 build is checked against it)
+    out = cp.full((k_rows, int(n_draws)), cp.nan, dtype=cp.float64)  # a sentinel: a pair the kernel misses must not look like a log-likelihood
+    module = _module(cp, real, "double")
+    # the block width is the single-probe kernel's for the same n, so every pair reduces in the same order
+    block = min(_MAX_BLOCK, block_size_for(module.get_function("logit_null_loglik"), work_items=n, max_width=_MAX_BLOCK))
+    kernel = module.get_function("logit_null_loglik_grouped")
+    kernel((k_rows, int(n_draws)), (block,), (offsets, z, y.view(cp.uint8), group, np.int32(y_per_group), np.int32(n), np.int32(steps), out))
+    return out
+
+
+def try_loglik_device_grouped(cp: Any, offsets: Any, z: Any, y: Any, group: Any, n_draws: int, y_per_group: int, steps: int) -> "Any | None":
+    """:func:`loglik_device_grouped`, or ``None`` (with a throttled warning) when the device cannot run it, so the caller fits the probes one by one."""
+    try:
+        k_rows, n = int(z.shape[0]), int(z.shape[1])
+        if not fits_device(cp, n, k_rows + int(offsets.shape[0]) - 1, int(y.shape[0]), int(z.dtype.itemsize)):
+            log_throttle(logger, "unary_credit_logit_cuda.grouped_does_not_fit", logging.INFO, "logit credit: the grouped working set does not fit; the probes are fitted one by one")
+            return None
+        return loglik_device_grouped(cp, offsets, z, y, group, n_draws, y_per_group, steps)
+    except Exception as exc:  # out of device memory or a driver error: the per-probe calls give the same log-likelihoods
+        log_throttle(logger, "unary_credit_logit_cuda.grouped_launch", logging.WARNING, "logit credit: the grouped device kernel failed (%r); the probes are fitted one by one", exc)
+        return None
 
 
 def draw_classes(cp: Any, rng: Any, p: Any, n_draws: int) -> Any:

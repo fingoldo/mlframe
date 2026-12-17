@@ -29,7 +29,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_usability_signal import _crit_np_dtype
-from ._unary_credit_logit_cuda import backend_choice, loglik_host, try_loglik_device
+from ._unary_credit_logit_cuda import backend_choice, loglik_host, try_loglik_device, try_loglik_device_grouped
 from ._unary_credit_stats import ALPHA, BATCH, CANDIDATES, MAX_DRAWS, MAX_ROWS, ColumnVerdict, UnaryForm, _split, apply_form, candidate_forms, gate_mask, simplest_tied
 from ._oom_retry import oom_resilient, reraise_oom
 
@@ -159,22 +159,63 @@ def _probe_logit_credit(x: np.ndarray, others: "list[np.ndarray]", y: np.ndarray
     return _Probe(_fit_offset_logit(others, y), z, forms, gate_mask(forms), p_id, level, seed)
 
 
-def _observed_lrt(probes: "list[_Probe]", y: np.ndarray) -> "list[np.ndarray]":
-    """Per probe, the deviance ``2 (ll_f - ll_zero)`` of the identity and of every form on the observed classes (one stacked Newton fit with a per-candidate offset)."""
-    n = y.shape[0]
-    offsets, designs, sizes = [], [], []
+def _observed_loglik(offset: np.ndarray, z_rows: np.ndarray, classes: np.ndarray, cp: Optional[Any]) -> np.ndarray:
+    """``(len(z_rows), 1)`` log-likelihoods of the logit ``offset + a + b z`` on the observed classes (one row of 0 / 1 bytes), by ``NEWTON_STEPS`` Newton steps in double precision: the fused kernel
+    when ``cp`` is given and the kernel-tuning entry picks it, else its njit twin. Double on both sides: the observed deviance is the statistic the null is compared with and the gain the verdict reports."""
+    n = int(z_rows.shape[1])
+    if cp is not None and backend_choice(n, int(z_rows.shape[0]) - 1, operands=(z_rows,)) == "cuda":
+        # Intentional float64: the observed log-likelihood keeps the precision of the host fit it replaced
+        ll = try_loglik_device(cp, cp.asarray(offset, dtype=cp.float64), cp.asarray(np.ascontiguousarray(z_rows, dtype=np.float64)), cp.asarray(classes), NEWTON_STEPS)
+        if ll is not None:
+            return np.asarray(cp.asnumpy(ll), dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold
+    return loglik_host(offset, z_rows, classes, NEWTON_STEPS)
+
+
+def _device_routed(cp: Optional[Any], rows: "list[np.ndarray]") -> "list[int]":
+    """The indices of the per-probe candidate matrices ``rows`` that the kernel-tuning entry sends to the device (the decision each probe's own call would take)."""
+    if cp is None:
+        return []
+    return [i for i, z_rows in enumerate(rows) if backend_choice(int(z_rows.shape[1]), int(z_rows.shape[0]) - 1, operands=(z_rows,)) == "cuda"]
+
+
+def _grouped_loglik(cp: Any, offsets: "list[np.ndarray]", rows: "list[np.ndarray]", classes: np.ndarray, n_draws: int, y_per_group: int, steps: int, dtype: Any) -> "list[np.ndarray] | None":
+    """Per probe, the ``(len(rows[i]), n_draws)`` log-likelihoods of all the probes in one grouped launch and one read, or ``None`` when the device cannot run it (the caller fits them one by one)."""
+    sizes = [int(r.shape[0]) for r in rows]
+    group = np.repeat(np.arange(len(rows), dtype=np.int32), sizes)
+    ll = try_loglik_device_grouped(
+        cp, cp.asarray(np.ascontiguousarray(np.stack(offsets), dtype=dtype)), cp.asarray(np.ascontiguousarray(np.concatenate(rows), dtype=dtype)), cp.asarray(classes), cp.asarray(group),
+        n_draws, y_per_group, steps,
+    )
+    if ll is None:
+        return None
+    host = np.asarray(cp.asnumpy(ll), dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold
+    return np.split(host, np.cumsum(sizes)[:-1])
+
+
+def _observed_lrt(probes: "list[_Probe]", y: np.ndarray, cp: Optional[Any] = None) -> "list[np.ndarray]":
+    """Per probe, the deviance ``2 (ll_f - ll_zero)`` of the identity and of every form on the observed classes, the observed classes as the single draw: the probes the kernel-tuning entry sends to the
+    device in one grouped launch of the fused logit kernel (each value the single-probe call's), the others by the njit twin one by one. The numpy stacked fit it replaced built ``(rows, candidates)``
+    temporaries for every Newton step (0.22 s of the 0.32 s credit pass at 100000 x 500)."""
+    classes = np.ascontiguousarray((np.asarray(y) > 0.5).astype(np.uint8)[None, :])
+    rows = []
     for p in probes:
-        k = p.z.shape[1]
-        offsets.append(np.repeat(p.offset[:, None], k + 1, axis=1))
-        designs.append(np.hstack([p.z, np.zeros((n, 1))]))  # the offset-plus-intercept model: a column of zeros
-        sizes.append(k + 1)
-    # Intentional float64: log-likelihood and Newton statistics of the logit credit
-    ll = np.asarray(_newton_loglik(np.hstack(offsets), np.hstack(designs), y[:, None].astype(np.float64), NEWTON_STEPS, np.float64, np), dtype=np.float64)[:, 0]
-    out, start = [], 0
-    for size in sizes:
-        seg = ll[start : start + size]
-        start += size
-        out.append(2.0 * (seg[:-1] - seg[-1]))
+        # Intentional float64: the observed fit runs in double (see _observed_loglik); rows: the identity and the forms, then the zero (offset-plus-intercept) model
+        z_rows = np.zeros((p.z.shape[1] + 1, p.z.shape[0]), dtype=np.float64)
+        z_rows[:-1] = p.z.T
+        rows.append(z_rows)
+    lls: "list[np.ndarray | None]" = [None] * len(probes)
+    on_device = _device_routed(cp, rows)
+    if len(on_device) > 1:
+        # Intentional float64: the observed fit runs in double, as the single-probe call does
+        got = _grouped_loglik(cp, [probes[i].offset for i in on_device], [rows[i] for i in on_device], classes, 1, 0, NEWTON_STEPS, np.float64)
+        if got is not None:
+            for i, ll in zip(on_device, got):
+                lls[i] = ll[:, 0]
+    out = []
+    for i, p in enumerate(probes):
+        cached = lls[i]
+        obs = cached if cached is not None else _observed_loglik(p.offset, rows[i], classes, cp)[:, 0]
+        out.append(2.0 * (obs[:-1] - obs[-1]))
     return out
 
 
@@ -192,16 +233,27 @@ def _null_loglik(offset: np.ndarray, z_rows: np.ndarray, classes: np.ndarray, st
 
 def _null_gains(probes: "list[_Probe]", active: "list[int]", rngs: "list[np.random.Generator]", batch: int, cp: Optional[Any]) -> "dict[int, np.ndarray]":
     """``(gated forms, batch)`` null gains ``LRT_f - LRT_id`` of every active probe, one class vector per probe and draw: one fused kernel call per probe."""
-    out: "dict[int, np.ndarray]" = {}
+    rows: "dict[int, np.ndarray]" = {}
+    classes: "dict[int, np.ndarray]" = {}
     for i in active:
         p = probes[i]
         n = p.offset.shape[0]
         cols = np.concatenate([[0], 1 + np.flatnonzero(p.gate)]).astype(np.intp)
         z_rows = np.zeros((cols.shape[0] + 1, n), dtype=p.z.dtype)  # the identity, the gated forms, then the zero (offset-plus-intercept) model
         z_rows[:-1] = p.z[:, cols].T
+        rows[i] = z_rows
         # the classes of the null are drawn from the identity model of this probe, one stream per probe: the draws do not depend on the other probes
         draws = rngs[i].random((n, batch)) < p.p_id[:, None]
-        ll = _null_loglik(p.offset, z_rows, np.ascontiguousarray(draws.T).view(np.uint8), NULL_NEWTON_STEPS, cp)
+        classes[i] = np.ascontiguousarray(draws.T).view(np.uint8)
+    lls: "dict[int, np.ndarray]" = {}
+    on_device = [active[j] for j in _device_routed(cp, [rows[i] for i in active])]
+    if len(on_device) > 1:  # the device-routed probes in one launch: one class block of `batch` rows per probe
+        got = _grouped_loglik(cp, [probes[i].offset for i in on_device], [rows[i] for i in on_device], np.concatenate([classes[i] for i in on_device]), batch, batch, NULL_NEWTON_STEPS, _crit_np_dtype())
+        if got is not None:
+            lls = dict(zip(on_device, got))
+    out: "dict[int, np.ndarray]" = {}
+    for i in active:
+        ll = lls[i] if i in lls else _null_loglik(probes[i].offset, rows[i], classes[i], NULL_NEWTON_STEPS, cp)
         lrt = 2.0 * (ll[:-1] - ll[-1][None, :])
         out[i] = np.asarray(lrt[1:] - lrt[0][None, :])
     return out
@@ -218,7 +270,8 @@ def _credit_tests(probes: "list[_Probe]", y: np.ndarray) -> "list[tuple[int, flo
     level = probes[0].level
     if any(p.level != level for p in probes):
         raise ValueError("credit tests of one batch share the level")
-    observed = _observed_lrt(probes, y)
+    cp = _device_module()
+    observed = _observed_lrt(probes, y, cp)
     gains = [o[1:] - o[0] for o in observed]
     targets = [float(g[p.gate].max()) if p.gate.any() else float("-inf") for g, p in zip(gains, probes)]
     rngs = [np.random.default_rng(p.seed) for p in probes]
@@ -227,7 +280,6 @@ def _credit_tests(probes: "list[_Probe]", y: np.ndarray) -> "list[tuple[int, flo
     exceed = [0] * len(probes)
     first: "dict[int, np.ndarray]" = {}
     active = [i for i, p in enumerate(probes) if p.gate.any()]
-    cp = _device_module() if active else None
     done = 0
     while active and done < total:
         batch = min(BATCH, total - done)

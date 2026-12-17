@@ -75,13 +75,24 @@ def _sparse_basis(n: int, columns: "list[np.ndarray]", weights: "list[np.ndarray
     return sparse.csr_matrix((data, indices, np.arange(0, n * per_row + 1, per_row)), shape=(n, width))
 
 
+def _g_basis(u_win: np.ndarray) -> Any:
+    """The design matrix of the 1-D smooth of the winner as a sparse matrix: an intercept and the ``HATS_1D`` hats (two touched per row)."""
+    n = u_win.size
+    fw, ww = _hat_cells(u_win, HATS_1D)
+    return _sparse_basis(n, [np.zeros(n, dtype=np.int64), 1 + fw, 2 + fw], [np.ones(n, dtype=np.float32), ww, np.float32(1.0) - ww], 1 + HATS_1D)
+
+
 def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
     """The three design matrices of the test as sparse matrices: the 1-D smooth of the winner, the additive smooth of the two operands and their tensor smooth (the values of ``_hats`` stacked as before, without
     ever materialising the dense ``n x 100`` tensor)."""
-    n = u_win.size
+    return {"g": _g_basis(u_win), **_operand_bases(u_a, u_b)}
+
+
+def _operand_bases(u_a: np.ndarray, u_b: np.ndarray) -> dict:
+    """The additive and tensor design matrices of the two operands (the ``add`` and ``ten`` entries of :func:`_bases`)."""
+    n = u_a.size
     one = np.ones(n, dtype=np.float32)
     zero = np.zeros(n, dtype=np.int64)
-    fw, ww = _hat_cells(u_win, HATS_1D)
     fa, wa = _hat_cells(u_a, HATS_1D)
     fb, wb = _hat_cells(u_b, HATS_1D)
     ga, va = _hat_cells(u_a, HATS_2D)
@@ -91,7 +102,6 @@ def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
     tensor_cols = [ca * HATS_2D + cb for ca, _ in cells_a for cb, _ in cells_b]
     tensor_w = [wa_ * wb_ for _, wa_ in cells_a for _, wb_ in cells_b]
     return {
-        "g": _sparse_basis(n, [zero, 1 + fw, 2 + fw], [one, ww, np.float32(1.0) - ww], 1 + HATS_1D),
         "add": _sparse_basis(n, [zero, 1 + fa, 2 + fa, 1 + HATS_1D + fb, 2 + HATS_1D + fb], [one, wa, np.float32(1.0) - wa, wb, np.float32(1.0) - wb], 1 + 2 * HATS_1D),
         "ten": _sparse_basis(n, tensor_cols, tensor_w, HATS_2D * HATS_2D),
     }
@@ -138,16 +148,22 @@ def _oof_errors(basis: np.ndarray, y: np.ndarray, folds: np.ndarray) -> "tuple[n
 def _paired_t(worse: np.ndarray, better: np.ndarray) -> float:
     """Paired t statistic of ``mean(worse - better)``; positive when ``better`` has the smaller out-of-fold error."""
     diff = worse - better
-    standard_error = float(diff.std()) / float(np.sqrt(diff.size))
-    mean = float(diff.mean())
+    return _paired_t_from_sums(float(diff.mean()), float(diff.std()), int(diff.size))
+
+
+def _paired_t_from_sums(mean: float, std: float, n: int) -> float:
+    """:func:`_paired_t` from the mean and the (population) standard deviation of the ``n`` paired differences."""
+    standard_error = std / float(np.sqrt(n))
     return mean / standard_error if standard_error > 1e-12 else mean * 1e12  # a constant difference is as significant as the sign says
 
 
-def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: np.ndarray, y: np.ndarray, *, seed: int = 0) -> dict:
+def pair_regression_stats(winner: Any, operand_a: np.ndarray, operand_b: np.ndarray, y: np.ndarray, *, seed: int = 0, winner_device: Any = None) -> dict:
     """Out-of-fold MAE skill (``skill_g``, ``skill_add``, ``skill_ten``) of the 1-D, additive and tensor smooths, the two paired statistics of the absolute errors (``t_g_vs_ten``, ``t_add_vs_ten``) and the secondary
     R^2 of the same models (``r2_*``); ``{}`` when the inputs cannot be modelled (fewer than 200 rows, a constant target).
 
     ``winner``, ``operand_a``, ``operand_b`` and ``y`` are equally long vectors of continuous values; ``y`` is the continuous target (a class code works as a regression target for a binary problem).
+    ``winner`` may be a callable returning the host vector: it is called only when the host computes the winner's smooth. ``winner_device`` (the winner as a device vector) computes that smooth on the
+    device (``_pairs_sufficiency_gpu``), so the column is not copied back; the host route runs when the device one cannot.
     """
     # Intentional float64: R^2 and t statistics of the sufficiency test
     y = np.asarray(y, dtype=np.float64)
@@ -159,9 +175,8 @@ def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: 
     y = y[rows]
     y = ((y - np.median(y)) / y.std()).astype(np.float32)
     folds = rng.permutation(y.size) % FOLDS
-    u_win, u_a, u_b = (_rank01(np.asarray(v)[rows]) for v in (winner, operand_a, operand_b))
-    bases = _bases(u_win, u_a, u_b)
-    errors = {name: _oof_errors(basis, y, folds) for name, basis in bases.items()}
+    u_a, u_b = (_rank01(np.asarray(v)[rows]) for v in (operand_a, operand_b))
+    errors = {name: _oof_errors(basis, y, folds) for name, basis in _operand_bases(u_a, u_b).items()}
     # Intentional float64: R^2 and t statistics of the sufficiency test
     mae_null = float(np.abs(y.astype(np.float64)).mean())
     # Intentional float64: R^2 and t statistics of the sufficiency test
@@ -170,9 +185,37 @@ def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: 
     for name, (absolute, squared) in errors.items():
         out[f"skill_{name}"] = 1.0 - float(absolute.mean()) / max(mae_null, 1e-300)
         out[f"r2_{name}"] = 1.0 - float(squared.mean()) / max(se_null, 1e-300)
-    out["t_g_vs_ten"] = _paired_t(errors["g"][0], errors["ten"][0])
+    g = None if winner_device is None else _g_on_device(winner_device, rows, y, folds, errors["ten"][0])
+    if g is None:
+        u_win = _rank01(np.asarray(winner() if callable(winner) else winner)[rows])
+        absolute, squared = _oof_errors(_g_basis(u_win), y, folds)
+        g = {"mae_g": float(absolute.mean()), "se_g": float(squared.mean()), "t_g_vs_ten": _paired_t(absolute, errors["ten"][0])}
+    out["skill_g"] = 1.0 - g["mae_g"] / max(mae_null, 1e-300)
+    out["r2_g"] = 1.0 - g["se_g"] / max(se_null, 1e-300)
+    out["t_g_vs_ten"] = g["t_g_vs_ten"]
     out["t_add_vs_ten"] = _paired_t(errors["add"][0], errors["ten"][0])
     return out
+
+
+def _g_on_device(winner_device: Any, rows: Any, y: np.ndarray, folds: np.ndarray, ten_abs: np.ndarray) -> "dict | None":
+    """The winner's smooth (``mae_g``, ``se_g``, ``t_g_vs_ten``) from its device column, or ``None`` when the device route cannot run (the caller then reads the host column)."""
+    try:
+        import cupy as cp
+
+        from ._pairs_sufficiency_gpu import device_rank01, g_errors_device
+
+        x = winner_device if isinstance(rows, slice) else winner_device[cp.asarray(rows)]
+        u_win = device_rank01(cp, x)
+        if u_win is None:
+            return None
+        return g_errors_device(cp, u_win, y, folds, ten_abs, HATS_1D, FOLDS, RIDGE)
+    except Exception as e:  # the host route gives the same statistics
+        import logging
+
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logging.getLogger(__name__), "pairs_sufficiency.device", logging.WARNING, "pair sufficiency test: the device route failed (%s: %s); the winner is read on the host", type(e).__name__, e)
+        return None
 
 
 def interaction_verdict(stats: dict) -> "tuple[bool, str]":

@@ -198,7 +198,7 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
         dx = x.astype(cp.int64, copy=False).ravel()
     else:
         dx = resident_code_operand(np.asarray(x).ravel(), "cmi_cand_x")
-    dy = resident_code_operand(y, "cmi_y")
+    dy = resident_code_operand(y, "cmi_y", keep_wide=True)  # read only: the fit-constant label's int64 cast is kept with the memo entry
     n = float(max(1, int(dx.size)))
     inv_n = 1.0 / n
 

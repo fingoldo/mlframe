@@ -54,6 +54,7 @@ from ._gpu_resident_select_kernels import (
     _get_radix_select_interp_f64_kernel,
     _get_radix_select_interp_f64_v3_kernel,
     _get_radix_select_kernel,
+    _resolve_radix_f32_variant,
     _resolve_radix_threads,
     _transpose_to_cm,
 )
@@ -113,6 +114,16 @@ def _launch_radix_f32_v4(cp, data_cm, n: int, K: int, ranks_g, R: int, osv, thre
     except Exception as exc:
         log_throttle(logger, "radix_f32_v4_launch_failed", logging.WARNING, "radix select: the f32 v4 compaction launch failed (%s: %s); using v3.", type(exc).__name__, exc)
         return False
+
+
+def launch_radix_f32_select(cp: Any, data_cm: Any, n: int, K: int, ranks_g: Any, R: int, osv: Any, threads: int, shmem: int) -> None:
+    """The ``(R, K)`` f32 order statistics of the ``(K, n)`` column-major ``data_cm`` into ``osv``: the compaction kernel (``v5``) where the per-host variant is ``v5``
+    and its scratch fits the VRAM, else the dispatched one-block-a-column kernel (``v3`` / ``bsearch`` / ``linear``). Every f32 select of the package goes through here,
+    so the variant the KTC sweep forces is the kernel that runs. At 100000 rows, 1000 columns and 38 ranks: 24.4 ms against 55.5 (v3) and 96.8 (bsearch)."""
+    if _resolve_radix_f32_variant(int(n)) == "v5" and _launch_radix_f32_v4(cp, data_cm, n, K, ranks_g, R, osv, threads, shmem):
+        return
+    ker = _get_radix_select_f32_dispatch(n)
+    ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
 
 
 def _launch_radix_v3(cp, kern3, data_cm, n, K, threads, ranks_g, R, interp, ne_rows, edges, shmem):
@@ -246,19 +257,18 @@ def _radix_select_interior_edges(cand_gpu, nbins: int, cm_hint=None, with_extrem
     osv = cp.empty((R, K), dtype=cand_gpu.dtype)
     # Lever C: dispatch the f32 path to the binary-search window-match variant where the per-host KTC selects
     # it (bit-identical order statistics, less warp divergence; base linear-scan = fallback). f64 unchanged.
-    if not (is_f32 and _launch_radix_f32_v4(cp, data_cm, n, K, ranks_g, R, osv, threads, shmem)):
-        ker = _get_radix_select_f32_dispatch(n) if is_f32 else _get_radix_select_kernel(is_f32)
-        ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
+    if is_f32:
+        launch_radix_f32_select(cp, data_cm, n, K, ranks_g, R, osv, threads, shmem)
+    else:
+        _get_radix_select_kernel(is_f32)((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
     # FUSED interpolation (launch-reduction): the two fancy-index gathers + diff + cp.where linear-interp collapse into ONE RawKernel that reads the two
     # order-statistic rows from ``osv`` and writes the (nbins-1, K) interior edges directly. Bit-identical to the cupy 'linear' interp (same f64 formula).
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
-    osv64 = osv if osv.dtype == cp.float64 else osv.astype(cp.float64)
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
+    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64 (the kernel widens the order statistics in the register)
     edges = cp.empty((ne_rows, K), dtype=cp.float64)
-    _ker_interp = _get_radix_interp_kernel()
+    _ker_interp = _get_radix_interp_kernel(osv.dtype)
     _total = ne_rows * K
     _threads = block_size_for(_ker_interp, work_items=_total)
-    _ker_interp(((_total + _threads - 1) // _threads,), (_threads,), (osv64, bi, ai, cp.ascontiguousarray(w), np.int32(K), np.int32(ne_rows), edges))
+    _ker_interp(((_total + _threads - 1) // _threads,), (_threads,), (osv, bi, ai, cp.ascontiguousarray(w), np.int32(K), np.int32(ne_rows), edges))
     return edges  # (nbins-1, K) double
 
 
@@ -308,7 +318,7 @@ def _quantile_plan(cp: Any, n: int, q_fracs: Any) -> "tuple | None":
     return plan
 
 
-def _radix_quantiles(cand_gpu, q_fracs):
+def _radix_quantiles(cand_gpu, q_fracs, *, data_is_cm: bool = False):
     """Per-column quantiles at ``q_fracs`` (fractions in [0,1]) over the resident (n, K) cupy ``cand_gpu`` via the SAME sort-free radix-select kernel + cupy 'linear'
     interpolation as ``_radix_select_interior_edges``. Returns ``(len(q_fracs), K)`` double, BIT-IDENTICAL to ``cp.percentile(cand, [q*100 ...], axis=0)`` (and to
     ``cp.median`` at q=0.5 - even-n linear interp == mean of the two middle order statistics). Returns ``None`` when the radix path is inapplicable (R over the
@@ -316,13 +326,13 @@ def _radix_quantiles(cand_gpu, q_fracs):
 
     This generalises ``_radix_select_interior_edges`` (which is locked to ``linspace(0,100,nbins+1)`` binning edges) to ARBITRARY quantiles so the robust-scale /
     heavy-tail path (median, MAD-median, q25/q75) reuses the radix machinery instead of cp.median/cp.percentile's full per-call sort - one select+interp launch pair
-    per quantile-set vs the sort's ~6-8."""
+    per quantile-set vs the sort's ~6-8. ``data_is_cm``: ``cand_gpu`` is the ``(K, n)`` C-contiguous column-major block, read without the transpose."""
     import cupy as cp
 
     cand_gpu = cp.ascontiguousarray(cand_gpu)
     if cand_gpu.dtype not in (cp.float32, cp.float64):  # Intentional float64: the radix kernels read double* on the f64 path, and the quantiles are float64 anyway
         cand_gpu = cand_gpu.astype(cp.float64)
-    n, K = cand_gpu.shape
+    n, K = cand_gpu.shape[::-1] if data_is_cm else cand_gpu.shape
     _fr = np.asarray(q_fracs, dtype=np.float64)  # Intentional float64: quantile fractions, as cp.percentile forms them
     if n < 1 or not bool(np.all((_fr >= 0.0) & (_fr <= 1.0))):
         raise ValueError(f"radix quantiles: need n >= 1 rows and fractions within [0, 1] (got n={n}, fractions in [{_fr.min() if _fr.size else 0}, {_fr.max() if _fr.size else 0}])")
@@ -331,7 +341,7 @@ def _radix_quantiles(cand_gpu, q_fracs):
     if plan is None:
         return None
     R, shmem, ranks_g, bi, ai, w, nq = plan
-    data_cm = _transpose_to_cm(cand_gpu)  # (K, n) coalesced (same as edges path)
+    data_cm = cand_gpu if data_is_cm else _transpose_to_cm(cand_gpu)  # (K, n) coalesced (same as edges path); ``data_is_cm``: the caller already wrote that layout
     threads = _resolve_radix_threads(n)
     # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
     out = cp.empty((nq, K), dtype=cp.float64)
@@ -349,14 +359,14 @@ def _radix_quantiles(cand_gpu, q_fracs):
                 "radix quantiles: the fused f64 kernel failed (%s: %s) for n=%d, K=%d; using the two-kernel path.", type(exc).__name__, exc, int(n), int(K),
             )
     osv = cp.empty((R, K), dtype=cand_gpu.dtype)
-    ker = _get_radix_select_f32_dispatch(n) if is_f32 else _get_radix_select_kernel(is_f32)
-    ker((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
-    # Intentional float64: bit-identical to cp.percentile's linear interpolation, which computes in float64
-    osv64 = osv if osv.dtype == cp.float64 else osv.astype(cp.float64)
-    _ker = _get_radix_interp_kernel()
+    if is_f32:
+        launch_radix_f32_select(cp, data_cm, n, K, ranks_g, R, osv, threads, shmem)
+    else:
+        _get_radix_select_kernel(is_f32)((K,), (threads,), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
+    _ker = _get_radix_interp_kernel(osv.dtype)  # widens the order statistics in the register: cp.percentile's double interpolation, no widening copy
     total = nq * K
     t = block_size_for(_ker, work_items=total)
-    _ker(((total + t - 1) // t,), (t,), (osv64, bi, ai, w, np.int32(K), np.int32(nq), out))
+    _ker(((total + t - 1) // t,), (t,), (osv, bi, ai, w, np.int32(K), np.int32(nq), out))
     return out  # (len(q_fracs), K) double
 
 
@@ -367,7 +377,7 @@ def radix_order_statistics(cand_gpu: Any, ranks: Any, *, data_is_cm: bool = Fals
     ``data_is_cm``: ``cand_gpu`` is the ``(K, n)`` C-contiguous column-major form (one row per column), read as it is instead of transposed."""
     import cupy as cp
 
-    from ._gpu_resident_select_kernels import _get_radix_select_f32_dispatch, _get_radix_select_kernel, _resolve_radix_threads
+    from ._gpu_resident_select_kernels import _get_radix_select_kernel, _resolve_radix_threads
 
     if cand_gpu.ndim != 2 or cand_gpu.dtype not in (cp.float32, cp.float64):  # Intentional float64: the NaN canonicalisation has a kernel per float type
         return None
@@ -384,8 +394,11 @@ def radix_order_statistics(cand_gpu: Any, ranks: Any, *, data_is_cm: bool = Fals
         return None
     data_cm = cp.ascontiguousarray(cand_gpu) if data_is_cm else _transpose_to_cm(cp.ascontiguousarray(cand_gpu))
     osv = cp.empty((R, K), dtype=cand_gpu.dtype)
-    ker = _get_radix_select_f32_dispatch(n) if cand_gpu.dtype == cp.float32 else _get_radix_select_kernel(False)
-    ker((K,), (_resolve_radix_threads(n),), (data_cm, np.int64(n), np.int32(K), cp.asarray(uniq, dtype=cp.int64), np.int32(R), osv), shared_mem=shmem)
+    ranks_g = cp.asarray(uniq, dtype=cp.int64)
+    if cand_gpu.dtype == cp.float32:
+        launch_radix_f32_select(cp, data_cm, n, K, ranks_g, R, osv, _resolve_radix_threads(n), shmem)
+    else:
+        _get_radix_select_kernel(False)((K,), (_resolve_radix_threads(n),), (data_cm, np.int64(n), np.int32(K), ranks_g, np.int32(R), osv), shared_mem=shmem)
     row = {int(r): i for i, r in enumerate(uniq)}
     return osv[cp.asarray([row[int(r)] for r in np.asarray(ranks, dtype=np.int64)], dtype=cp.int64)]
 

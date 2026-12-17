@@ -56,6 +56,60 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
+_FLOOR_MEAN_SRC = r"""
+#define MAX_M 1024
+// one block of 256 threads over the UNSORTED null vector v (m <= MAX_M values): out = (the value of rank lo, the value of rank hi, the mean), the rank of v[i] being the number of values
+// before it in the order of a stable ascending sort (a NaN after every number, ties by position), so the two values are those of the sorted vector at lo and hi; the sum in the accumulator type in a fixed tree
+__device__ __forceinline__ bool sorts_before(const {ACC} a, const long long ia, const {ACC} b, const long long ib) {
+    const bool na = isnan(a), nb = isnan(b);
+    if (na || nb) return (!na && nb) || (na && nb && ia < ib);
+    return a < b || (a == b && ia < ib);
+}
+extern "C" __global__ void null_floor_mean(const {REAL}* __restrict__ v, const long long m, const long long lo, const long long hi, {ACC}* __restrict__ out) {
+    __shared__ {ACC} sv[MAX_M];
+    __shared__ {ACC} red[256];
+    {ACC} s = 0.0;
+    for (long long i = threadIdx.x; i < m; i += blockDim.x) { sv[i] = ({ACC})v[i]; s += sv[i]; }
+    red[threadIdx.x] = s;
+    __syncthreads();
+    for (long long i = threadIdx.x; i < m; i += blockDim.x) {
+        const {ACC} x = sv[i];
+        long long rank = 0;
+        for (long long j = 0; j < m; ++j) rank += sorts_before(sv[j], j, x, i);
+        if (rank == lo) out[0] = x;
+        if (rank == hi) out[1] = x;
+    }
+    for (int k = blockDim.x >> 1; k > 0; k >>= 1) {
+        if (threadIdx.x < k) red[threadIdx.x] += red[threadIdx.x + k];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) out[2] = red[0] / ({ACC})m;
+}
+"""
+#: Largest null vector the one-block select takes; a longer one is sorted. The select ranks in O(m^2 / 256) per thread: 100 us against 565 for the sort at 25 values, 483 against 522 at 800,
+#: 686 against 516 at 1024 (GTX 1050 Ti at 1746 MHz, 52 C, warm interleaved timings of the whole reduction and its read).
+_FLOOR_MEAN_MAX_M = 800
+_FLOOR_MEAN_MODULES: dict = {}
+_FLOOR_MEAN_LOCK = threading.Lock()
+
+
+def kernel_floor_mean(cp: Any, real: Any = np.float64) -> Any:  # Intentional float64: the null vector's default element type
+    """``null_floor_mean`` (the two order statistics and the mean of an unsorted null vector of at most ``_FLOOR_MEAN_MAX_M`` values) for null vectors of ``real`` (float32 or double);
+    registry factory.
+
+    Profiled (nvprof, GTX 1050 Ti): 4.0 us at 25 values, one block (SM efficiency 10.7 percent by construction), warp execution efficiency 92 percent, 58 percent sync stalls in the 256-wide sum
+    tree, no local memory."""
+    from ._kernel_types import ctype_of, render
+    from ._raw_module_cache import RawModuleCache
+
+    key = ctype_of(real)
+    with _FLOOR_MEAN_LOCK:
+        mod = _FLOOR_MEAN_MODULES.get(key)
+        if mod is None:
+            mod = _FLOOR_MEAN_MODULES[key] = RawModuleCache(render(_FLOOR_MEAN_SRC, real=np.dtype(real).type))  # {ACC} double: the read-back floor and mean
+    return mod.get(cp).get_function("null_floor_mean")
+
+
 def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, float]:
     """Reduce a RESIDENT null-CMI vector to ``(floor, null_mean)`` fully on-device, one D2H for the pair.
 
@@ -66,11 +120,20 @@ def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, f
     m = int(nulls_dev.size)
     if m == 0:
         return 0.0, 0.0
-    vs = device_sort(nulls_dev.ravel())
     pos = float(quantile) * (m - 1)
     lo = int(np.floor(pos))
     hi = min(lo + 1, m - 1)
     frac = pos - lo
+    flat = nulls_dev.ravel()
+    # Intentional float64: the null vectors the select takes are float32 or double
+    if flat.dtype in (cp.float32, cp.float64) and flat.flags.c_contiguous and m <= _FLOOR_MEAN_MAX_M:
+        # one launch ranks the unsorted values in shared memory for the two order statistics and sums them for the mean: the sort (a copy, a radix sort and two device copies), the mean and
+        # the join of the three values were seven device operations before the read
+        packed = cp.empty(3, dtype=cp.float64)  # Intentional float64: the floor and the mean are read back as double scalars
+        kernel_floor_mean(cp, flat.dtype.type)((1,), (256,), (flat, np.int64(m), np.int64(lo), np.int64(hi), packed))  # launch-ok: red[256] and its sum tree are sized by the block
+        packed = cp.asnumpy(packed)
+        return float(packed[0]) + (float(packed[1]) - float(packed[0])) * frac, float(packed[2])
+    vs = device_sort(flat)
     # the two order statistics are a view of the sorted vector (no launch) and travel with the mean in ONE concatenate and ONE D2H; numpy's interpolation form is applied on the host (exact when the two tie).
     # The device form of this line was a subtraction, a multiplication, an addition and a stack of two 0-dim arrays: four more launches per call, 431 calls in a 10000 x 5 fit.
     packed = cp.asnumpy(cp.concatenate([vs[lo : hi + 1], cp.mean(nulls_dev).reshape(1)]))  # the order statistics and the mean in the dtype of the null vector (the mean is the same device value as before)
@@ -248,7 +311,16 @@ class _DeviceRng:
     selection-equivalence bar as the difference to numpy's SeedSequence that the seed mixing already accepts."""
 
     def __init__(self, cp: Any, seed: int) -> None:
-        self._gen = cp.random.Generator(cp.random.Philox4x3210(int(seed)))
+        self._cp = cp
+        self._seed = int(seed)
+        self._gen_obj: Any = None  # built on the first draw: a call served by the seeded shuffle kernels or a memoized permutation never initialises the generator (a memset and a curand launch)
+
+    @property
+    def _gen(self) -> Any:
+        """The Philox generator, initialised on first use."""
+        if self._gen_obj is None:
+            self._gen_obj = self._cp.random.Generator(self._cp.random.Philox4x3210(self._seed))
+        return self._gen_obj
 
     def randint(self, low: int, high: int, size: Any, dtype: Any) -> Any:
         """Uniform integers in ``[low, high)`` of ``size`` and ``dtype`` (the ``RandomState.randint`` signature the null uses)."""
@@ -257,6 +329,14 @@ class _DeviceRng:
     def random_sample(self, size: Any) -> Any:
         """Uniform floats in ``[0, 1)`` of ``size`` (the ``RandomState.random_sample`` signature the null uses)."""
         return self._gen.random(size)
+
+    def seed_vector(self) -> Any:
+        """A one-element device uint64 seed for the seeded shuffle kernels, a splitmix64 mix of the call's seed formed on the host: one small upload where a draw from the generator was its
+        initialisation, the draw, an offset add and a cast (five device operations a call)."""
+        z = (self._seed + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+        return self._cp.asarray(np.array([z ^ (z >> 31)], dtype=np.uint64))
 
 
 def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: Any, nperm: int, kx: int, nrank: int) -> Optional[Any]:
@@ -361,16 +441,27 @@ def _known_level_counts(cp, x, dx, y_h, z_i, codes_trusted: bool) -> tuple:
     # The level counts of x, y and z are read ONCE, on the host where the codes already are (a host candidate and support: no device read at all; a resident candidate: one read), instead of a blocking
     # ``.max()`` per use (the flat shuffle, the strata null, the chunked CMI and its range guard each read them again: about seven GPU-queue drains per null, 464 nulls in a 100000 x 100 fit). The permutation
     # keeps x's value set, so the width of the permuted matrix is the candidate's.
-    kx_known = (int(dx.max()) + 1 if dx.size else 1) if isinstance(x, cp.ndarray) else (int(np.max(x)) + 1 if np.size(x) else 1)
+    x_nonneg = False
+    if isinstance(x, cp.ndarray):
+        # a resident candidate: its smallest and largest code from one launch and one read (``code_range``), so the minimum validates it like a host candidate's
+        # and the device range guard of the chunked CMI is skipped too; a view the kernel does not take reads the maximum alone, as before
+        from ._code_range_gpu import code_range
+
+        got = code_range(cp, dx) if dx.size else None
+        if got is not None:
+            kx_known, x_nonneg = got[1] + 1, got[0] >= 0
+        else:
+            kx_known = int(dx.max()) + 1 if dx.size else 1
+            x_nonneg = not dx.size
+    else:
+        kx_known = int(np.max(x)) + 1 if np.size(x) else 1
+        x_nonneg = np.size(x) == 0 or int(np.min(x)) >= 0
     ky_known = (int(y_h.max()) + 1) if y_h.size else 1
     kz_known = 0 if (z_i is None or isinstance(z_i, cp.ndarray)) else (int(np.max(z_i)) + 1 if np.size(z_i) else 1)
-    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait): every width above is then an upper bound of its codes, and the device guard has nothing left to find.
+    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait), a resident x by its read minimum: every width above is then an upper
+    # bound of its codes, and the device guard has nothing left to find.
     host_validated = bool(codes_trusted) or (
-        not isinstance(x, cp.ndarray)
-        and not isinstance(z_i, cp.ndarray)
-        and (np.size(x) == 0 or int(np.min(x)) >= 0)
-        and (y_h.size == 0 or int(y_h.min()) >= 0)
-        and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
+        x_nonneg and not isinstance(z_i, cp.ndarray) and (y_h.size == 0 or int(y_h.min()) >= 0) and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
     )
     return kx_known, ky_known, kz_known, host_validated
 
@@ -433,7 +524,10 @@ def _conditional_perm_null_device(
 
             _dy_dev = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
             _dz_dev = z_for_cmi if isinstance(z_for_cmi, cp.ndarray) else cp.asarray(z_for_cmi)
-            _strata = strata_null_cmi(cp, flat_xp, _dy_dev[order_d], z_rank_d[:, 0], _dz_dev, _dy_dev, kx_known, order_d, x_sorted_d)
+            from ._cmi_null_strata_gpu import gather_u8
+
+            _y_sorted = gather_u8(cp, _dy_dev, order_d) if ky_known <= 255 else _dy_dev[order_d]  # the target's codes in stratum order as the bytes the strata null reads: one launch
+            _strata = strata_null_cmi(cp, flat_xp, _y_sorted, z_rank_d[:, 0], _dz_dev, _dy_dev, kx_known, order_d, x_sorted_d, nrank=_nrank)
             if _strata is not None:
                 return _floor_mean_from_nulls_dev(cp, _strata, quantile)
             Xp_d = cp.empty((n, nperm), dtype=cp.int64)

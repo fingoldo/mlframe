@@ -83,6 +83,8 @@ def test_a_genuine_oom_notes_the_shared_cooldown(monkeypatch):
     import mlframe.feature_selection.filters._fe_gpu_vram as vram_mod
 
     vram_mod._reset_gpu_oom_cooldown()
+    # the host walk that follows the failure takes about 2.3 s, longer than the default 2 s window: the window here outlasts it, so the check reads whether the note was made
+    monkeypatch.setenv("MLFRAME_FE_GPU_OOM_COOLDOWN_S", "600")
     arr, y, reps = _data(3000, 10)
     monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_DEVICE", "1")
 

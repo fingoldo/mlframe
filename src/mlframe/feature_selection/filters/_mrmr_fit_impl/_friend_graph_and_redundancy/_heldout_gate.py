@@ -48,6 +48,37 @@ def selected_design_columns(*, X: Any, cols: Sequence[str], selected_vars: Seque
     return out
 
 
+class LazyHeldoutProbe:
+    """The probe of :func:`build_heldout_incr_probe` over the selected design, built on its first call; ``sel_value_cols`` reads the design columns then too.
+
+    The selected set and the engineered values are taken when the object is made, so later re-adds do not change the baseline (as with the eager build). A fit whose protections have no
+    candidate to test never reads the selected columns, which for resident engineered columns saves their copy to the host."""
+
+    def __init__(self, *, X: Any, cols: Sequence[str], selected_vars: Sequence[int], eng_continuous_snapshot: dict, y_gate: Optional[np.ndarray], random_seed: Optional[int], cv_policy: Any = None):
+        self._X = X
+        self._cols = list(cols)
+        self._selected = list(selected_vars)
+        self._snapshot = dict(eng_continuous_snapshot or {})
+        self._y_gate = y_gate
+        self._random_seed = random_seed
+        self._cv_policy = cv_policy
+        self._values: Optional[list] = None
+        self._probe: Optional[Callable[..., float]] = None
+
+    @property
+    def sel_value_cols(self) -> list:
+        """The continuous values of the selected columns (:func:`selected_design_columns`), read once."""
+        if self._values is None:
+            self._values = selected_design_columns(X=self._X, cols=self._cols, selected_vars=self._selected, eng_continuous_snapshot=self._snapshot, y_ref=self._y_gate)
+        return self._values
+
+    def __call__(self, candidate_vals: Any, src_vals: Any = None) -> float:
+        """Held-out R^2 gain of adding ``candidate_vals`` to the selected design (see :func:`build_heldout_incr_probe`)."""
+        if self._probe is None:
+            self._probe = build_heldout_incr_probe(y_gate=self._y_gate, sel_value_cols=self.sel_value_cols, random_seed=self._random_seed, cv_policy=self._cv_policy)
+        return float(self._probe(candidate_vals, src_vals))
+
+
 def coerce_gate_target(y_np: Any, n_rows: int) -> Optional[np.ndarray]:
     """``y`` as a finite double precision vector of ``n_rows``, or None when it cannot serve as a regression target for the probe."""
     try:

@@ -430,6 +430,25 @@ def _transpose_to_cm(cand_gpu):
         return cp.ascontiguousarray(cand_gpu.T)
 
 
+def upload_to_cm(cp: Any, host_block: np.ndarray, *, chunk_bytes: int = 64 << 20) -> Any:
+    """The ``(K, n)`` C-order device copy of the host ``(n, K)`` block, uploaded in row chunks that are each transposed on the device (:func:`_transpose_to_cm`) into their slice of the output.
+
+    Uploading the whole block and transposing it holds two full copies on the device; this holds the output and one chunk (with its transpose). A 240 MB resample block (100000 rows x 600 columns)
+    did not fit a stage's 597 MB pool the two-copy way and its scorers fell back to the host. The bytes equal ``_transpose_to_cm(cp.asarray(host_block))``."""
+    a = np.ascontiguousarray(host_block)
+    n, k = a.shape
+    rows = max(1, int(chunk_bytes) // max(1, k * a.itemsize))
+    if rows >= n:
+        return _transpose_to_cm(cp.asarray(a))
+    out = cp.empty((k, n), dtype=a.dtype)
+    for r0 in range(0, n, rows):
+        r1 = min(n, r0 + rows)
+        part = _transpose_to_cm(cp.asarray(a[r0:r1]))
+        out[:, r0:r1] = part
+        del part
+    return out
+
+
 def _transpose_cm_to_rm(cm_gpu):
     """Inverse of ``_transpose_to_cm``: return an (n, K) row-major C-contiguous copy of the (K, n) C-order ``cm_gpu`` via the coalesced tiled-transpose kernel (the
     kernel transposes any (R, C) C-order input to (C, R) C-order - here R=K, C=n). f32 only; falls back to ``cp.ascontiguousarray(cm_gpu.T)`` (bit-identical) for
@@ -819,20 +838,20 @@ def _get_radix_select_f32_bsearch_kernel():
 # KTC-tuned per host (the sweep probe forces a choice via this override; the production launch reads the per-host tuned variant). Both produce BIT-IDENTICAL order
 # statistics (the binary search only changes HOW a row finds its window) -> the sweep ranks by WALL only and the base stays the fallback on any compile/launch
 # failure. f64 is unaffected.
-_RADIX_F32_VARIANT_OVERRIDE: str | None = None  # "linear" / "bsearch" set by the KTC sweep probe; None -> per-host KTC
+_RADIX_F32_VARIANT_OVERRIDE: str | None = None  # "linear" / "bsearch" / "v3" / "v5" set by the KTC sweep probe; None -> per-host KTC
 
 
 def _resolve_radix_f32_variant(n: int) -> str:
-    """Which f32 radix-select variant to launch: the sweep override when active, else the per-host KTC-tuned choice ("linear" / "bsearch" / "v3"; falls back to "v3" -
-    the measured-fastest default - on lookup failure). All three are bit-identical in the produced order statistics."""
+    """Which f32 radix-select variant to launch: the sweep override when active, else the per-host KTC-tuned choice ("linear" / "bsearch" / "v3" / "v5"; falls back to
+    "v5", the measured-fastest default, on lookup failure). All four are bit-identical in the produced order statistics."""
     if _RADIX_F32_VARIANT_OVERRIDE is not None:
         return str(_RADIX_F32_VARIANT_OVERRIDE)
     try:
         from ._gpu_resident_radix_ktc import radix_select_f32_variant
         return str(radix_select_f32_variant(int(n)))
     except Exception:
-        logging.getLogger(__name__).warning("radix-select f32 variant KTC lookup failed; using fixed default 'v3'", exc_info=True)
-        return "v3"
+        logging.getLogger(__name__).warning("radix-select f32 variant KTC lookup failed; using fixed default 'v5'", exc_info=True)
+        return "v5"
 
 
 def _get_radix_select_f32_dispatch(n: int):
@@ -840,6 +859,8 @@ def _get_radix_select_f32_dispatch(n: int):
     and it compiles, else the binary-search variant, else the base linear-scan kernel; each falls back to the previous on a compile failure - all three produce
     bit-identical order statistics."""
     variant = _resolve_radix_f32_variant(n)
+    if variant == "v5":
+        variant = "v3"  # the compaction kernel takes a scratch buffer and is launched by ``launch_radix_f32_select``; a kernel object stands in with v3
     if variant == "v3":
         try:
             return _get_radix_select_f32_v3_kernel()
@@ -883,32 +904,37 @@ def radix_interp_get_or_build(key: tuple, build: Callable[[], Any]) -> Any:
 
 
 _RADIX_INTERP_SRC = r"""
-// dtype-ok: Intentional float64, reviewed 2026-11-05: the float64 member of a dtype-specific family (the float32 kernels are the *_f32 ones); the dispatcher picks the family from the dtype of the launched buffer (test_kernel_type_follows_the_launched_buffer) and mlframe.feature_selection._benchmarks.kernel_arg_dtype_audit saw no launch with a mismatching dtype in a full fit at float32 and at double crit dtype.
+// dtype-ok: Intentional float64: {ACC} is double, cupy's 'linear' interpolation formula; {REAL} is the type of the order statistics, read as they were selected and widened
+// in the register (exact), so a float32 select needs no widening copy of its order statistics before this launch.
 extern "C" __global__
-void radix_interp(const double* __restrict__ osv, const long long* __restrict__ bi,
-                  const long long* __restrict__ ai, const double* __restrict__ w,
-                  const int K, const int ne, double* __restrict__ edges) {
+void radix_interp(const {REAL}* __restrict__ osv, const long long* __restrict__ bi,
+                  const long long* __restrict__ ai, const {ACC}* __restrict__ w,
+                  const int K, const int ne, {ACC}* __restrict__ edges) {
     long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     long long total = (long long)ne * K;
     if (t >= total) return;
     int col = (int)(t % (long long)K);
     int e = (int)(t / (long long)K);
-    double ab = osv[bi[e] * (long long)K + col];
-    double aa = osv[ai[e] * (long long)K + col];
-    double ww = w[e];
-    double diff = aa - ab;
+    {ACC} ab = ({ACC})osv[bi[e] * (long long)K + col];
+    {ACC} aa = ({ACC})osv[ai[e] * (long long)K + col];
+    {ACC} ww = w[e];
+    {ACC} diff = aa - ab;
     edges[t] = ww < 0.5 ? (ab + diff * ww) : (aa - diff * (1.0 - ww));
 }
 """
-_RADIX_INTERP_KERNEL = None
+_RADIX_INTERP_KERNELS: dict = {}  # order-statistic dtype -> the compiled kernel
 
 
-def _get_radix_interp_kernel():
-    """Lazy-compiled (pickle-safe, module-level singleton) two-kernel-path f64 interp ``RawKernel``: applies cupy's 'linear' interpolation formula between two order
-    statistics (``osv``) to produce the interior quantile edges, given the gather indices ``bi``/``ai`` and weight ``w`` precomputed from ``(n, nbins)`` alone.
+def _get_radix_interp_kernel(real: Any = np.float64):  # Intentional float64: the double order statistics of the f64 select are the default
+    """Lazy-compiled (pickle-safe, one per order-statistic dtype) two-kernel-path interp ``RawKernel``: applies cupy's 'linear' interpolation formula in double between two
+    order statistics (``osv`` of dtype ``real``, widened in the register) to produce the interior quantile edges, given the gather indices ``bi``/``ai`` and weight ``w``
+    precomputed from ``(n, nbins)`` alone.
     """
-    global _RADIX_INTERP_KERNEL
-    if _RADIX_INTERP_KERNEL is None:
-        import cupy as cp
-        _RADIX_INTERP_KERNEL = _select_factories().kernel_interp(cp)
-    return _RADIX_INTERP_KERNEL
+    key = np.dtype(real)
+    with _RADIX_INTERP_LOCK:  # the test and the build under one lock: concurrent stage threads build each dtype once
+        got = _RADIX_INTERP_KERNELS.get(key)
+        if got is None:
+            import cupy as cp
+
+            got = _RADIX_INTERP_KERNELS[key] = _select_factories().kernel_interp(cp, key)
+    return got

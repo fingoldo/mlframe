@@ -80,6 +80,13 @@ def _block_verdicts(
     return np.asarray(cmi, dtype=np.float64), floor, mean  # Intentional float64: statistic vectors
 
 
+def _column_bounds_on() -> bool:
+    """Whether the code bounds of the blocks come from per-column min / max of the columns they use (default) or from a min and a max per block (``MLFRAME_PAIR_BOUNDS_PER_COLUMN=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_PAIR_BOUNDS_PER_COLUMN", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, blocks: list) -> list:
     """``[(cmi, floor, null_mean), ...]`` for ``blocks = [(support column, candidate columns, seeds), ...]``: the CMI and the cardinalities of EVERY block in one device workload and one read
     (``batched_cmi_groups_gpu``), then the analytic null of each block and the per-pair null only where it does not apply, as :func:`_block_verdicts` does for one block. The code bounds of
@@ -93,17 +100,36 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
     for z_col, _cols, _seeds in blocks:
         if z_col not in supports:
             supports[z_col] = _support_column(data_dev, z_col)
-    mats = [data_dev[:, cols] for _z, cols, _s in blocks]
+    joined = data_dev[:, [int(c) for _z, cols, _s in blocks for c in cols]]  # one gather of every block's columns side by side: the blocks are column slices of it
+    mats, at = [], 0
+    for _z, cols, _s in blocks:
+        mats.append(joined[:, at : at + len(cols)])
+        at += len(cols)
     keys = list(supports)
-    bounds = cp.asnumpy(
-        cp.stack([m.min() for m in mats] + [m.max() for m in mats] + [supports[k].min() for k in keys] + [supports[k].max() for k in keys]).astype(cp.int64)
-    )
     nb, nk = len(mats), len(keys)
+    if _column_bounds_on():
+        # the bounds of every block and support from the per-column min and max of the columns they use: one gather and two reductions, where a min and a max per block and per
+        # support were 2 * (blocks + supports) reductions (a block's bound is the bound of its columns' bounds, the same integers)
+        union = sorted({int(c) for _z, cols, _s in blocks for c in cols} | {int(k) for k in keys})
+        pos = {c: i for i, c in enumerate(union)}
+        lo_hi = _union_bounds(cp, data_dev, union)
+        lo, hi = lo_hi[0], lo_hi[1]
+        bounds = np.array(
+            [lo[[pos[int(c)] for c in cols]].min() for _z, cols, _s in blocks]
+            + [hi[[pos[int(c)] for c in cols]].max() for _z, cols, _s in blocks]
+            + [lo[pos[int(k)]] for k in keys]
+            + [hi[pos[int(k)]] for k in keys],
+            dtype=np.int64,
+        )
+    else:
+        bounds = cp.asnumpy(
+            cp.stack([m.min() for m in mats] + [m.max() for m in mats] + [supports[k].min() for k in keys] + [supports[k].max() for k in keys]).astype(cp.int64)
+        )
     if int(bounds[:nb].min()) < 0 or int(bounds[2 * nb : 2 * nb + nk].min()) < 0:
         return [_block_verdicts(data_dev, data_host, cols, y, z_col, supports[z_col], seeds) for z_col, cols, seeds in blocks]
     kx, ky = int(bounds[nb : 2 * nb].max()) + 1, int(y.max()) + 1
     kz_of = {k: int(bounds[2 * nb + nk + i]) + 1 for i, k in enumerate(keys)}
-    cards = batched_cmi_groups_gpu([(mats[i], supports[blocks[i][0]], kz_of[blocks[i][0]]) for i in range(nb)], y, kx, ky, return_cards=True)
+    cards = batched_cmi_groups_gpu([(mats[i], supports[blocks[i][0]], kz_of[blocks[i][0]]) for i in range(nb)], y, kx, ky, return_cards=True, joined=joined)
     out = []
     for (z_col, cols, seeds), (cmi, k_z, k_xz, k_yz, k_xyz) in zip(blocks, cards):
         floor, mean, applies = _block_analytic_nulls(int(y.shape[0]), k_z, k_xz, k_yz, k_xyz, _CMI_QUANTILE)
@@ -116,11 +142,26 @@ def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, bl
     return out
 
 
+def _union_bounds(cp: Any, data_dev: Any, union: list) -> np.ndarray:
+    """``(2, len(union))`` int64 min and max of the columns ``union`` of the resident codes: read in place by one ``column_bounds`` launch, or (a matrix that kernel does not
+    take) a gather, a min, a max and a stack."""
+    from .._column_bounds_gpu import column_bounds
+
+    if isinstance(data_dev, _ResidentColumns):
+        got = column_bounds(cp, data_dev.dev, [data_dev.position[c] for c in union])
+    else:
+        got = column_bounds(cp, data_dev, union)
+    if got is not None:
+        return got
+    sub = data_dev[:, union]
+    return np.asarray(cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)]))).astype(np.int64)
+
+
 def _support_column(data_dev: Any, col: int) -> Any:
     """Column ``col`` of the resident code matrix as a contiguous int64 device array: the conditioning support of every block of one group."""
     import cupy as cp
 
-    return cp.ascontiguousarray(data_dev[:, col]).astype(cp.int64)
+    return data_dev[:, col].astype(cp.int64)  # one strided cast-copy gives the contiguous int64 column (a contiguous copy and then the cast were two launches)
 
 
 class _ResidentColumns:
@@ -242,6 +283,46 @@ def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, c
 
 
 @fe_timed("stage:pair_asym_relax")
+def _asymmetric_groups(pairs: list, synergy_added_idx: Any) -> "dict[int, list[tuple]]":
+    """``{partner: [(pair, boot), ...]}`` of the pairs with exactly one bootstrap-added operand (``boot``), the partners in the order they first appear and each partner's pairs in their order.
+
+    The flags of both operands are read from a lookup table over the flattened pair array, so Python touches only the asymmetric pairs: the per-pair loop with two set lookups per pair was 0.36 s
+    for 259000 pairs, about a tenth of them asymmetric. Operands that are not non-negative integers keep the per-pair loop."""
+    out: "dict[int, list[tuple]]" = {}
+    if not pairs:
+        return out
+    syn = [int(v) for v in synergy_added_idx]
+    try:
+        from ._step_pairs_prevalence import _pair_array_of
+
+        arr = _pair_array_of(pairs)  # the eligible-pair filter's carried array, else one parse of the tuples
+    except (TypeError, ValueError):
+        arr = None
+    if arr is None or arr.min() < 0 or min(syn) < 0:
+        for pair in pairs:
+            i0, i1 = pair[0], pair[1]
+            b0, b1 = i0 in synergy_added_idx, i1 in synergy_added_idx
+            if b0 != b1:
+                boot, partner = (i0, i1) if b0 else (i1, i0)
+                out.setdefault(int(partner), []).append((pair, int(boot)))
+        return out
+    lut = np.zeros(max(int(arr.max()), max(syn)) + 1, dtype=bool)
+    lut[syn] = True
+    first_is_boot = lut[arr[:, 0]]
+    asym = np.flatnonzero(first_is_boot != lut[arr[:, 1]])
+    if asym.size == 0:
+        return out
+    fb = first_is_boot[asym]
+    boots = np.where(fb, arr[asym, 0], arr[asym, 1]).tolist()
+    partners = np.where(fb, arr[asym, 1], arr[asym, 0]).tolist()
+    for pos, boot, partner in zip(asym.tolist(), boots, partners):
+        members = out.get(partner)
+        if members is None:
+            members = out[partner] = []
+        members.append((pairs[pos], boot))
+    return out
+
+
 def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx: Any, data: np.ndarray, classes_y: np.ndarray) -> dict:
     """``{pair: relaxed}`` for the asymmetric synergy pairs of ``pairs`` (exactly one bootstrap-added operand): the relaxation of
     ``_resolve_pair_prevalence_gate`` holds when ``CMI(boot; y | partner)`` clears its conditional null by at least the null floor. Grouped by partner,
@@ -257,14 +338,7 @@ def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx:
         stride = n_rows // cap
     if len(range(0, n_rows, stride)) < _cmi_analytic_null_min_n():
         return {}
-    groups: dict = {}
-    for pair in pairs:
-        i0, i1 = pair[0], pair[1]
-        b0, b1 = i0 in synergy_added_idx, i1 in synergy_added_idx
-        if b0 == b1:
-            continue
-        boot, partner = (i0, i1) if b0 else (i1, i0)
-        groups.setdefault(int(partner), []).append((pair, int(boot)))
+    groups = _asymmetric_groups(pairs, synergy_added_idx)
     if not groups:
         return {}
     try:

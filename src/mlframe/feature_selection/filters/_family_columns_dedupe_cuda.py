@@ -97,7 +97,7 @@ extern "C" __global__ void same_partition(const {DT}* __restrict__ cols, const l
 
 def unique_columns_device(cp: Any, columns_first: Any) -> "tuple[np.ndarray, np.ndarray] | Literal[False] | None":
     """``unique_columns`` of the device matrix ``columns_first`` ``(k, n)``: ``(keep, inverse)``, ``None`` when every column has its own partition (or a hash collision makes the grouping
-    unsafe), ``False`` when the device path does not apply (the caller then takes the host path)."""
+    unsafe, or the device fails, for instance short of memory), ``False`` when the device path does not apply to these codes (the caller then takes the host path)."""
     try:
         k, n = int(columns_first.shape[0]), int(columns_first.shape[1])
         if k < 2:
@@ -111,28 +111,30 @@ def unique_columns_device(cp: Any, columns_first: Any) -> "tuple[np.ndarray, np.
         mod = typed_module(cp, _SRC, _C_TYPES[np.dtype(columns_first.dtype)])
         hashes = cp.empty(k, dtype=cp.uint64)
         mod.get_function("partition_hash")((k,), (_THREADS,), (columns_first, np.int64(n), np.int32(n_codes), hashes), shared_mem=2 * n_codes * 4)  # launch-ok: 256 threads, the size of the static reduction array
-        hv = cp.asnumpy(hashes)
-        order = np.argsort(hv, kind="stable")
-        hs = hv[order]
-        new_group = np.empty(k, dtype=np.bool_)
+        # grouped where the hashes are: a stable sort (ties in column order), one scalar read for the group count, and the (k,) int32 inverse only when some partition repeats
+        order = cp.argsort(hashes)
+        hs = hashes[order]
+        new_group = cp.empty(k, dtype=cp.bool_)
         new_group[0] = True
-        new_group[1:] = hs[1:] != hs[:-1]
-        if bool(new_group.all()):
+        cp.not_equal(hs[1:], hs[:-1], out=new_group[1:])
+        n_groups = int(new_group.sum())
+        if n_groups == k:
             return None
-        group_of_sorted = np.cumsum(new_group) - 1
-        rep = np.empty(k, dtype=np.int64)
-        rep[order] = order[new_group][group_of_sorted]
+        group_of_sorted = cp.cumsum(new_group) - 1
+        rep = cp.empty(k, dtype=cp.int64)
+        rep[order] = order[cp.flatnonzero(new_group)][group_of_sorted]
         bad = cp.zeros(k, dtype=cp.int32)
-        mod.get_function("same_partition")((k,), (_THREADS,), (columns_first, cp.asarray(rep), np.int64(n), np.int32(n_codes), bad), shared_mem=2 * n_codes * 4)  # launch-ok: one block per column, a stride loop over its rows
+        mod.get_function("same_partition")((k,), (_THREADS,), (columns_first, rep, np.int64(n), np.int32(n_codes), bad), shared_mem=2 * n_codes * 4)  # launch-ok: one block per column, a stride loop over its rows
         if bool(cp.asnumpy(bad.any())):  # one scalar read: the flag vector is all zeros in nearly every call
             return None
-        keep = np.flatnonzero(rep == np.arange(k))
-        slot = np.full(k, -1, dtype=np.int64)
-        slot[keep] = np.arange(keep.shape[0])
-        return keep, slot[rep]
-    except Exception as exc:  # the host comparison answers
-        log_throttle(logger, "family_columns_dedupe_cuda.failed", logging.WARNING, "device partition comparison failed (%s: %s); the host compares the columns", type(exc).__name__, exc)
-        return False
+        is_rep = rep == cp.arange(k, dtype=cp.int64)
+        inverse_dev = (cp.cumsum(is_rep) - 1)[rep]  # the rank of each column's representative among the representatives, in column order
+        inverse = cp.asnumpy(inverse_dev.astype(cp.int32)).astype(np.int64)
+        keep = np.unique(inverse, return_index=True)[1]  # the first column of each group is its representative
+        return keep, inverse
+    except Exception as exc:  # the family is scored without the grouping: copying the (k, n) matrix down for the host comparison would cost more than the repeats it removes
+        log_throttle(logger, "family_columns_dedupe_cuda.failed", logging.WARNING, "device partition comparison failed (%s: %s); the family is scored without grouping", type(exc).__name__, exc)
+        return None
 
 
 __all__ = ["MAX_CODES", "unique_columns_device"]

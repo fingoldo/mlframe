@@ -45,9 +45,15 @@ def _assert_codes_in_range(arr, K: int, name: str, codes_trusted: bool = False) 
     if is_dev:
         # ONE blocking sync: stack min+max into a 2-vector and a single .get(), not two .item() syncs. Recomputed on every call: a cached
         # range would go stale if the same device buffer were rewritten under the same pointer, skipping the bounds check this guard exists for.
-        _lh = cp.stack((xp.min(arr), xp.max(arr))).get()
-        lo = int(_lh[0])
-        hi = int(_lh[1])
+        from ._code_range_gpu import code_range
+
+        got = code_range(cp, arr)  # one launch and one read for a contiguous integer array (a min, a max and a stack before)
+        if got is not None:
+            lo, hi = got
+        else:
+            _lh = cp.stack((xp.min(arr), xp.max(arr))).get()
+            lo = int(_lh[0])
+            hi = int(_lh[1])
     else:
         from ._fe_batched_mi_guards_ktc import code_range_auto
 

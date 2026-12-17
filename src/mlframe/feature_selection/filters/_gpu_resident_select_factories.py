@@ -67,5 +67,9 @@ def kernel_transpose_i16(cp: Any, real: Any = None) -> Any:
 
 
 def kernel_interp(cp: Any, real: Any = None) -> Any:
-    """``radix_interp`` (fixed element types; ``real`` unused); registry factory."""
-    return cp.RawKernel(_k._RADIX_INTERP_SRC, "radix_interp")
+    """``radix_interp`` reading order statistics of dtype ``real`` (double when ``None``), interpolating and writing in double; registry factory."""
+    import numpy as np
+
+    from ._kernel_types import render
+
+    return cp.RawKernel(render(_k._RADIX_INTERP_SRC, real=np.float64 if real is None else real, acc=np.float64), "radix_interp")  # Intentional float64: cupy's interpolation type

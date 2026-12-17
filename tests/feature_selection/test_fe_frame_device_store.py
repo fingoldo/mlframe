@@ -32,8 +32,8 @@ def _count_uploads(monkeypatch) -> list:
     real = cp.asarray
 
     def counting(obj, *a, **k):
-        """Record one host copy."""
-        if isinstance(obj, np.ndarray):
+        """Record one host copy of column data (the uint64 address table of the one-launch row split is metadata, not a column upload)."""
+        if isinstance(obj, np.ndarray) and obj.dtype != np.uint64:
             seen.append(obj.shape)
         return real(obj, *a, **k)
 

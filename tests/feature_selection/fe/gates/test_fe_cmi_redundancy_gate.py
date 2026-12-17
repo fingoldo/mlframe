@@ -375,7 +375,7 @@ def _engineered(fs):
 @pytest.mark.timeout(1800)
 def test_default_on_drops_redundant_keeps_genuine():
     """END-TO-END: ``MRMR()`` (default conditional_mi) keeps the two genuine signal pairs AND drops at least one redundant engineered survivor that the legacy
-    ``prevalence_ratio`` path keeps. Default-on win, principled redundancy filter."""
+    ``prevalence_ratio`` path admits, while both fits stay the same fit up to that drop. Default-on win, principled redundancy filter."""
     X, y = _make_mrmr_fixture()
 
     fs_cmi = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2)  # default acceptance == conditional_mi
@@ -384,7 +384,6 @@ def test_default_on_drops_redundant_keeps_genuine():
 
     fs_ratio = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2, fe_acceptance="prevalence_ratio")
     fs_ratio.fit(X, y)
-    eng_ratio = _engineered(fs_ratio)
 
     # Both genuine signal pairs survive under the CMI gate -- accepted in ANY form. The strengthened ONE-fused-compound contract (commit 5301778c, "collapse FE
     # fragmentation to ONE clean compound") deliberately folds a pure (a,b) or (c,d) sub-fragment INTO a single admitted compound when that compound already carries
@@ -398,11 +397,34 @@ def test_default_on_drops_redundant_keeps_genuine():
     assert _recovered(eng_cmi, "a", "b"), f"(a,b) a**2/b signal not recovered in ANY form under CMI gate: {eng_cmi}"
     assert _recovered(eng_cmi, "c", "d"), f"(c,d) log(c)*sin(d) signal not recovered in ANY form under CMI gate: {eng_cmi}"
 
-    # The CMI gate is the stricter, principled redundancy filter: it admits no MORE engineered features than the legacy ratio, and strictly fewer when the ratio path
-    # lets a redundant cross-signal/extra column through.
-    assert len(eng_cmi) <= len(
-        eng_ratio
-    ), f"CMI gate admitted MORE engineered features than the legacy ratio (should be stricter): cmi={eng_cmi} ratio={eng_ratio}"
+    # The gate's own contract: it drops at least one engineered survivor that the legacy ratio path admits, and a dropped survivor never reaches the output.
+    rej_cmi, rej_ratio = fs_cmi.fe_rejection_ledger_, fs_ratio.fe_rejection_ledger_
+    dropped = rej_cmi[rej_cmi["gate"] == "cmi_redundancy"]
+    dropped_names = list(dropped["candidate"])
+    assert dropped_names, f"the CMI gate dropped nothing: {rej_cmi['gate'].value_counts().to_dict()}"
+    assert not (rej_ratio["gate"] == "cmi_redundancy").any(), "the prevalence_ratio fit ran the CMI gate"
+    adm_ratio = set(fs_ratio.fe_admission_ledger_["candidate"])
+    for nm in dropped_names:
+        assert nm in adm_ratio, f"{nm} was dropped by the CMI gate but the ratio path never admitted it"
+        assert nm not in eng_cmi, f"{nm} was dropped by the CMI gate yet reached the CMI fit's output"
+
+    # Up to the step of the first CMI drop the two fits are the same fit: the acceptance decides only the gate's own drops. The pool's marginal MI used to be built
+    # under conditional_mi only, so a prevalence_ratio fit visited the cross-group over-materialised columns in name order and compared every gate composite with
+    # 0.0 (9 drops against 5 at step 0 of this fixture, from the same admissions).
+    first = int(dropped["step"].min())
+
+    def _ledger(fs, step):
+        """(gate, candidate) rows of the rejection ledger at ``step``."""
+        led = fs.fe_rejection_ledger_
+        return sorted(zip(led[led["step"] == step]["gate"], led[led["step"] == step]["candidate"]))
+
+    steps_before = list(range(first))
+    assert steps_before, "the CMI gate dropped at step 0: no step before it to compare"
+    for step in steps_before:
+        assert _ledger(fs_cmi, step) == _ledger(fs_ratio, step), f"the fits differ at step {step}, before any CMI drop"
+    # The final COUNT is not compared: the selection after the gate is greedy, so one column less in the pool can let another through. On this fixture the gate drops
+    # one step-1 survivor that the ratio fit admits but does not select either; there it covered a cross-mix of both signals that the later subsumption pass then
+    # pruned, so the CMI output is the ratio output plus that cross-mix (23 against 22 columns).
 
 
 def _make_user_f2(seed=0, n=20_000):

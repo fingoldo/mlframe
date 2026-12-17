@@ -176,14 +176,28 @@ def rank_bin_codes_batch_gpu_resident(X_gpu: Any, n_bins: int) -> Any:
             return rank_bin_codes_batch_gpu_resident_reference(Xg, n_bins)
         Xg = cp.ascontiguousarray(Xg)
         n, k = int(Xg.shape[0]), int(Xg.shape[1])
-        si = cp.ascontiguousarray(device_argsort(Xg, axis=0).astype(cp.int64, copy=False))  # (n, k) stable per-column sort indices
         out = cp.empty((n, k), dtype=cp.int32)
         kern = kernel_rank_codes_from_sorted(cp, Xg.dtype)
         from pyutilz.performance.gpu_hw_launch import block_size_for
 
-        total = n * k
-        threads = block_size_for(kern, work_items=total)
-        kern(((total + threads - 1) // threads,), (threads,), (Xg, si, np.int64(n), np.int32(k), np.int32(int(n_bins)), out))
+        from ._device_blocks import first_block, run_column_blocks
+
+        def codes_of(lo: int, hi: int) -> None:
+            """The codes of the columns ``lo:hi`` into ``out`` (the whole matrix in place when the block is all of it)."""
+            whole = lo == 0 and hi == k
+            xb = Xg if whole else cp.ascontiguousarray(Xg[:, lo:hi])
+            w = hi - lo
+            si = cp.ascontiguousarray(device_argsort(xb, axis=0).astype(cp.int64, copy=False))  # (n, w) stable per-column sort indices
+            ob = out if whole else cp.empty((n, w), dtype=cp.int32)
+            total = n * w
+            threads = block_size_for(kern, work_items=total)
+            kern(((total + threads - 1) // threads,), (threads,), (xb, si, np.int64(n), np.int32(w), np.int32(int(n_bins)), ob))
+            if not whole:
+                out[:, lo:hi] = ob
+
+        # the columns are independent: blocks sized from the room under the calling thread's pool, halved when one runs out of memory (inside a stage slot the whole (n, k) sort of a wide
+        # matrix did not fit the slot's limit, and the codes went to the cupy chain and then to the host in some fits and not in others)
+        run_column_blocks(cp, k, first_block(cp, n, k, 8, 4), codes_of)
         return out
     except Exception as _exc:
         logger.warning("rank_bin_codes_batch_gpu_resident: fused path failed (%s); the cupy chain runs", _exc)

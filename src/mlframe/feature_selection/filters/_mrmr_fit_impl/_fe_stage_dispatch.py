@@ -52,13 +52,20 @@ class StageDispatcher:
         """Block until stage ``i`` is next in the order and fits, then take its demand."""
         with self._cond:
             t0 = time.perf_counter()
-            why = ""
+            # seconds spent behind each reason; the report names the one that held the stage longest (a stage first behind the order for an instant and then behind the
+            # interpreter lock for 15 s was reported as held by the order)
+            held: "dict[str, float]" = {}
+            why, since = "", t0
             while not (self._order[self._next] == i and self._fits(i)):
-                if not why:
-                    why = "order" if self._order[self._next] != i else ",".join(r for r, a in self._demands[i].items() if self._used.get(r, 0.0) + float(a) > self._capacity.get(r, 0.0) + _EPS)
+                now_why = "order" if self._order[self._next] != i else ",".join(r for r, a in self._demands[i].items() if self._used.get(r, 0.0) + float(a) > self._capacity.get(r, 0.0) + _EPS)
+                now = time.perf_counter()
+                if why:
+                    held[why] = held.get(why, 0.0) + (now - since)
+                why, since = now_why, now
                 self._cond.wait(timeout=1.0)
             if why:
-                self.waited[i] = (time.perf_counter() - t0, why)
+                held[why] = held.get(why, 0.0) + (time.perf_counter() - since)
+                self.waited[i] = (time.perf_counter() - t0, max(held, key=lambda k: held[k]))
             for r, a in self._demands[i].items():
                 self._used[r] = self._used.get(r, 0.0) + float(a)
             self._running += 1

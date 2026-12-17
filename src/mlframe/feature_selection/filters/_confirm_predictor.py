@@ -228,8 +228,13 @@ def confirm_candidate(ctx: ScreenContext, X: tuple, next_best_gain: float) -> tu
             else:
                 if verbose and len(selected_vars) < MAX_ITERATIONS_TO_TRACK:
                     eval_start = timer()
+                # the fit's column-major copy of the code matrix when the CMI screen already made one: the candidate's column is one contiguous read, where the row-major matrix gives a
+                # cache line per row; same values, same column indexing, so the same gain and confidence. Never made here: the FE steps' inner fits confirm a candidate or two per
+                # matrix, and the copy (21 ms at 30000 x 1119) cost more than the reads it saved.
+                from .info_theory.shared import cmi_forder_view
+
                 bootstrapped_gain, confidence = mi_direct(
-                    factors_data,
+                    cmi_forder_view(factors_data, create=False) if isinstance(factors_data, np.ndarray) else factors_data,
                     x=X,
                     y=y,  # type: ignore[arg-type]
                     factors_nbins=factors_nbins,  # type: ignore[arg-type]

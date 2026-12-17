@@ -15,6 +15,8 @@ Semantics kept: every edge counts (no de-duplication of tied edges, unlike ``_fe
 from __future__ import annotations
 
 import logging
+import threading
+from collections import OrderedDict
 from typing import Any, Optional, Sequence
 
 import numpy as np
@@ -348,17 +350,72 @@ def quantile_codes_on_device(n_rows: int, *, operands: object = None) -> bool:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
 
 
-def quantile_codes_columns(cols: Sequence[np.ndarray], bins: Any) -> list:
-    """One ``(k, n)`` int64 code matrix per bin count in ``bins`` (an int gives a one-element list) for the equal-length host vectors ``cols``: the device when the tuner says so for this row
-    count and a card is usable, else the host ``quantile_codes`` per column."""
-    bin_list = _bin_list(bins)
-    if len(cols) == 0:
-        return [np.empty((0, 0), dtype=np.int64) for _ in bin_list]
+#: (column signature, bin count) -> that column's codes as uint8, newest last. The screens of a fit code the same raw columns again for every target they test (the residual-rescue rounds, the
+#: cell2d screen, the target-mix gate): a column's codes depend on its values alone, so a repeat is answered here instead of by another device round trip.
+_CODES_MEMO: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+_CODES_MEMO_LOCK = threading.Lock()
+#: Bytes of codes the memo holds at most; a request larger than this is coded without the memo (it would only evict itself).
+CODES_MEMO_MAX_BYTES = 128 << 20
+
+
+def _column_signature(col: np.ndarray) -> tuple:
+    """``(shape, dtype, content hash)`` of a host column: equal signatures mean equal values."""
+    from ._fe_resident_operands import _content_hash
+
+    a = np.ascontiguousarray(col)
+    return (a.shape, a.dtype.str, _content_hash(a))
+
+
+def _coded_columns(cols: Sequence[np.ndarray], bin_list: list) -> list:
+    """The codes of ``cols`` for every bin count: the device when the tuner says so for this row count and a card is usable, else the host ``quantile_codes`` per column."""
     if quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         got = quantile_codes_columns_device(cols, bin_list)
         if got is not None:
             return got
     return [_host_codes(cols, b) for b in bin_list]
+
+
+def quantile_codes_columns(cols: Sequence[np.ndarray], bins: Any) -> list:
+    """One ``(k, n)`` int64 code matrix per bin count in ``bins`` (an int gives a one-element list) for the equal-length host vectors ``cols``: the device when the tuner says so for this row
+    count and a card is usable, else the host ``quantile_codes`` per column. Columns coded before (same values, same bin count) are taken from the memo."""
+    bin_list = _bin_list(bins)
+    if len(cols) == 0:
+        return [np.empty((0, 0), dtype=np.int64) for _ in bin_list]
+    n = int(length_of(cols[0]))
+    if max(bin_list) > 256 or len(cols) * n * len(bin_list) > CODES_MEMO_MAX_BYTES:
+        return _coded_columns(cols, bin_list)
+    keys = [_column_signature(c) for c in cols]
+    outs = [np.empty((len(cols), n), dtype=np.int64) for _ in bin_list]
+    missing = []
+    with _CODES_MEMO_LOCK:
+        for j, key in enumerate(keys):
+            hits = [_CODES_MEMO.get((key, b)) for b in bin_list]
+            if any(h is None for h in hits):
+                missing.append(j)
+                continue
+            for o, h, b in zip(outs, hits, bin_list):
+                o[j] = h
+                _CODES_MEMO.move_to_end((key, b))
+    if not missing:
+        return outs
+    got = _coded_columns([cols[j] for j in missing], bin_list)
+    for o, g in zip(outs, got):
+        o[missing] = g
+    _codes_memo_put([((keys[j], b), g[i]) for g, b in zip(got, bin_list) for i, j in enumerate(missing)])
+    return outs
+
+
+def _codes_memo_put(entries: "list[tuple[tuple, np.ndarray]]") -> None:
+    """Store the ``(key, codes)`` pairs as uint8 and evict the oldest entries beyond the byte bound. The codes are a pure function of the key, so a key another thread stored since
+    the lookup is overwritten by equal codes."""
+    with _CODES_MEMO_LOCK:
+        for key, codes in entries:
+            _CODES_MEMO[key] = codes.astype(np.uint8)
+            _CODES_MEMO.move_to_end(key)
+        held = sum(v.nbytes for v in _CODES_MEMO.values())
+        while held > CODES_MEMO_MAX_BYTES:
+            _, dropped = _CODES_MEMO.popitem(last=False)  # evict-ok: a miss codes the column again
+            held -= dropped.nbytes
 
 
 __all__ = ["plugin_mi_columns", "plugin_mi_columns_device", "main_effect_z_columns", "main_effect_z_device", "quantile_codes_columns", "quantile_codes_columns_device", "quantile_codes_on_device", "kernel"]

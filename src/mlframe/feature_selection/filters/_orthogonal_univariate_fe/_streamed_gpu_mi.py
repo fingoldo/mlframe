@@ -21,6 +21,7 @@ from typing import Any, Iterable, Optional
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from mlframe.utils.cupy_pinned import alloc_pinned
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ def _pinned_staging(cp: Any, plan: dict, n_rows: int, n_cols: Optional[int], dty
     if n_cols is not None:
         nbytes = min(nbytes, int(n_rows) * int(np.dtype(dtype).itemsize) * max(1, int(n_cols)))
     try:
-        return {d: [cp.cuda.alloc_pinned_memory(nbytes) for _ in range(2)] for d in plan["devices"]}
+        return {d: [alloc_pinned(nbytes) for _ in range(2)] for d in plan["devices"]}  # the policy-free pinned pool: cp.cuda.alloc_pinned_memory is capped by the staging policy
     except cp.cuda.runtime.CUDARuntimeError as exc:
         logger.warning("streamed GPU MI: pinned staging unavailable (%s); uploading blocks from pageable memory.", exc)
         return None

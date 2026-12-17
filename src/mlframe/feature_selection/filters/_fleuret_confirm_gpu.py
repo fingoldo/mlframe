@@ -241,32 +241,49 @@ def _counts_from_gains(job_gain: np.ndarray, n_cand: int, n_perm: int, gains: np
     return out
 
 
-def _h_mm(s: np.ndarray, k: np.ndarray, n: int) -> np.ndarray:
-    """Miller-Madow entropy from ``s = sum p ln p`` and the occupied-cell count ``k``: the plug-in entropy plus ``(k - 1) / (2 n)`` for more than one occupied cell."""
-    return np.where(k > 1, -s + (k - 1) / (2.0 * n), -s)
+def _h_mm(s: Any, k: Any, n: int, xp: Any = np) -> Any:
+    """Miller-Madow entropy from ``s = sum p ln p`` and the occupied-cell count ``k``: the plug-in entropy plus ``(k - 1) / (2 n)`` for more than one occupied cell (``xp``: numpy or cupy)."""
+    return xp.where(k > 1, -s + (k - 1) / (2.0 * n), -s)
+
+
+def _knowledge(stats: Any, n: int, statistic: str, xp: Any = np) -> Any:
+    """The non-negative additional-knowledge value of every ``(job, Z)`` before the ``nexisting + 1`` power, for the ``"cmi"``, ``"mm"`` and ``"su"`` statistics, from the nine statistics
+    ``stats[..., 9]`` (``xp``: numpy or cupy; the operations are sums, quotients and comparisons, so both give the same doubles)."""
+    s_xyz, s_xz, s_yz, s_z = (stats[..., i] for i in range(4))
+    k_xyz, k_xz, k_yz, k_z = (stats[..., i] for i in range(5, 9))
+    if statistic == "su":
+        h_xz, h_yz, h_z, h_xyz = _h_mm(s_xz, k_xz, n, xp), _h_mm(s_yz, k_yz, n, xp), _h_mm(s_z, k_z, n, xp), _h_mm(s_xyz, k_xyz, n, xp)
+        cmi = h_xz + h_yz - h_z - h_xyz
+        denom = h_xz + h_yz - 2.0 * h_z
+        return xp.where((denom <= 1e-12) | (cmi < 0.0), 0.0, xp.minimum(2.0 * xp.maximum(cmi, 0.0) / xp.where(denom > 1e-12, denom, 1.0), 1.0))
+    ak = xp.maximum(-s_xz - s_yz + s_z + s_xyz, 0.0)
+    if statistic == "mm":
+        ak = xp.maximum(ak - (k_xyz + k_z - k_xz - k_yz) / (2.0 * n), 0.0)
+    return ak
 
 
 def _term(stats: np.ndarray, n: int, statistic: str, nexisting: np.ndarray, jmim_discount_only: bool) -> np.ndarray:
     """The per-``(job, Z)`` additional-knowledge term of ``evaluate_gain`` from the nine statistics ``stats[..., 9]``: plug-in conditional MI floored at zero, its Miller-Madow variant,
     the conditional symmetric uncertainty or the JMIM joint MI, then the ``nexisting + 1`` power (JMIM: unless ``jmim_discount_only`` and the power would raise it).
     """
-    s_xyz, s_xz, s_yz, s_z, s_y = (stats[..., i] for i in range(5))
-    k_xyz, k_xz, k_yz, k_z = (stats[..., i] for i in range(5, 9))
     ne = nexisting[:, None]
     if statistic == "jmim":
+        s_xyz, s_xz, s_y = stats[..., 0], stats[..., 1], stats[..., 4]
         ak = s_xyz - s_xz - s_y
         disc = np.where(ne > 0, ak ** (ne + 1), ak)
         return np.asarray(np.where(bool(jmim_discount_only) & (disc > ak) & (ne > 0), ak, disc))
-    if statistic == "su":
-        h_xz, h_yz, h_z, h_xyz = _h_mm(s_xz, k_xz, n), _h_mm(s_yz, k_yz, n), _h_mm(s_z, k_z, n), _h_mm(s_xyz, k_xyz, n)
-        cmi = h_xz + h_yz - h_z - h_xyz
-        denom = h_xz + h_yz - 2.0 * h_z
-        ak = np.where((denom <= 1e-12) | (cmi < 0.0), 0.0, np.minimum(2.0 * np.maximum(cmi, 0.0) / np.where(denom > 1e-12, denom, 1.0), 1.0))
-    else:
-        ak = np.maximum(-s_xz - s_yz + s_z + s_xyz, 0.0)
-        if statistic == "mm":
-            ak = np.maximum(ak - (k_xyz + k_z - k_xz - k_yz) / (2.0 * n), 0.0)
+    ak = _knowledge(stats, n, statistic)
     return np.asarray(np.where(ne > 0, ak ** (ne + 1), ak))
+
+
+def _job_minimum_term(cp: Any, d_stats: Any, n: int, statistic: str, nexisting: np.ndarray, jmim_discount_only: bool) -> np.ndarray:
+    """``_term(...).min(axis=1)`` of the device statistics ``d_stats`` (jobs, Z, 9) with only one double per job copied back: for ``"cmi"``, ``"mm"`` and ``"su"`` the value is non-negative and the
+    power is increasing in it, so the smallest term of a job is the power of its smallest value, taken on the card; ``"jmim"`` (a value of either sign) reads the statistics on the host."""
+    if statistic == "jmim":
+        return np.asarray(_term(cp.asnumpy(d_stats), n, statistic, nexisting, jmim_discount_only).min(axis=1))
+    # Intentional float64: the smallest additional-knowledge value of every job, the double precision statistic the gains compare
+    ak_min: np.ndarray = cp.asnumpy(_knowledge(d_stats, n, statistic, cp).min(axis=1)).astype(np.float64, copy=False)
+    return np.asarray(np.where(nexisting > 0, ak_min ** (nexisting + 1), ak_min))
 
 
 def fleuret_confirm_batch(
@@ -362,8 +379,7 @@ def fleuret_confirm_batch(
                 ((_device_x_jobs(cp, x_cols, mult, base_seeds, n_perm, int(perm_offset), bool(extra_x_shuffling), dt) if (x_per_job and device_y) else cp.asarray(out_x if x_per_job else np.ascontiguousarray(x_cols[:, 0]))), (_device_y_shuffles(cp, y_col, base_seeds, n_perm, int(perm_offset)) if device_y else cp.asarray(out_y)), z_dev, nb_dev[:n_cand], nb_dev[n_cand:], np.int32(ny), np.int64(n), np.int32(n_perm), np.int32(len(scored)), np.int32(x_per_job), d_out),
                 shared_mem=4 * cells,
             )  # launch-ok: one launch scores every (candidate x permutation, conditioning set) pair
-            terms = _term(cp.asnumpy(d_out), n, statistic, ne, jmim_discount_only)
-            gains = np.minimum(gains, terms.min(axis=1))
+            gains = np.minimum(gains, _job_minimum_term(cp, d_out, n, statistic, ne, jmim_discount_only))
         if len(scored) < len(z_sets):
             gains = np.minimum(gains, 0.0)  # an over-cap conditioning set contributes 0.0
         segments = [(0, n_perm)]

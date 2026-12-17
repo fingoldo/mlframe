@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 
 from ._bounds import lower_bound, tails
-from ._model import EPS, Instance, Placement, Plan, Task, topological_order
+from ._model import OVERLAP_TOL, Instance, Placement, Plan, Task, topological_order
 
 
 class _Profile:
@@ -22,11 +22,11 @@ class _Profile:
 
     def fits(self, start: float, end: float, demand: dict[str, float]) -> bool:
         """Whether holding ``demand`` over ``[start, end)`` keeps every resource within its capacity."""
-        overlapping = [(s, e, d) for s, e, d in self.items if s < end - EPS and e > start + EPS]
+        overlapping = [(s, e, d) for s, e, d in self.items if s < end - OVERLAP_TOL and e > start + OVERLAP_TOL]
         points = sorted({start} | {s for s, _, _ in overlapping if s > start})
         for t in points:
             for resource, amount in demand.items():
-                used = sum(d.get(resource, 0.0) for s, e, d in overlapping if s <= t + EPS < e - EPS)
+                used = sum(d.get(resource, 0.0) for s, e, d in overlapping if s <= t + OVERLAP_TOL < e - OVERLAP_TOL)
                 if used + amount > float(self.capacity.get(resource, 0.0)) + 1e-9:
                     return False
         return True

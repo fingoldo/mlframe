@@ -14,6 +14,19 @@ import numpy as np
 _CTYPE = {np.dtype(np.float32): "float", np.dtype(np.float64): "double"}  # Intentional float64: the CUDA type table covers both float types
 
 
+def acc_dtype(real: Any) -> Any:
+    """The ``{ACC}`` of a per-element kernel whose arithmetic follows the data: the wider of the value type ``real`` and the criterion dtype (float32 for float32 values by default, double for
+    double values or under ``MLFRAME_CRIT_DTYPE_RELAXED=0``). Statistics summed over many terms keep their own double ``{ACC}``; this is for the per-element maps."""
+    from ._fe_gpu_batch._devices import crit_dtype_relaxed
+
+    return np.float32 if np.dtype(real) == np.float32 and crit_dtype_relaxed() else np.float64  # Intentional float64: the strict / double-value arithmetic type
+
+
+def has_ctype(dtype: Any) -> bool:
+    """Whether ``dtype`` is one a kernel's ``{REAL}`` can take (float32 or double)."""
+    return np.dtype(dtype) in _CTYPE
+
+
 def ctype_of(dtype: Any) -> str:
     """The CUDA type name of a float32 or double dtype."""
     try:
@@ -36,4 +49,4 @@ def render(src: str, real: Optional[Any] = None, acc: Optional[Any] = np.float64
     return src
 
 
-__all__ = ["ctype_of", "render"]
+__all__ = ["acc_dtype", "ctype_of", "render"]

@@ -528,12 +528,16 @@ def _retain_usable_pure_f_step3_cross_mix_vs(_raw_base_set):
 
 
 def _ols_projector_basis(X: np.ndarray) -> np.ndarray:
-    """Orthonormal basis of the span of the centred columns of ``X`` (the left singular vectors whose singular values pass the rank cut ``eps * s_max`` that ``scipy.linalg.lstsq`` applies): the residual of
-    ``LinearRegression().fit(X, y)`` is ``y_c - B (B' y_c)`` with ``y_c`` the centred target."""
+    """Orthonormal basis of the span of the centred columns of ``X`` (the left singular vectors whose singular values pass the rank cut ``eps * max(n, p) * s_max`` of ``numpy.linalg.matrix_rank``
+    and ``numpy.linalg.lstsq(rcond=None)``): the residual of the least-squares fit of ``y`` on ``X`` with an intercept is ``y_c - B (B' y_c)`` with ``y_c`` the centred target.
+
+    The cut ``eps * s_max`` of ``scipy.linalg.lstsq`` (``LinearRegression``) sits at the size of the rounding left by an exact linear dependency between columns, so whether such
+    a direction counted depended on the LAPACK build (rank 7 on one host and 8 on CI for two exact dependencies in 9 columns); with the factor ``max(n, p)`` an exact
+    dependency is always cut, and on a full-rank basis the residual is the ``LinearRegression`` one."""
     Xc = np.asarray(X, dtype=np.float64)  # Intentional float64: least-squares residual in double, as the sklearn solve
     Xc = Xc - Xc.mean(axis=0)  # one double copy of X, then the centred one (the two casts made three)
     u, sv, _vt = np.linalg.svd(Xc, full_matrices=False)
-    rank = int((sv > np.finfo(np.float64).eps * sv[0]).sum()) if sv.size and sv[0] > 0 else 0  # Intentional float64: machine epsilon of the double solve
+    rank = int((sv > np.finfo(np.float64).eps * max(Xc.shape) * sv[0]).sum()) if sv.size and sv[0] > 0 else 0  # Intentional float64: machine epsilon of the double solve
     return np.ascontiguousarray(u[:, :rank])
 
 

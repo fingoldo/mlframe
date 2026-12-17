@@ -256,7 +256,8 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
 def _device_block(block: np.ndarray) -> "object | None":
     """The resample's columns as one ``(k, n)`` block on the device, built once for every scorer that takes a resident block (xi, copula MI, tail dependence), or ``None`` when none of them is routed to the device for this row count.
 
-    The ``(n, k)`` block is uploaded as it is and transposed on the device by the coalesced tiled kernel: transposing it on the host cost 14 ms at 30000 rows and 134 ms at 100000 for each scorer that did it.
+    The ``(n, k)`` block is uploaded in row chunks, each transposed on the device by the coalesced tiled kernel into its slice of the ``(k, n)`` block (``upload_to_cm``): transposing it on the host cost 14 ms at
+    30000 rows and 134 ms at 100000 for each scorer that did it, and uploading it whole held two copies, which a 240 MB block at 1000 columns did not fit.
     """
     if block.dtype != np.float32 or not np.isfinite(block).all():
         return None
@@ -265,9 +266,9 @@ def _device_block(block: np.ndarray) -> "object | None":
     try:
         import cupy as cp
 
-        from ._gpu_resident_select_kernels import _transpose_to_cm
+        from ._gpu_resident_select_kernels import upload_to_cm
 
-        device_block: object = _transpose_to_cm(cp.asarray(np.ascontiguousarray(block)))
+        device_block: object = upload_to_cm(cp, block)
         return device_block
     except Exception as exc:
         reraise_oom(exc)
@@ -373,17 +374,24 @@ def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
         return None
 
 
+#: Device bytes of one transposed chunk of :func:`_host_block_of_device` (2 to 32 MB measured at 167 x 100000, 533 x 30000 and 1000 x 20000: 8 MB and up are within 2 ms of the best).
+_READBACK_CHUNK_BYTES = 8 << 20
+
+
 @oom_resilient
 def _host_block_of_device(dev: Any) -> "np.ndarray | None":
-    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (read back in row slices of the device block and transposed on the host, instead of a host gather of every column and a stack); ``None`` on a fault."""
+    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block; ``None`` on a fault.
+
+    The block is read back in chunks of its sample axis, each transposed on the device into ``_READBACK_CHUNK_BYTES`` and copied into its contiguous rows of the host copy: no second device copy of the whole block
+    beside the concurrent resamples, and no strided host write (row slices read as they are and transposed on the host took 56 ms at 167 x 100000 float32, these chunks 27 ms)."""
     try:
         import cupy as cp
 
         k, n = int(dev.shape[0]), int(dev.shape[1])
         host = np.empty((n, k), dtype=np.dtype(dev.dtype.name))
-        step = 64  # row slices of the contiguous (k, n) block are read as they are: no second device copy of the block beside the concurrent resamples
-        for a in range(0, k, step):
-            host[:, a : a + step] = cp.asnumpy(dev[a : a + step]).T
+        step = max(1, _READBACK_CHUNK_BYTES // max(1, k * int(host.dtype.itemsize)))
+        for r in range(0, n, step):
+            cp.ascontiguousarray(dev[:, r : r + step].T).get(out=host[r : r + step])
         return host
     except Exception as exc:
         reraise_oom(exc)
@@ -485,8 +493,9 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         # Intentional float64: copula MI batch scores kept as a double precision accumulator vector
         out["copula"][:, b] = np.asarray(_copula_mi_batch(block, yb, n_bins=int(hyper["copula_n_bins"]), device_block=dev), dtype=np.float64)
         out["xi"][:, b] = xi_correlation_batch(block, yb, random_state=seed, device_block=dev)
-        out["dcor"][:, b] = _dcor_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed)
-        out["hsic"][:, b] = _hsic_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed)
+        # dCor and HSIC cut their row subsample from the resident block when they run on the device (no host gather, no upload of it)
+        out["dcor"][:, b] = _dcor_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed, device_block=dev)
+        out["hsic"][:, b] = _hsic_batch(block, yb, n_sample=int(hyper["dcor_n_sample"]), random_state=seed, device_block=dev)
         out["tail_dep"][:, b] = tail_dependence_columns(None if dev is not None else np.ascontiguousarray(block.T), yb, device_block=dev)  # the (k, n) block is built once on the device when any scorer uses it
 
     # The resamples are independent (own seed, own output column), so they run on the pool; the first runs on this thread so the njit kernels compile once.

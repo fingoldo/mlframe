@@ -19,6 +19,7 @@ _RELEASERS = (
     (f"{_PKG}._gpu_resident_fe", "clear_resident_codes_handoff"),
     (f"{_PKG}._fe_resident_operands", "clear_fe_resident_operands"),
     (f"{_PKG}._null_max_perm_gpu", "clear_label_bits_cache"),
+    (f"{_PKG}._unified_fe_gate", "clear_blocked_sample_hashes"),
 )
 
 

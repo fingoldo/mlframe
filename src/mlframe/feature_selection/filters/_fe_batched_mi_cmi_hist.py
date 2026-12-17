@@ -258,6 +258,11 @@ def kernel_batched_joint_hist2_i32_smem_u8_v4(cp: Any, real: Any = None) -> Any:
     return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v4")
 
 
+def kernel_batched_joint_hist2_i32_smem_u8_v5(cp: Any, real: Any = None) -> Any:
+    """``batched_joint_hist2_i32_smem_u8_v5`` (four columns a thread from one 32-bit load, ``real`` unused); registry factory."""
+    return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v5")
+
+
 def kernel_batched_joint_hist2_i32_smem_u8_v3(cp: Any, real: Any = None) -> Any:
     """``batched_joint_hist2_i32_smem_u8_v3`` (v2 with bank-padded per-column histograms, ``real`` unused); registry factory."""
     return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v3")
@@ -648,6 +653,76 @@ void batched_joint_hist2_i32_smem_u8_v4(const unsigned char* __restrict__ X, con
         if (v && cell < cells) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
     }
 }
+// v5: four columns a thread. v4 reads one byte a lane (a warp reads 32 bytes of a row); here a thread reads four adjacent columns of a row as one 32-bit word, so a warp reads 128 bytes, a
+// quarter of the load instructions. The four bytes of a word count into the histogram slots u * tpr + c (u the byte, c the thread's word in the row, tpr = tile / 4 threads a row), so for a
+// given byte the lanes of a row hit consecutive slots of the odd stride hs = cells | 1: one bank each, as in v3. Needs K % 4 == 0 (aligned words, the tile a multiple of 4).
+// Measured (GTX 1050 Ti, 54 to 58 C, 1733 to 1746 MHz; 30000 rows x 2000 columns x 200 cells, the shape of the fit's 1000 calls), the launcher interleaved, 31 runs, three times: v4 2.39 to 2.43 ms,
+// v5 2.00 to 2.03 ms; identical counts. Two rows in flight at 512 threads (a power of two: the plain occupancy answer, 544, ran 2.26 ms). nvprof: v4 occupancy 0.99, global load efficiency 45 percent;
+// v5 0.74 (40 registers; a cap at 32 gave no gain), load efficiency 64 percent, 86 percent of the stalls on memory dependency: the shared atomics bound it now.
+#ifndef UNR5
+#define UNR5 2
+#endif
+extern "C" __global__
+void batched_joint_hist2_i32_smem_u8_v5(const unsigned char* __restrict__ X, const long long* __restrict__ b,
+                                        const int Kx, const int Kb, const long long n, const int K,
+                                        const int tile, const int tpr_shift, const long long rows_per_block, int* __restrict__ counts) {
+    extern __shared__ int hist[];
+    const int cells = Kx * Kb;
+    const int hs = cells | 1;
+    const int c0 = blockIdx.y * tile;
+    const int tc = min(tile, K - c0);
+    for (int i = threadIdx.x; i < tile * hs; i += blockDim.x) hist[i] = 0;
+    __syncthreads();
+    const int tpr = 1 << tpr_shift;
+    const int c = threadIdx.x & (tpr - 1);
+    const int lane = threadIdx.x >> tpr_shift;
+    const int lanes = blockDim.x >> tpr_shift;
+    const long long r0 = (long long)blockIdx.x * rows_per_block;
+    const long long r1 = min(r0 + rows_per_block, n);
+    if (4 * c < tc) {
+        const unsigned int* col = (const unsigned int*)(X + c0) + c;
+        const long long kw = (long long)(K >> 2);
+        int* h0 = hist + c * hs;
+        int* h1 = hist + (tpr + c) * hs;
+        int* h2 = hist + (2 * tpr + c) * hs;
+        int* h3 = hist + (3 * tpr + c) * hs;
+        long long row = r0 + lane;
+        for (; row + (UNR5 - 1LL) * lanes < r1; row += (long long)UNR5 * lanes) {
+            unsigned int ws[UNR5];
+            int ys[UNR5];
+#pragma unroll
+            for (int u = 0; u < UNR5; ++u) {
+                ws[u] = col[(row + (long long)u * lanes) * kw];
+                ys[u] = (int)b[row + (long long)u * lanes];
+            }
+#pragma unroll
+            for (int u = 0; u < UNR5; ++u) {
+                const unsigned int w = ws[u];
+                const int y = ys[u];
+                atomicAdd(&h0[(int)(w & 0xffu) * Kb + y], 1);
+                atomicAdd(&h1[(int)((w >> 8) & 0xffu) * Kb + y], 1);
+                atomicAdd(&h2[(int)((w >> 16) & 0xffu) * Kb + y], 1);
+                atomicAdd(&h3[(int)(w >> 24) * Kb + y], 1);
+            }
+        }
+        for (; row < r1; row += lanes) {
+            const unsigned int w = col[row * kw];
+            const int y = (int)b[row];
+            atomicAdd(&h0[(int)(w & 0xffu) * Kb + y], 1);
+            atomicAdd(&h1[(int)((w >> 8) & 0xffu) * Kb + y], 1);
+            atomicAdd(&h2[(int)((w >> 16) & 0xffu) * Kb + y], 1);
+            atomicAdd(&h3[(int)(w >> 24) * Kb + y], 1);
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < tile * hs; i += blockDim.x) {
+        const int slot = i / hs;
+        const int cell = i - slot * hs;
+        const int cc = 4 * (slot & (tpr - 1)) + (slot >> tpr_shift);
+        const int v = hist[i];
+        if (v && cell < cells && cc < tc) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
+    }
+}
 extern "C" __global__
 void batched_joint_hist1_i32_u8(const unsigned char* __restrict__ X, const int Kx, const long long n, const int K,
                                 int* __restrict__ counts) {
@@ -676,6 +751,7 @@ def _get_batched_joint_hist_u8_kernels():
             kernel_batched_joint_hist2_i32_smem_u8_v2(cp),
             kernel_batched_joint_hist2_i32_smem_u8_v3(cp),
             kernel_batched_joint_hist2_i32_smem_u8_v4(cp),
+            kernel_batched_joint_hist2_i32_smem_u8_v5(cp),
         )
     return _BATCHED_JOINT_HIST_U8_KERNELS
 
@@ -699,9 +775,10 @@ def _get_batched_joint_hist_kernels():
     return _BATCHED_JOINT_HIST_KERNELS
 
 
-def _batched_joint_counts2(X, b, Kx, Kb):
-    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int64, via ONE in-kernel-flat-key atomicAdd launch. Identical
-    counts to ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``."""
+def _batched_joint_counts2(X, b, Kx, Kb, out=None):
+    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int32, via ONE in-kernel-flat-key atomicAdd launch. Identical
+    counts to ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``. ``out``: a zeroed contiguous int32 vector of K*Kx*Kb cells
+    to count into (a caller that counts several codes into one buffer zeroes it once), else a fresh one."""
     import cupy as cp
 
     n, K = int(X.shape[0]), int(X.shape[1])
@@ -709,7 +786,7 @@ def _batched_joint_counts2(X, b, Kx, Kb):
     # starves the resident mempool and REGRESSES wall (~122s -> ~132s). The .fill(0) of 2.5GB also costs ~the same as cp.zeros' memset, so the only saving was the
     # (warm-pool-cheap) malloc. Keep cp.zeros so this large buffer is returned to the pool after use. int32 counts: exact frequencies <= n < 2^31; halves the memset +
     # the entropy-reduce traffic + the buffer VRAM (2x perms per perm-null chunk). Identical counts.
-    counts = cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
+    counts = out if out is not None else cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
     u8 = X.dtype == cp.uint8
     tile = _hist_smem_tile(int(Kx) * int(Kb), K, u8)
     if tile:
@@ -721,10 +798,14 @@ def _batched_joint_counts2(X, b, Kx, Kb):
         shared = tile * ((int(Kx) * int(Kb)) | 1 if v3 else int(Kx) * int(Kb)) * 4
         # the lane layout is blockDim.x / tile lanes over the tile's columns, so any warp multiple works; the width is the device's occupancy answer for the kernel (256 on the GTX 1050 Ti)
         if u8:
-            tile_kernel = _get_batched_joint_hist_u8_kernels()[_u8_variant_index() if v3 else 3]
+            idx = _u8_variant_index() if v3 else 3
+            if idx == 6 and (K % 4 or tile < 4 or X.data.ptr % 4 or not X.flags.c_contiguous):
+                idx = 5  # v5 reads aligned 4-column words of a C-contiguous row
+            tile_kernel = _get_batched_joint_hist_u8_kernels()[idx]
+            words = 4 if idx == 6 else 1
             tile_kernel(
                 grid,
-                (block_size_for(tile_kernel, dyn_smem=shared, work_items=rows_per_block * tile),),
+                (block_size_for(tile_kernel, dyn_smem=shared, work_items=rows_per_block * tile // words, pow2=words == 4),),  # v5: 512 threads 1.94 ms against 2.26 at the 544 of the plain occupancy answer
                 (
                     X,
                     b,
@@ -733,7 +814,7 @@ def _batched_joint_counts2(X, b, Kx, Kb):
                     np.int64(n),
                     np.int32(K),
                     np.int32(tile),
-                    np.int32(tile.bit_length() - 1),
+                    np.int32((tile // words).bit_length() - 1),  # v5: log2 of the threads of a row (tile / 4); v2 to v4: log2 of the tile
                     np.int64(rows_per_block),
                     counts,
                 ),
@@ -798,8 +879,10 @@ def _sm_count() -> int:
 
 
 def _u8_variant_index() -> int:
-    """Index in ``_get_batched_joint_hist_u8_kernels`` of the byte-code shared-histogram kernel: 4 = v3 (bank-padded), 5 = v4 (four rows in flight; the default); ``MLFRAME_HIST_SMEM_VARIANT=v3|v4``."""
-    return 4 if os.environ.get("MLFRAME_HIST_SMEM_VARIANT", "v4").strip().lower() == "v3" else 5
+    """Index in ``_get_batched_joint_hist_u8_kernels`` of the byte-code shared-histogram kernel: 4 = v3 (bank-padded), 5 = v4 (rows in flight), 6 = v5 (four columns a thread; the default,
+    where the column count is a multiple of 4 and the tile holds at least 4 columns, else v4); ``MLFRAME_HIST_SMEM_VARIANT=v3|v4|v5``."""
+    v = os.environ.get("MLFRAME_HIST_SMEM_VARIANT", "v5").strip().lower()
+    return 4 if v == "v3" else (5 if v == "v4" else 6)
 
 
 def _hist_smem_tile(cells: int, n_cols: int, u8: bool = False) -> int:

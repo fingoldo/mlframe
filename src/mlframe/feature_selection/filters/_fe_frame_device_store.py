@@ -30,6 +30,7 @@ from typing import Any, Callable, cast
 import numpy as np
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows as _split_rows
 from ._fe_gpu_vram import staging_block_bytes
 from ._oom_retry import oom_resilient, reraise_oom
 
@@ -163,6 +164,21 @@ def _store_copies(group: "list[int]", copies: list, keys: list, owners: list, pr
             _ledger.note_evicted("frame_store", old_key, int(old[2].nbytes))
 
 
+def _adjacent_rows(arrs: "list[np.ndarray]", target: np.dtype) -> "np.ndarray | None":
+    """The ``(len(arrs), n)`` read-only view over the 1-D ``arrs`` when they are contiguous columns of ``target`` dtype laid end to end in memory (consecutive columns of a frame held in one block),
+    else ``None``: the group is then sent in one host-to-device copy without the host copy ``np.stack`` makes first (1000 columns of 100000 rows: 0.07 s against 0.16 s with the stack)."""
+    a0 = arrs[0]
+    if a0.dtype != target or not a0.flags.c_contiguous:
+        return None
+    step = a0.nbytes
+    base = a0.ctypes.data
+    for i, a in enumerate(arrs):
+        if a.dtype != target or a.shape != a0.shape or not a.flags.c_contiguous or a.ctypes.data != base + i * step:
+            return None
+    # every row of the view is the memory of one of ``arrs``, all alive while the caller holds them
+    return np.lib.stride_tricks.as_strided(a0, shape=(len(arrs), a0.size), strides=(step, a0.itemsize), writeable=False)
+
+
 def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
     """Device copies of the 1-D host ``columns`` (each a view of the frame's memory), in ``dtype`` (each column's own when ``None``), uploaded once per fit: the columns the store holds are returned
     as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns.
@@ -220,8 +236,12 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
             size += cols[j].size * targets[j].itemsize
             pos += 1
         with cp.cuda.using_allocator(pool.malloc):
-            block = cp.asarray(np.stack([cols[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
-            copies = [block[r].copy() for r in range(len(group))]
+            host = _adjacent_rows([cols[j] for j in group], targets[group[0]])
+            if host is None:
+                host = np.stack([cols[j].astype(targets[j], copy=False) for j in group])
+            block = cp.asarray(host)  # one host-to-device copy for the group
+            del host
+            copies = _split_rows(cp, block)
         del block
         _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
         del copies

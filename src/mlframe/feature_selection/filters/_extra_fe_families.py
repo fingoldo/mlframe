@@ -637,6 +637,12 @@ def hybrid_conditional_residual_fe(
 
     if y is not None:
         num_cols = _top_mi_num_cols(X, num_cols, y, max_pair_cols)
+        if significant_pool:
+            # A conditioner without information about y only dithers the residual (``s2__cond_resid_by__n5`` ~ ``s2``) and, under emit_both, carries the noise
+            # column into the raw output: only columns that clear the permutation null take part (``significant_reference_pool``).
+            from ._ordinal_pattern_fe import significant_conditioner_pool
+
+            num_cols = significant_conditioner_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:
@@ -649,15 +655,6 @@ def hybrid_conditional_residual_fe(
         return X, [], [], pd.DataFrame()
 
     winners = list(enc_df.columns)
-    if significant_pool and y is not None:
-        # A conditioner without information about y only dithers the residual (``s2__cond_resid_by__n5`` ~ ``s2``) and, under emit_both, carries the noise column
-        # into the raw output: a residual is kept only when shuffling its conditioner lowers its MI (``conditioner_null_keep``).
-        from ._ordinal_pattern_fe import conditioner_null_keep
-
-        winners = conditioner_null_keep(X, enc_df, winners, raw_recipes, y, lambda frame, cols: generate_conditional_residual_features(frame, cols, n_bins=n_bins))
-        if not winners:
-            return X, [], [], pd.DataFrame()
-        enc_df = enc_df[winners]
     if mi_gate and y is not None:
         from ._unified_fe_gate import local_mi_gate
         winners = local_mi_gate(

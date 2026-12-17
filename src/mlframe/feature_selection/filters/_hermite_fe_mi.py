@@ -369,7 +369,7 @@ def _resident_mi_candidates(X_gpu, n_bins: int, *, keep_dtype: bool, relax_binni
     k = int(X_gpu.shape[0] if x_is_cm else X_gpu.shape[1])
     # Intentional float64: dtype identity check against the f64 producer output, not a compute dtype.
     if not (keep_dtype and X_gpu.dtype == cp.float32) and X_gpu.dtype != cp.float64:
-        X_gpu = X_gpu.astype(crit_float_dtype())
+        X_gpu = X_gpu.astype(crit_float_dtype(), copy=False)  # a matrix already in the crit dtype is read as it is (nothing here writes into it)
     # relax_binning (nvprof-driven): the radix-select quantile discretiser is the #1 GPU kernel on
     # the F2 STRICT profile (radix_select_interp_f64_v2, ~21%); a clean CUDA-event A/B shows the f32 radix reads
     # half the bytes and runs 1.3-1.8x on the real F2 candidate shapes (max|val| ~7.5e5, no f32 overflow) with

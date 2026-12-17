@@ -97,15 +97,20 @@ def radix_select_threads(n: int) -> int:
 # search; v3 ADDITIONALLY parallelises the per-pass cumulative scan across the R ranks (was serial in tid==0 - the dominant cost, NOT the n-read bandwidth:
 # CUDA-event A/B at the production shape measured the kernel at ~20 GB/s << the card's ~96 GB/s read peak; v3 = ~2x over bsearch, 48.6->22.1ms uniform /
 # 45.6->22.0ms normal, interleaved-min 2x-confirmed). All THREE are bit-identical in the produced order statistics (only HOW windows are matched / WHERE the scan
-# runs differs; the sweep ranks by WALL only). "v3" is the measured-fastest default / lookup-failure fallback; bsearch is the compile fallback for v3 and linear
+# runs differs; the sweep ranks by WALL only). "v3" was the measured-fastest default / lookup-failure fallback until "v5" (below); bsearch is the compile fallback for v3 and linear
 # the fallback for bsearch.
-_RADIX_F32_VARIANTS = ("linear", "bsearch", "v3")
-_RADIX_F32_VARIANT_DEFAULT = "v3"
-_RADIX_F32_VARIANT_SALT = 2  # bumped: v3 added to the variant set -> re-sweep
+# "v5" is the compaction kernel (``_gpu_resident_select_f32_compact``): it keeps the rows of each column still in a rank window in a scratch buffer, so the later byte passes
+# read fewer rows. It was launched ahead of the variant on the edge path, which this sweep timed, so the sweep forced "linear", "bsearch" and "v3" onto the same v5 launch and
+# the cache recorded noise (linear and bsearch alternating over n), while the order-statistic and quantile routes ran the noise pick: 4.6 s of bsearch in one fit at 100000 x 1000.
+# Every f32 select now goes through ``launch_radix_f32_select``, which honours the variant. Event-timed minima at 100000 rows, 1000 columns, 38 ranks: v5 24.4 ms, v3 55.5,
+# bsearch 96.8, linear 158.6; at 2 ranks 13.9 / 23.3 / 23.6 / 21.3 ms (GTX 1050 Ti).
+_RADIX_F32_VARIANTS = ("linear", "bsearch", "v3", "v5")
+_RADIX_F32_VARIANT_DEFAULT = "v5"
+_RADIX_F32_VARIANT_SALT = 3  # bumped: v5 added and the probe now launches the variant it names -> re-sweep
 
 
 def radix_select_f32_variant(n: int) -> str:
-    """Per-host f32 radix-select variant ("linear"/"bsearch"/"v3") from the kernel_tuning_cache. Returns ``_RADIX_F32_VARIANT_DEFAULT`` ("v3") when no cache entry
+    """Per-host f32 radix-select variant ("linear"/"bsearch"/"v3"/"v5") from the kernel_tuning_cache. Returns ``_RADIX_F32_VARIANT_DEFAULT`` ("v5") when no cache entry
     exists / the lookup fails / no cupy. All variants are bit-identical in the produced order statistics (only the window search / scan parallelism differs)."""
     if _RADIX_F32_VARIANT_SPEC is None:
         return _RADIX_F32_VARIANT_DEFAULT
@@ -157,7 +162,7 @@ def _run_radix_f32_variant_sweep() -> list:
 
 
 def _radix_f32_variant_fallback_choice(n_samples: int) -> str:
-    """Pre-sweep fallback: the measured-fastest parallel-per-rank-scan ``v3`` variant."""
+    """Pre-sweep fallback: the measured-fastest compaction ``v5`` variant."""
     return _RADIX_F32_VARIANT_DEFAULT
 
 

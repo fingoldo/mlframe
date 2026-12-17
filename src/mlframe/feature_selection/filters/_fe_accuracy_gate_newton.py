@@ -139,7 +139,8 @@ def _residual_and_curvature(z: np.ndarray, y: np.ndarray) -> tuple:
 
 
 def _residual_and_curvature_np(z: np.ndarray, y: np.ndarray) -> tuple:
-    """NumPy twin of :func:`_residual_and_curvature` for ``NUMBA_DISABLE_JIT=1`` (the element loop would run in Python): the same values, bit for bit."""
+    """NumPy twin of :func:`_residual_and_curvature` for ``NUMBA_DISABLE_JIT=1`` (the element loop would run in Python): the same values to the last bit or two. NumPy's
+    vectorised ``exp`` (its own SIMD code on Linux) and the scalar ``exp`` of the compiled loop may differ in the last bit, as on the Linux CI runners."""
     mu = 1.0 / (1.0 + np.exp(-z))
     return mu - y, mu * (1.0 - mu)
 

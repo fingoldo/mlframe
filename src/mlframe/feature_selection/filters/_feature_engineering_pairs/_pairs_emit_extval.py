@@ -493,18 +493,21 @@ def _emit_pair_features_step2_read_here_once_part1(
         _family_dev = peek_resident_codes(_ev_disc)
         if _family_dev is None:
             ensure_host_codes_filled(_ev_disc)
-    _ev_mi = _dispatch_batch_mi_with_noise_gate(
-        disc_2d=_ev_disc,
-        quantization_nbins=quantization_nbins,
-        classes_y=classes_y,
-        classes_y_safe=classes_y_safe,
-        freqs_y=freqs_y,
-        npermutations=fe_npermutations,
-        min_nonzero_confidence=fe_min_nonzero_confidence,
-        use_su=use_su_normalization(),
-        batch_mi_kernel=batch_mi_with_noise_gate,
-        env_gate=_fe_env_gate,
-    )
+    from mlframe.feature_selection.filters._batch_mi_noise_gate_bits import gate_memo_scope
+
+    with gate_memo_scope():  # base columns with equal values give equal chunks here: a repeat reads the stored gate result
+        _ev_mi = _dispatch_batch_mi_with_noise_gate(
+            disc_2d=_ev_disc,
+            quantization_nbins=quantization_nbins,
+            classes_y=classes_y,
+            classes_y_safe=classes_y_safe,
+            freqs_y=freqs_y,
+            npermutations=fe_npermutations,
+            min_nonzero_confidence=fe_min_nonzero_confidence,
+            use_su=use_su_normalization(),
+            batch_mi_kernel=batch_mi_with_noise_gate,
+            env_gate=_fe_env_gate,
+        )
     if _family_dev is not None:
         from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
 

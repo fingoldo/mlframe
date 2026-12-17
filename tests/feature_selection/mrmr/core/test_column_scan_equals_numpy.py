@@ -61,3 +61,25 @@ def test_variances_equal_numpy_float64(kind, device):
     ok = np.isfinite(want)
     assert np.allclose(got[ok], want[ok], rtol=1e-9)
     assert np.isnan(got[~ok]).all()
+
+
+def test_host_loose_variances_stack_in_blocks(monkeypatch):
+    """The host route stacks loose columns at most ``_BLOCK_BYTES`` at a time (one stack of every column took 6.3 GB at 1000000 rows) and still gives ``np.var``."""
+    cols = _columns("separate")
+    n = int(cols[0].shape[0])
+    monkeypatch.setattr(scan, "_BLOCK_BYTES", 5 * n * 4)
+    seen = []
+    real = scan._variance_rows_njit
+
+    def spy(mat_t, shift, v):
+        """Record the rows of each stacked block."""
+        seen.append(int(mat_t.shape[0]))
+        return real(mat_t, shift, v)
+
+    monkeypatch.setattr(scan, "_variance_rows_njit", spy)
+    got = scan.column_variances(cols, device=False)
+    assert seen and max(seen) <= 5 and sum(seen) == len(cols)
+    want = np.array([np.var(c.astype(np.float64)) for c in cols])
+    ok = np.isfinite(want)
+    assert np.allclose(got[ok], want[ok], rtol=1e-9)
+    assert np.isnan(got[~ok]).all()

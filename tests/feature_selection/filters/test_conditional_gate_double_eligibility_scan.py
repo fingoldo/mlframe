@@ -15,7 +15,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from mlframe.feature_selection.filters import _fast_host_ops as _fho
 from mlframe.feature_selection.filters._conditional_gate_fe import (
+    _argmax_eligible_columns,
     _is_argmax_eligible,
     hybrid_conditional_gate_fe_with_recipes,
     hybrid_row_argmax_fe_with_recipes,
@@ -42,7 +44,14 @@ def test_row_argmax_eligibility_scanned_once_per_column(seed):
         calls["n"] += 1
         return orig(x)
 
-    with patch("mlframe.feature_selection.filters._conditional_gate_fe._is_argmax_eligible", side_effect=spy):
+    real_block = _fho.finite_columns
+
+    def block_spy(A):
+        """A single numeric block is tested in one pass: each of its columns counts as one check."""
+        calls["n"] += int(np.asarray(A).shape[1])
+        return real_block(A)
+
+    with patch("mlframe.feature_selection.filters._conditional_gate_fe._is_argmax_eligible", side_effect=spy), patch.object(_fho, "finite_columns", side_effect=block_spy):
         hybrid_row_argmax_fe_with_recipes(X, y, seed=seed)
 
     assert calls["n"] == X.shape[1], f"expected exactly {X.shape[1]} eligibility checks (one per column, no re-scan), got {calls['n']}"
@@ -60,7 +69,14 @@ def test_conditional_gate_eligibility_scanned_once_per_column(seed):
         calls["n"] += 1
         return orig(x)
 
-    with patch("mlframe.feature_selection.filters._conditional_gate_fe._is_argmax_eligible", side_effect=spy):
+    real_block = _fho.finite_columns
+
+    def block_spy(A):
+        """A single numeric block is tested in one pass: each of its columns counts as one check."""
+        calls["n"] += int(np.asarray(A).shape[1])
+        return real_block(A)
+
+    with patch("mlframe.feature_selection.filters._conditional_gate_fe._is_argmax_eligible", side_effect=spy), patch.object(_fho, "finite_columns", side_effect=block_spy):
         hybrid_conditional_gate_fe_with_recipes(X, y, seed=seed)
 
     assert calls["n"] == X.shape[1], f"expected exactly {X.shape[1]} eligibility checks (one per column, no re-scan), got {calls['n']}"
@@ -111,3 +127,52 @@ def test_cheap_scans_still_validate_eligibility_for_external_unfiltered_callers(
     gate_hits = cheap_conditional_gate_scan(X, y, list(X.columns))
     gate_cols = {c for h in gate_hits for c in h.cols}
     assert "has_nan" not in gate_cols
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+def test_block_eligibility_equals_the_per_column_predicate(dtype):
+    """One pass over a single numeric block keeps the columns the per-column predicate keeps (NaN and inf columns out), for all columns and for a given subset in its order with a
+    missing name dropped; a boolean block and a several-block frame give the per-column answer."""
+    rng = np.random.default_rng(3)
+    A = (rng.standard_normal((500, 9)) * 10).astype(dtype)
+    if A.dtype.kind == "f":
+        A[7, 2] = np.nan
+        A[-1, 5] = np.inf
+    X = pd.DataFrame(A, columns=[f"c{j}" for j in range(9)])
+    calls = []
+    real_block = _fho.finite_columns
+    with patch.object(_fho, "finite_columns", side_effect=lambda M: (calls.append(1), real_block(M))[1]):
+        got = _argmax_eligible_columns(X)
+        sub = _argmax_eligible_columns(X, ["c5", "c1", "missing", "c2", "c0"])
+    assert calls == [1, 1], "the single block was not tested in one pass"
+    assert got == [c for c in X.columns if _is_argmax_eligible(np.asarray(X[c]))]
+    assert sub == [c for c in ["c5", "c1", "c2", "c0"] if _is_argmax_eligible(np.asarray(X[c]))]
+    if A.dtype.kind == "f":
+        assert "c2" not in got and "c5" not in got and len(got) == 7
+    B = pd.DataFrame(rng.random((50, 3)) > 0.5, columns=list("abc"))
+    assert _argmax_eligible_columns(B) == [c for c in B.columns if _is_argmax_eligible(np.asarray(B[c]))] == []
+    mixed = X.assign(extra=np.arange(500, dtype=np.int32))
+    assert _argmax_eligible_columns(mixed) == [c for c in mixed.columns if _is_argmax_eligible(np.asarray(mixed[c]))]
+
+
+def test_raw_columns_matrix_of_a_single_block_equals_the_stack_of_its_columns():
+    """The gate's raw matrix gathered from a single float32 block equals ``stack_columns`` of the column views (values, dtype, C order), in the asked column order; a block of
+    another dtype and a several-block frame take the stack."""
+    from mlframe.feature_selection.filters._conditional_gate_fe import _raw_columns_matrix
+    from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+    from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+
+    rng = np.random.default_rng(5)
+    dt = np.dtype(_crit_np_dtype())
+    names = [f"c{j}" for j in range(40)]
+    order = sorted(names)  # c0, c1, c10, ...: not the block order, as the gate sorts them
+    for X in (
+        pd.DataFrame(rng.standard_normal((30000, 40)).astype(dt), columns=names),
+        pd.DataFrame(rng.standard_normal((30000, 40)), columns=names),
+        pd.DataFrame(rng.standard_normal((30000, 40)).astype(dt), columns=names).assign(extra=np.arange(30000)),
+    ):
+        arrs = [np.asarray(X[c], dtype=dt) for c in order]
+        got = _raw_columns_matrix(X, order, arrs)
+        want = stack_columns(arrs)
+        assert got.dtype == want.dtype == dt and got.flags.c_contiguous and got.shape == (30000, 40)
+        np.testing.assert_array_equal(got, want)

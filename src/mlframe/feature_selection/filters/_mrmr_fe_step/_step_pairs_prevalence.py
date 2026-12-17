@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import itertools
 import logging
+import operator
+from collections.abc import Mapping
 from typing import Any, Optional, cast
 
 import numpy as np
@@ -81,12 +83,114 @@ from .._fe_usability_signal import (  # shared leaf helpers (numpy-only, no cycl
 )
 
 
+class _PairKeyList(list):
+    """A list of 2-tuple pair keys that also carries them as an ``(n, 2)`` int64 array in ``arr``, so a scan over the list does not parse the tuples again (0.08 s per 500000 pairs)."""
+
+    __slots__ = ("arr",)
+    arr: np.ndarray
+
+
+def _pair_array_of(pks) -> np.ndarray:
+    """The ``(len(pks), 2)`` int64 array of the 2-tuple pair keys ``pks``: the carried array of a :class:`_PairKeyList` of the same length, else parsed from the tuples."""
+    arr = getattr(pks, "arr", None)
+    if arr is not None and arr.shape == (len(pks), 2):
+        return cast(np.ndarray, arr)
+    return np.fromiter(itertools.chain.from_iterable(pks), dtype=np.int64, count=2 * len(pks)).reshape(-1, 2)
+
+
+class _ValueOrderedPairs(Mapping):
+    """The items of a dict in the order ``sort_dict_by_value`` gives them, held as a key list and a value list: what the pair scans read (iteration, ``keys()``, ``values()``, ``items()``, in that
+    order) without the new dict of every item (0.42 of 0.48 s at 500000 tuple keys: each insert hashes its tuple again). A lookup builds the dict on first use. A snapshot, like the dict it replaces."""
+
+    __slots__ = ("_index", "_keys", "_vals")
+
+    def __init__(self, keys: list, vals: list) -> None:
+        self._keys = keys
+        self._vals = vals
+        self._index: "dict | None" = None
+
+    def __iter__(self) -> Any:
+        """The keys in value order."""
+        return iter(self._keys)
+
+    def __len__(self) -> int:
+        """The number of items."""
+        return len(self._keys)
+
+    def __getitem__(self, key: Any) -> Any:
+        """The value of ``key`` (the lookup dict is built on the first call)."""
+        if self._index is None:
+            self._index = dict(zip(self._keys, self._vals))
+        return self._index[key]
+
+    def keys(self) -> list:  # type: ignore[override]
+        """The keys in value order."""
+        return self._keys
+
+    def values(self) -> list:  # type: ignore[override]
+        """The values in order."""
+        return self._vals
+
+    def items(self) -> Any:
+        """``(key, value)`` pairs in value order."""
+        return zip(self._keys, self._vals)
+
+
+def value_ordered_view(dct: dict, sort_dict_by_value: Any) -> Any:
+    """``sort_dict_by_value(dct)`` as a :class:`_ValueOrderedPairs` when it is pyutilz's sort and the values take its array order (floats, no NaN, at least its array threshold of items): the same
+    stable argsort of the values as a double array, so the same order; any other sort or dict gets the sort's own dict. All-``float`` values are rebuilt from that array (the same floats)."""
+    try:
+        from pyutilz.core.pythonlib import objects as _objects
+    except ImportError:  # pragma: no cover - pyutilz is a dependency
+        return sort_dict_by_value(dct)
+    if sort_dict_by_value is not _objects.sort_dict_by_value or len(dct) < max(2, int(getattr(_objects, "_SORT_BY_VALUE_ARRAY_MIN_ITEMS", 1 << 62))):
+        return sort_dict_by_value(dct)
+    vals = list(dct.values())
+    types = set(map(type, vals))
+    if not all(issubclass(t, (float, np.floating)) for t in types):
+        return sort_dict_by_value(dct)  # the sort's own rule for other values
+    # Intentional float64: the values are Python floats (doubles); a narrower array would merge distinct values and change the order
+    arr = np.fromiter(vals, dtype=np.float64, count=len(vals))
+    if np.isnan(arr).any():
+        return sort_dict_by_value(dct)
+    order = np.argsort(arr, kind="stable")
+    keys = list(operator.itemgetter(*order.tolist())(list(dct)))
+    ordered_vals = arr[order].tolist() if types == {float} else list(operator.itemgetter(*order.tolist())(vals))
+    return _ValueOrderedPairs(keys, ordered_vals)
+
+
+def pair_key_table(sorted_pairs: Any) -> "tuple[list, np.ndarray, Optional[np.ndarray]] | None":
+    """``(keys, arr, vals)`` of the 2-tuple keys of ``sorted_pairs`` in its order: the keys, them as an ``(n, 2)`` int64 array and their values as ``np.array`` of the values (``None`` when ``sorted_pairs`` is
+    not a mapping); ``None`` when there is no 2-tuple key. Built once per pair scoring and read by the prescan and the eligible-pair filter, which parsed the same 500000 keys each (0.2 s apiece)."""
+    keys = list(sorted_pairs)
+    if not keys:
+        return None
+    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
+    is_pair = lens == 2
+    n_pairs = int(np.count_nonzero(is_pair))
+    if n_pairs == 0:
+        return None
+    values = sorted_pairs.values() if hasattr(sorted_pairs, "values") else None
+    if n_pairs != len(keys):
+        # the 2-tuples and their values taken in one C pass by a mask (a list index per pair was 0.50 s for 500000 pairs); the same values in key order, so the same array dtype
+        mask = is_pair.tolist()
+        keys = list(itertools.compress(keys, mask))
+        vals = np.array(list(itertools.compress(values, mask))) if values is not None else None
+    else:
+        vals = np.array(list(values)) if values is not None else None
+    arr = np.fromiter(itertools.chain.from_iterable(keys), dtype=np.int64, count=2 * len(keys)).reshape(-1, 2)  # np.array over 400k tuples was 0.41 s
+    return keys, arr, vals
+
+
 @fe_timed("stage:pair_prescan_keys")
-def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, n_rows, max_prescan) -> list:
+def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, n_rows, max_prescan, pair_table=None) -> list:
     """Return the pair keys to usability-scan, highest joint MI first, skipping pairs whose operands are missing or not ``n_rows`` long.
 
-    ``max_prescan`` caps how many candidate pairs are visited (0 means no cap), so the scan stays bounded on a wide pool.
+    ``max_prescan`` caps how many candidate pairs are visited (0 means no cap), so the scan stays bounded on a wide pool. ``pair_table``: :func:`pair_key_table` of ``sorted_pairs`` when the caller has it.
     """
+    if pair_table is not None and sorted_pairs is not None:
+        _keys_fwd, _arr_fwd, _ = pair_table
+        return _prescan_keys_from(_keys_fwd[::-1], _arr_fwd[::-1], numeric_vars_to_consider, cached_operand, n_rows, max_prescan)
     if sorted_pairs is not None:
         _sorted_pairs_local = sorted_pairs
     elif sort_dict_by_value is not None:
@@ -96,15 +200,14 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
         _sorted_pairs_local = _sort_dict_by_value_fallback(cached_MIs)
     # array form of the per-pair walk (one pass over 373501 pairs was seconds of Python at 500000 x 1000): the 2-tuples among the numeric operands, in reversed order, the first ``max_prescan`` of
     # them are visited, and of those the ones whose two operands are usable (each operand is looked up once) are kept
-    keys = list(reversed(_sorted_pairs_local.keys())) if hasattr(_sorted_pairs_local, "keys") else list(reversed(list(_sorted_pairs_local)))
-    if not keys:
+    table = pair_key_table(list(reversed(_sorted_pairs_local.keys())) if hasattr(_sorted_pairs_local, "keys") else list(reversed(list(_sorted_pairs_local))))
+    if table is None:
         return []
-    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
-    pick = np.flatnonzero(lens == 2)
-    if pick.size == 0:
-        return []
-    keys2 = [keys[i] for i in pick.tolist()] if pick.size != len(keys) else keys
-    arr = np.fromiter(itertools.chain.from_iterable(keys2), dtype=np.int64, count=2 * len(keys2)).reshape(-1, 2)  # np.array over 400k tuples was 0.41 s
+    return _prescan_keys_from(table[0], table[1], numeric_vars_to_consider, cached_operand, n_rows, max_prescan)
+
+
+def _prescan_keys_from(keys2, arr, numeric_vars_to_consider, cached_operand, n_rows, max_prescan) -> list:
+    """The body of :func:`_collect_prescan_pair_keys` over the 2-tuple keys ``keys2`` in scan order and their ``(n, 2)`` int64 array ``arr``."""
     nums = sorted(int(v) for v in numeric_vars_to_consider)
     if not nums:
         return []
@@ -147,7 +250,11 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
     ok = (vis.max(axis=1) < good_lut.size) if vis.size else np.zeros(0, dtype=bool)
     vis = np.where(ok[:, None], vis, 0)
     keep = visited[ok & good_lut[vis[:, 0]] & good_lut[vis[:, 1]]]  # a pair is kept when both operands are usable (the per-pair set lookups were 0.34 s)
-    return [keys2[i] for i in keep.tolist()]
+    taken = np.zeros(len(keys2), dtype=bool)
+    taken[keep] = True  # ``keep`` is ascending, so the mask takes the same keys in the same order in one C pass
+    out = _PairKeyList(itertools.compress(keys2, taken.tolist()))
+    out.arr = arr[keep]
+    return out
 
 
 @njit(cache=True, nogil=True)
@@ -250,7 +357,7 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     # pairs in ONE call; with the pairs taken in scan order in blocks of ``budget / (2 rows)`` pairs, a budget below two operand rows (the card nearly full after the earlier stages) meant one pair
     # per call: 188191 calls at 600 columns. The winner is the largest value and, among equal values, the earliest pair in scan order: the pair one call over all pairs would return.
     # the operands of every pair as one (pairs, 2) array: the per-pair Python of the grouping below (a set of all operands, a dict and two index lists per group) was most of this scan's host time
-    _ab = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks)).reshape(-1, 2)
+    _ab = _pair_array_of(scan_pks)
     _flat_ab = _ab.ravel()
     _ids_tabled = _flat_ab.size > 0 and int(_flat_ab.min()) >= 0 and int(_flat_ab.max()) <= _FIRST_SEEN_TABLE_MAX_ID
     # a count of distinct ids from a presence table, not the sort of np.unique (1 million operand slots)
@@ -388,7 +495,7 @@ def _dominant_pair_by_linear_corr(scan_pks, ya_pre, cached_operand):
 @fe_timed("stage:pair_relax_prescan")
 def _maybe_relax_prevalence_for_tail_concentrated_pool(
     *, self, cached_MIs, numeric_vars_to_consider, data, num_fs_steps, verbose,
-    fe_min_pair_mi_prevalence, cached_operand, sorted_pairs=None, sort_dict_by_value=None,
+    fe_min_pair_mi_prevalence, cached_operand, sorted_pairs=None, sort_dict_by_value=None, pair_table=None,
 ):
     """TAIL-CONCENTRATION FIRST-SWEEP PREVALENCE RELAXATION. A co-signal half whose pair joint MI is only marginally above its (high) marginal sum - the F2 (c,d)
     ``mul(log(c),sin(d))`` half, ratio ~1.24/1.20 < the strict 1.05 bar - FAILS the strict pair-MI prevalence gate and never enters the FIRST FE sweep's prospective
@@ -436,7 +543,7 @@ def _maybe_relax_prevalence_for_tail_concentrated_pool(
         # highest-|corr| dominant pair if it happened to be computed late, weakening the "fires only for the
         # pool's genuinely dominant pair" specificity this function's docstring claims. sort_dict_by_value's default is ASCENDING, so the highest-MI pairs are at the END.
         _scan_pks = _collect_prescan_pair_keys(
-            cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, _ya_pre.shape[0], _max_prescan
+            cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, _ya_pre.shape[0], _max_prescan, pair_table=pair_table
         )
         if _scan_pks:
             _dom_pk = _dominant_pair_by_linear_corr(_scan_pks, _ya_pre, cached_operand)

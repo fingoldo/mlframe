@@ -270,6 +270,35 @@ void mi_from_counts_col(const int* __restrict__ gcounts, const int K, const int 
     }
     mi_out[c] = mi > 0.0 ? mi : 0.0;
 }
+// mi_from_counts_col on the stream's zeroed counts (no memset before mi_hist_split): the block loads its column's counts into shared memory, putting each counted word back to
+// zero, and thread 0 reduces them with the loops and the order of mi_from_counts_col (the same MI bits). Needs nbins * Ky ints of dynamic shared memory.
+extern "C" __global__
+void mi_from_counts_col_clear(int* __restrict__ gcounts, const int K, const int nbins, const int Ky,
+                              const {ACC} inv_n, {ACC}* __restrict__ mi_out) {
+    extern __shared__ int sc[];
+    int c = blockIdx.x;
+    if (c >= K) return;
+    const int M = nbins * Ky;
+    int* gc = gcounts + (long long)c * M;
+    for (int s = threadIdx.x; s < M; s += blockDim.x) { const int v = gc[s]; sc[s] = v; if (v) gc[s] = 0; }
+    __syncthreads();
+    if (threadIdx.x != 0) return;
+    {ACC} mi = 0.0;
+    for (int xx = 0; xx < nbins; ++xx) {
+        long long rx = 0;
+        for (int yy = 0; yy < Ky; ++yy) rx += sc[xx * Ky + yy];
+        if (rx == 0) continue;
+        {ACC} px = ({ACC})rx * inv_n;
+        for (int yy = 0; yy < Ky; ++yy) {
+            long long nxy = sc[xx * Ky + yy];
+            if (nxy == 0) continue;
+            long long ry = 0;
+            for (int xx2 = 0; xx2 < nbins; ++xx2) ry += sc[xx2 * Ky + yy];
+            mi += ({ACC})nxy * inv_n * log((({ACC})nxy * inv_n) / (px * (({ACC})ry * inv_n)));
+        }
+    }
+    mi_out[c] = mi > 0.0 ? mi : 0.0;
+}
 """
 _MI_FROM_VALUES_KERNEL = None
 _MI_SPLIT_KERNELS = None
@@ -289,6 +318,7 @@ _MI_FROM_VALUES_F32_SRC = (
     .replace("void mi_from_values(", "void mi_from_values_f32(")
     .replace("void mi_hist_split(", "void mi_hist_split_f32(")
     .replace("void mi_from_counts_col(", "void mi_from_counts_col_f32(")
+    .replace("void mi_from_counts_col_clear(", "void mi_from_counts_col_clear_f32(")
 )
 _MI_FROM_VALUES_F32_KERNEL = None
 _MI_SPLIT_F32_KERNELS = None
@@ -328,6 +358,17 @@ from ._fe_batched_mi_mm_values import (  # noqa: F401  -- carved: the Miller-Mad
 )
 
 
+def _split_counts_workspace_on() -> bool:
+    """Whether the split-n MI counts into the stream's zeroed workspace, cleared by its reduce (default), or into a fresh zeroed buffer (``MLFRAME_MI_SPLIT_WORKSPACE=0``).
+
+    GTX 1050 Ti (65 C, 1733 MHz), float32 100000 x 8 and x 32, 10 bins x 2 classes, 600 interleaved calls: ``mi_from_counts_col_clear`` 33.8 us on the card against 37.7 us for
+    ``mi_from_counts_col`` plus a 1.0 us memset (the reduce reads shared memory); event span per call 380 against 414 us at 8 columns, 765 against 811 us at 32, host 214 against
+    226 and 222 against 235 us."""
+    import os
+
+    return os.environ.get("MLFRAME_MI_SPLIT_WORKSPACE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _get_mi_from_values_kernel():
     """Lazy-compile + cache the plug-in ``mi_from_values`` RawKernel (one block per column, f64 X)."""
     global _MI_FROM_VALUES_KERNEL
@@ -342,7 +383,7 @@ def _get_mi_split_kernels(cp):
     global _MI_SPLIT_KERNELS
     if _MI_SPLIT_KERNELS is None:
         mod = cp.RawModule(code=_MI_FROM_VALUES_SRC)
-        _MI_SPLIT_KERNELS = (mod.get_function("mi_hist_split"), mod.get_function("mi_from_counts_col"))
+        _MI_SPLIT_KERNELS = (mod.get_function("mi_hist_split"), mod.get_function("mi_from_counts_col"), mod.get_function("mi_from_counts_col_clear"))
     return _MI_SPLIT_KERNELS
 
 
@@ -361,7 +402,7 @@ def _get_mi_split_f32_kernels(cp):
     global _MI_SPLIT_F32_KERNELS
     if _MI_SPLIT_F32_KERNELS is None:
         mod = cp.RawModule(code=_MI_FROM_VALUES_F32_SRC)
-        _MI_SPLIT_F32_KERNELS = (mod.get_function("mi_hist_split_f32"), mod.get_function("mi_from_counts_col_f32"))
+        _MI_SPLIT_F32_KERNELS = (mod.get_function("mi_hist_split_f32"), mod.get_function("mi_from_counts_col_f32"), mod.get_function("mi_from_counts_col_clear_f32"))
     return _MI_SPLIT_F32_KERNELS
 
 
@@ -452,11 +493,20 @@ def binned_mi_from_values_gpu(
         try:
             S = max(2, min(64, (48 + K - 1) // max(1, K)))
             M = int(nbins) * Ky
-            gcounts = cp.zeros(K * M, dtype=cp.int32)
-            _hist, _mi = _get_mi_split_f32_kernels(cp) if _is_f32 else _get_mi_split_kernels(cp)
+            _hist, _mi, _mi_clear = _get_mi_split_f32_kernels(cp) if _is_f32 else _get_mi_split_kernels(cp)
+            clearing = _split_counts_workspace_on()
+            if clearing:
+                from ._zeroed_workspace import zeroed_workspace
+
+                gcounts = zeroed_workspace(cp, "mi_split_counts", K * M, np.int32)  # zero on entry; mi_from_counts_col_clear leaves it zero
+            else:
+                gcounts = cp.zeros(K * M, dtype=cp.int32)
             hist_threads = block_size_for(_hist, dyn_smem=M * 4, work_items=n)
             _hist((K, S), (hist_threads,), (Xc, E, yv, np.int64(n), np.int32(K), np.int32(int(nbins)), np.int32(Ky), np.int32(S), gcounts), shared_mem=M * 4)
-            _mi((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out))  # launch-ok: only thread 0 of each block works (a ~100-cell serial reduce), the block width has no effect
+            if clearing:
+                _mi_clear((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out), shared_mem=M * 4)  # launch-ok: 32 lanes load and clear the counts, thread 0 reduces
+            else:
+                _mi((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out))  # launch-ok: only thread 0 of each block works (a ~100-cell serial reduce), the block width has no effect
             return mi_out if return_device else np.asarray(cp.asnumpy(mi_out))
         except Exception as exc:
             log_throttle(logger, "mi_split_n_failed", logging.WARNING, "mi split-n launch failed (%s: %s); using the single-launch mi_from_values", type(exc).__name__, exc)
@@ -655,9 +705,15 @@ def cmi_device_argmax(mi_d: Any) -> tuple[int, float]:
 
 
 def _device_code_matrix(cp: Any, x_cols: Any) -> Any:
-    """The ``(n, K)`` C-contiguous device matrix of the candidate codes: a byte matrix stays bytes (the histogram kernels read it with an eighth of the traffic), anything else is int64."""
+    """The ``(n, K)`` C-contiguous device matrix of the candidate codes: a byte matrix stays bytes (the histogram kernels read it with an eighth of the traffic), anything else is int64.
+
+    A signed byte matrix is read as unsigned bytes through a view: the codes are non-negative, so they are the same numbers, and a negative code (a -1 sentinel) reads as 128 or above, which the
+    range guard rejects as it rejects the negative int64 (``batched_cmi_gpu`` caps the guard's width at 128 for such a matrix)."""
     if isinstance(x_cols, cp.ndarray):
-        X = x_cols if x_cols.dtype == cp.uint8 else x_cols.astype(cp.int64, copy=False)
+        if x_cols.dtype == cp.int8:
+            X = x_cols.view(cp.uint8)
+        else:
+            X = x_cols if x_cols.dtype == cp.uint8 else x_cols.astype(cp.int64, copy=False)
     else:
         host = np.ascontiguousarray(x_cols)
         # codes in 0..255 (bin codes) cross the bus as bytes, an eighth of the int64 form, and stay bytes on the device like a resident byte matrix
@@ -670,14 +726,45 @@ def _device_code_matrix(cp: Any, x_cols: Any) -> Any:
     return cp.ascontiguousarray(X)  # the batched joint-hist kernels read X[row*K+col]; a no-op when already C-ordered
 
 
+_LABEL_CASTS: list = []  # [(weak reference to a resident label vector, its data address, its int64 cast)], newest last
+_LABEL_CASTS_LOCK = threading.Lock()
+_LABEL_CASTS_MAX = 4
+
+
+def _label_cast_put(y: Any, cast: Any) -> None:
+    """Remember ``cast``, the int64 form of the resident labels ``y``, dropping dead and oldest entries."""
+    import weakref
+
+    with _LABEL_CASTS_LOCK:
+        _LABEL_CASTS[:] = [e for e in _LABEL_CASTS if e[0]() is not None][-(_LABEL_CASTS_MAX - 1) :]
+        _LABEL_CASTS.append((weakref.ref(y), int(y.data.ptr), cast))
+
+
+def _label_int64(cp: Any, y: Any) -> Any:
+    """``y.astype(int64)`` of a resident label vector, cast once while ``y`` lives: the labels are fit-constant, and the scorers asked for the same cast call after call (131 casts in the
+    100000 x 1000 fit). An int64 ``y`` is returned as it is."""
+    if y.dtype == cp.int64:
+        return y
+    with _LABEL_CASTS_LOCK:
+        for ref, ptr, cast in _LABEL_CASTS:
+            if ref() is y and ptr == int(y.data.ptr):
+                return cast
+    cast = y.astype(cp.int64)
+    _label_cast_put(y, cast)
+    return cast
+
+
 def _device_label_codes(cp: Any, y: Any, n: int) -> Any:
-    """The fit-constant label codes on the device: a host ``y`` goes through the resident-operand cache (one upload per fit), a resident one is used as is; ``n`` rows are required."""
+    """The fit-constant label codes on the device: a host ``y`` goes through the resident-operand cache (one upload per fit), a resident one is used as is (its int64 cast remembered while it
+    lives); ``n`` rows are required."""
     if isinstance(y, cp.ndarray):
-        dy = y.astype(cp.int64, copy=False).ravel()
+        dy = _label_int64(cp, y).ravel()
     else:
         from ._fe_resident_operands import resident_code_operand
 
-        dy = resident_code_operand(np.asarray(y).ravel(), "cmi_y")
+        # a 1-D host array goes in as it is: the memo matches the array object, and a ravel view is a new object on every call (the memo never hit, each call scanned, hashed and cast)
+        y_codes = y if isinstance(y, np.ndarray) and y.ndim == 1 else np.asarray(y).ravel()
+        dy = resident_code_operand(y_codes, "cmi_y", keep_wide=True)  # read only: the cast is kept with the memo entry
     if int(dy.size) != n:
         raise ValueError("batched_cmi_gpu: y has %d rows but x_cols has %d" % (int(dy.size), n))
     return dy
@@ -719,7 +806,8 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
     # SELECTION-IDENTICAL: the extra trailing bins are always empty -> 0 count -> 0 entropy contribution, and the occupied-cell df (k_x) is counted separately (nnz),
     # unchanged. kx/ky<=0 -> the original .max() sync (unknown-cardinality callers).
     Kx = int(kx) if kx and kx > 0 else (int(X.max()) + 1 if X.size else 1)
-    _assert_codes_in_range(X, Kx, "batched_cmi_gpu X codes", codes_trusted)
+    signed_bytes = getattr(x_cols, "dtype", None) == np.int8 and isinstance(x_cols, cp.ndarray)  # read through an unsigned view: a code of 128 or above was negative
+    _assert_codes_in_range(X, min(Kx, 128) if signed_bytes else Kx, "batched_cmi_gpu X codes", codes_trusted)
 
     if z is None or (hasattr(z, "size") and (z.size if isinstance(z, cp.ndarray) else size_of(z)) == 0):
         # Marginal MI(x_k; y), MM-corrected:  H(x)+H(y)-H(x,y) - (k_x+k_y-k_xy-1)/2n

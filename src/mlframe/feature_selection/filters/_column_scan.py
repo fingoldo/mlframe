@@ -479,12 +479,18 @@ def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None
         ):  # Intentional float64: the dtypes the device variance kernel accepts
             out[positions] = _loose_variances_device(columns, positions)
         else:
-            mat_t = np.stack(
-                [np.ascontiguousarray(columns[p]) for p in positions], axis=0
-            )  # one contiguous row per column: a row-wise copy, where the (n, k) stack wrote with the row width as the stride (1.2 s for 1000 x 100000)
-            v = np.empty(mat_t.shape[0], dtype=np.float64)  # Intentional float64: variances
-            _variance_rows_njit(mat_t, mat_t[:, 0].astype(np.float64), v)
-            out[positions] = v
+            # One contiguous row per column: a row-wise copy, where the (n, k) stack wrote with the row width as the stride (1.2 s for 1000 x 100000). Stacked in blocks of
+            # _BLOCK_BYTES like the device route: one stack of every loose column took 6.3 GB at 1000000 rows and tripped the free-memory guard of the 1000000 x 1000 fit.
+            n = int(columns[positions[0]].shape[0])
+            item = max(int(np.dtype(columns[p].dtype).itemsize) for p in positions)
+            col_block = max(1, _BLOCK_BYTES // max(1, n * item))
+            for j0 in range(0, len(positions), col_block):
+                part = list(positions[j0 : j0 + col_block])
+                mat_t = np.stack([np.ascontiguousarray(columns[p]) for p in part], axis=0)
+                v = np.empty(mat_t.shape[0], dtype=np.float64)  # Intentional float64: variances
+                _variance_rows_njit(mat_t, mat_t[:, 0].astype(np.float64), v)
+                out[part] = v
+                del mat_t
     return out
 
 

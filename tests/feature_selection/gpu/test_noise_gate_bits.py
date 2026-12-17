@@ -42,9 +42,16 @@ def test_matrix_matches_the_count_table_reduction(n, bins, classes):
             assert got[p, k] == pytest.approx(_mi_from_counts_cpu(joint, bins, freqs, n, False), abs=1e-12)
 
 
-def test_gate_decision_equals_the_histogram_pair():
-    """With the backend forced each way, the resident gate keeps the same columns with the same MI values (to float round-off)."""
+@pytest.mark.parametrize("relaxed", ["0", "1"])
+def test_gate_decision_equals_the_histogram_pair(relaxed, monkeypatch):
+    """With the backend forced each way, the resident gate keeps the same columns with the same MI values.
+
+    Strict criterion precision: the bit-set MI equals the histogram pair's to float64 round-off. Relaxed: the bit-set gate writes its MI in the
+    float32 criterion dtype while the histogram pair stays float64, so the kept values are float32 numbers within two float32 ulps of the pair's.
+    """
     from mlframe.feature_selection.filters import batch_mi_noise_gate_gpu as gate
+
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", relaxed)
 
     codes, y, freqs, _ = _frame(6000, 300, 10, 10, seed=2)
     nbins = np.full(codes.shape[1], 10, dtype=np.int64)
@@ -57,7 +64,12 @@ def test_gate_decision_equals_the_histogram_pair():
     finally:
         gate.force_noise_gate_backend(previous)
     assert np.array_equal(ref > 0, got > 0) and int((ref > 0).sum()) > 0
-    np.testing.assert_allclose(got, ref, rtol=1e-12, atol=1e-14)
+    if relaxed == "0":
+        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=1e-14)
+        return
+    kept = got[got > 0]
+    assert np.array_equal(kept, kept.astype(np.float32).astype(np.float64))
+    np.testing.assert_allclose(got, ref, rtol=2 * np.finfo(np.float32).eps, atol=0)
 
 
 def test_kernel_declines_what_it_cannot_hold():

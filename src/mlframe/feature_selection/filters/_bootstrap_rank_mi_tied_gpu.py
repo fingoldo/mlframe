@@ -288,25 +288,71 @@ def _block_width(kernel, shared_bytes: int, m: int) -> int:
 _RANK_SUB_BLOCK = 32  # columns ranked per device pass: the argsort order and the sorted copy are a few MB each at this width
 
 
+_VALUE_CHANGE: Any = None
+_SCATTER_LEVEL: Any = None
+
+
+def _value_change_kernel(cp: Any) -> Any:
+    """Elementwise over the ``(m, n)`` argsort ``order`` of the rows of ``v``: 1 where the sorted value at position ``j > 0`` of its row differs from the one before (``!=``: -0.0 equals +0.0, a NaN differs)."""
+    global _VALUE_CHANGE
+    if _VALUE_CHANGE is None:
+        _VALUE_CHANGE = cp.ElementwiseKernel(
+            "raw T v, raw I order, int64 n",
+            "int32 change",
+            """
+            const long long j = i % n, base = i - j;
+            change = j > 0 && v[base + order[i]] != v[base + order[i - 1]];
+            """,
+            "mlframe_dense_rank_value_change",
+        )
+    return _VALUE_CHANGE
+
+
+def _scatter_level_kernel(cp: Any) -> Any:
+    """Elementwise ``rk[c, order[c, j]] = level[c, j]`` over the ``(m, n)`` sorted positions: the dense rank of every value written back to its row."""
+    global _SCATTER_LEVEL
+    if _SCATTER_LEVEL is None:
+        _SCATTER_LEVEL = cp.ElementwiseKernel(
+            "I order, int32 level, int64 n",
+            "raw int32 rk",
+            "rk[(i / n) * n + order] = level;",
+            "mlframe_dense_rank_scatter",
+        )
+    return _SCATTER_LEVEL
+
+
 def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]":
     """``(rk (w, n) int32 device, n_levels (w,), ok (w,))`` of the float32 device matrix ``dev`` ``(n, w)``: what ``dense_ranks_f32`` gives the host (the dense rank of every row, -0.0 equal to +0.0, the number of
     distinct values, whether the column is finite), from a device argsort and a running count of the value changes along the sorted column."""
+    from ._dense_rank_levels_gpu import dense_rank_levels, supports
+    from ._device_finite import all_finite
     from ._device_sort_safe import device_argsort
 
     n, w = int(dev.shape[0]), int(dev.shape[1])
     rk = cp.empty((w, n), dtype=cp.int32)
-    ok_dev = cp.zeros(w, dtype=cp.bool_)
-    top_dev = cp.zeros(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
+    fused = cp.zeros(2 * w, dtype=cp.int64)  # the distinct-value counts, then the non-finite flags (zeroed): one read-back after the last sub-block
     for c0 in range(0, w, _RANK_SUB_BLOCK):
         c1 = min(w, c0 + _RANK_SUB_BLOCK)
         v = cp.ascontiguousarray(dev[:, c0:c1].T)
-        ok_dev[c0:c1] = cp.isfinite(v).all(axis=1)
         order = device_argsort(v, axis=1)
-        srt = cp.take_along_axis(v, order, axis=1)
-        level = cp.zeros(v.shape, dtype=cp.int32)
-        level[:, 1:] = cp.cumsum(srt[:, 1:] != srt[:, :-1], axis=1, dtype=cp.int32)
-        rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
-        rk[c0:c1].reshape(-1)[rows] = level.ravel()
+        if not supports(v, order):
+            fused = None
+            break
+        dense_rank_levels(cp, v, cp.ascontiguousarray(order), rk[c0:c1], fused[c0:c1], fused[w + c0 : w + c1])  # launch-ok: one fused launch per 32-column sub-block
+    if fused is not None:
+        host = cp.asnumpy(fused)
+        return rk, host[:w].astype(np.int64), host[w:] == 0
+    ok_dev = cp.empty(w, dtype=cp.bool_)  # every sub-block writes its own flags and top ranks: no zeroing
+    top_dev = cp.empty(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
+    for c0 in range(0, w, _RANK_SUB_BLOCK):
+        c1 = min(w, c0 + _RANK_SUB_BLOCK)
+        v = cp.ascontiguousarray(dev[:, c0:c1].T)
+        all_finite(cp, v, axis=1, out=ok_dev[c0:c1])  # one reduction launch writes the block's flags in place
+        order = device_argsort(v, axis=1)
+        change = cp.empty(v.shape, dtype=cp.int32)
+        _value_change_kernel(cp)(v, order, np.int64(n), change)  # 1 where a sorted value differs from its predecessor in the column (read through the order: no sorted copy)
+        level = cp.cumsum(change, axis=1, dtype=cp.int32)  # the dense rank of every sorted position (the first is 0)
+        _scatter_level_kernel(cp)(order, level, np.int64(n), rk[c0:c1])  # rk[c, order[c, j]] = level[c, j]
         top_dev[c0:c1] = level[:, -1]
     both = cp.asnumpy(cp.concatenate([ok_dev.astype(cp.int32), top_dev]))  # one transfer for both vectors
     ok = both[:w].astype(bool)

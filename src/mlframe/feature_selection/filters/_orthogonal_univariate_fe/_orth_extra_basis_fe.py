@@ -581,6 +581,21 @@ def _is_int_as_cat_njit(x: np.ndarray, max_card: int) -> bool:
     return 3 <= ucount <= max_card
 
 
+@numba.njit(parallel=True, cache=True, nogil=True)
+def _routable_columns_njit(M: np.ndarray, idx: np.ndarray, check_cat: bool, max_card: int, out: np.ndarray) -> None:  # pragma: no cover - njit
+    """``out[t]``: column ``idx[t]`` of ``M`` is finite throughout and (with ``check_cat``) not an integer-coded group key (:func:`_is_int_as_cat_njit`), one column per thread."""
+    for t in prange(idx.size):
+        col = M[:, idx[t]]
+        ok = True
+        for i in range(col.shape[0]):
+            if not np.isfinite(col[i]):
+                ok = False
+                break
+        if ok and check_cat and _is_int_as_cat_njit(col, max_card):
+            ok = False
+        out[t] = ok
+
+
 def _is_int_as_cat_axis(x: np.ndarray, *, max_card: int = _FOURIER_INT_AS_CAT_MAX_CARD) -> bool:
     """True iff ``x`` is an integer-valued low-cardinality column that reads as a categorical group key rather than a continuous
     axis. Fourier sin/cos of such a column's arbitrary integer labels is spurious (region code 0..9 has no periodicity), so the

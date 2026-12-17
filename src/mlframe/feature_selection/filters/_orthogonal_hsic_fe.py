@@ -476,6 +476,7 @@ def _hsic_batch(
     n_sample: int = 500, random_state: int = 0,
     estimator: str = "biased",
     y_side: Optional[tuple] = None,
+    device_block: "object | None" = None,
 ) -> np.ndarray:
     """Per-column HSIC(X[:, j]; y).
 
@@ -486,6 +487,9 @@ def _hsic_batch(
     ``y_side``: an optional precomputed tuple from :func:`_hsic_y_side_prep` - when the caller already built it (e.g. ``score_features_by_hsic_uplift`` scoring both
     a raw-baseline batch and an engineered-matrix batch against the identical ``y``/``n_sample``/``random_state``), pass it here to skip rebuilding the y-side Gram
     matrix a second time. ``None`` (default) preserves the exact self-contained behavior - byte-identical to before this parameter existed.
+
+    ``device_block``: the same columns resident on the device as a ``(n_features, n_rows)`` block (the bootstrap resample of the auto scorer). With the device twin of the
+    biased estimator the subsample rows are cut from it on the device (the values of the host gather), so the host gather and its upload are skipped.
     """
     # the double cast runs on the ``n_sample`` gathered rows (``xs_rows`` / ``xs`` below), not on the whole matrix: a whole-matrix cast was 128 MB at 15000 x 1118 for the rows it read,
     # once per resample thread, and ran out of host RAM in the fit; an element casts to the same double before or after the gather
@@ -508,11 +512,19 @@ def _hsic_batch(
     if estimator == "biased":
         denom = float((n - 1) * (n - 1))
         # One parallel kernel over the columns (no x-side centring: ``Lc`` is centred), in double precision.
-        xs_rows = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: Gram sums in double precision
         from ._hsic_gpu import hsic_backend, hsic_biased_columns_gpu
         from ._orthogonal_hsic_fe_twin_gpu import hsic_biased_columns_dev
 
-        if hsic_backend(int(xs_rows.shape[1]), int(xs_rows.shape[0])) == "device":
+        on_device = hsic_backend(len(idx), int(X_arr.shape[1])) == "device"
+        if on_device and device_block is not None:
+            from ._dcor_gpu import subsample_rows_device
+
+            xs_d = subsample_rows_device(device_block, idx, device_block.dtype)  # type: ignore[attr-defined]
+            dev = hsic_biased_columns_dev(xs_d, Lc, denom) if xs_d is not None else None
+            if dev is not None:
+                return _zero_nonfinite_scores(dev)
+        xs_rows = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: Gram sums in double precision
+        if on_device:
             dev = hsic_biased_columns_dev(xs_rows, Lc, denom)  # the bandwidths by bisection on the device; the host bandwidths and the shared-memory kernel stand when it does not answer
             if dev is None:
                 with parallel_kernel_entry():

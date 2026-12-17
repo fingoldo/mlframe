@@ -19,6 +19,27 @@ from ._oom_retry import oom_resilient, reraise_oom
 logger = logging.getLogger(__name__)
 
 
+def _routable_columns(X: Any, cols: Sequence[str], cols_auto: bool) -> "tuple[list[str], list[np.ndarray]] | None":
+    """``(eligible names, their host columns)`` read from the frame's single numeric block in one parallel pass (two numpy / njit calls per column before, each taking the interpreter
+    lock back under the other stage threads); ``None`` when the frame is not one block of the criterion dtype (the caller then tests the columns one by one)."""
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    from ._fe_usability_signal import _crit_np_dtype
+    from ._mrmr_fingerprints import _single_block_matrix
+    from ._orthogonal_univariate_fe._orth_extra_basis_fe import _FOURIER_INT_AS_CAT_MAX_CARD, _routable_columns_njit
+
+    M = _single_block_matrix(X)
+    if M is None or M.dtype != np.dtype(_crit_np_dtype()):
+        return None  # the int-as-cat test reads the column in the criterion dtype: another dtype keeps the per-column cast
+    pos = {c: j for j, c in enumerate(X.columns)}
+    idx = np.asarray([pos[c] for c in cols], dtype=np.int64)
+    ok = np.zeros(idx.size, dtype=np.bool_)
+    with parallel_kernel_entry():
+        _routable_columns_njit(M, idx, bool(cols_auto), int(_FOURIER_INT_AS_CAT_MAX_CARD), ok)
+    keep = np.flatnonzero(ok)
+    return [cols[t] for t in keep.tolist()], [M[:, int(idx[t])] for t in keep.tolist()]
+
+
 def _native_column(series: Any) -> np.ndarray:
     """The column as a host array of its own floating dtype (float32 stays float32); other dtypes become float32 only when exact there is not required, i.e. never double precision by default."""
     a = np.asarray(series.to_numpy())
@@ -126,16 +147,21 @@ def route_columns_on_device(
         yv = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: target statistic input
         if n < 30 or yv.size != n or not np.isfinite(yv).all() or float(yv.std()) < 1e-12:
             return {}  # the host router falls back to the moment router there
-        eligible, columns = [], []
-        for col in cols:
-            x = _native_column(X[col])
-            if (cols_auto and _is_int_as_cat_axis(x)) or not np.isfinite(x).all():
-                continue
-            eligible.append(col)
-            columns.append(x)
+        found = _routable_columns(X, list(cols), cols_auto)
+        if found is not None:
+            eligible, columns = found
+        else:
+            eligible, columns = [], []
+            for col in cols:
+                x = _native_column(X[col])
+                if (cols_auto and _is_int_as_cat_axis(x)) or not np.isfinite(x).all():
+                    continue
+                eligible.append(col)
+                columns.append(x)
         if not eligible:
             return {}
         from ._device_blocks import first_block, run_column_blocks
+        from ._operand_scope_memo import operand_scope
 
         dt = crit_float_dtype()
         y_dev = cp.asarray(yv)
@@ -145,9 +171,10 @@ def route_columns_on_device(
         def route(lo: int, hi: int) -> list:
             """The routed bases of the columns ``lo:hi``; the cells of the routed ones are built from the same upload when a sink is given."""
             dev = _upload_columns(cp, columns[lo:hi], dt, X, eligible[lo:hi])
-            routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
-            if cells_sink is not None and code is not None:
-                _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
+            with operand_scope(dev):  # the cell build of the same block reuses the heavy-tail verdict and the statistics the routing took
+                routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
+                if cells_sink is not None and code is not None:
+                    _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
             return routed
 
         multiple = (len(bases) * max(1, len(degs))) + 4

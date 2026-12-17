@@ -234,7 +234,38 @@ def _run_pair_search_audit():
     df = pd.DataFrame({k: v.astype(np.float64) for k, v in zip("abcde", (a, b, c, d, e))})
     y = a**2 / b + f / 5.0 + np.log(np.abs(c) + 1e-9) * np.sin(d)
 
-    cnt = {"stash": 0, "take_calls": 0, "take_hits": 0, "gate_with_devcodes": 0, "gate_no_devcodes": 0, "operand_table_h2d": 0, "operand_table_distinct": 0}
+    cnt = {"stash": 0, "take_calls": 0, "take_hits": 0, "gate_with_devcodes": 0, "gate_no_devcodes": 0, "operand_table_h2d": 0, "operand_table_distinct": 0, "gated_columns": 0, "gated_calls": 0, "gated_columns_in_memo_scope": 0, "memo_keyed_columns": 0, "memo_hits": 0}
+
+    # The bit-set gate is imported by name at each call, so its module binding is the one to count: the columns it scored bound the score table it copies back.
+    from mlframe.feature_selection.filters import _batch_mi_noise_gate_bits as _BG
+
+    _o_bits = _BG.bits_gate_mi
+
+    def _bits(d_disc, *a_, **k_):
+        """Wraps bits_gate_mi to count the columns its gated calls scored."""
+        r = _o_bits(d_disc, *a_, **k_)
+        gate = a_[3] if len(a_) > 3 else k_.get("gate")
+        if gate is not None and r is not None:
+            cnt["gated_columns"] += int(d_disc.shape[1])
+            cnt["gated_calls"] += 1
+            if _BG._GATE_MEMO_SCOPE.get():
+                cnt["gated_columns_in_memo_scope"] += int(d_disc.shape[1])
+        return r
+
+    _o_memo_key, _o_memo_get = _BG._gate_memo_key, _BG._gate_memo_get
+
+    def _memo_key(cp_, codes, *a_):
+        """Wraps _gate_memo_key to count the columns whose content was hashed."""
+        r = _o_memo_key(cp_, codes, *a_)
+        if r is not None:
+            cnt["memo_keyed_columns"] += int(codes.shape[1])
+        return r
+
+    def _memo_get(key, need_observed):
+        """Wraps _gate_memo_get to count the calls that read a stored result."""
+        r = _o_memo_get(key, need_observed)
+        cnt["memo_hits"] += r is not None
+        return r
 
     # The producer (gpu_materialise/discretize_codes_host, both in _RM) resolves ``_stash_resident_codes`` and
     # ``_resident_operand_table`` as _RM module globals -> patch THOSE bindings to count them.
@@ -288,6 +319,8 @@ def _run_pair_search_audit():
         cnt["stash"] += 1
         return _o_stash_fe(h, dv)
 
+    _BG.bits_gate_mi = _bits
+    _BG._gate_memo_key, _BG._gate_memo_get = _memo_key, _memo_get
     _RM._stash_resident_codes = _stash
     _FE._stash_resident_codes = _stash_fe
     _FE.take_resident_codes = _take
@@ -303,6 +336,8 @@ def _run_pair_search_audit():
         cnt["duplicates"] = dup
         return names, cnt, rep, n
     finally:
+        _BG.bits_gate_mi = _o_bits
+        _BG._gate_memo_key, _BG._gate_memo_get = _o_memo_key, _o_memo_get
         _RM._stash_resident_codes = _o_stash
         _FE._stash_resident_codes = _o_stash_fe
         _FE.take_resident_codes = _o_take
@@ -394,14 +429,23 @@ def test_pair_search_residency_no_nk_codes_bulk_d2h(pair_search_audit):
 def test_strict_fit_copies_back_only_result_columns(pair_search_audit):
     """The whole strict F2 fit (pair search, redundancy gates, retention, additive fusion) copies back to the host only its RESULTS: the engineered
     columns that are written out, small score tables and scalars. Every intermediate (candidate codes, binned operands, conditioning supports,
-    replayed sub-expressions) stays on the device. The budget is ~10 columns of n float64 - the measured traffic is about 3 - while the earlier
-    behaviour (host mirrors of every device code array, replays copied back and re-uploaded) moved ~30x that."""
+    replayed sub-expressions) stays on the device. The budget is ~10 columns of n float64, while the earlier behaviour (host mirrors of every
+    device code array, replays copied back and re-uploaded) moved ~30x that. The documented host handoffs (the score table the pair search ranks
+    on, the inputs of host-code scorers) are filed under their own tags and bounded separately below."""
     _names, _cnt, rep, n = pair_search_audit
     budget = 10 * n * 8
     assert sum(rep.d2h) <= budget, f"strict fit copied {sum(rep.d2h)} B back to the host (budget {budget} B = 10 columns): {rep.summary()}"
     # the one documented host handoff of bulk codes: the residual-rescue scorer is host code, so its int8 code matrix crosses on purpose, one byte per cell and at most
     # 64 columns of the pool; it is filed under its own tag, not counted above, and bounded here
     assert sum(rep.tagged.get("residual_rescue_codes_host", [])) <= 64 * n, f"residual-rescue codes handoff: {rep.tagged}"
+    # the score table of the pair search: one criterion-dtype number per scored candidate column and one mask bit, the host ranks the candidates on it; filed under its
+    # own tag and bounded per scored column, so it is a table of scores and never a column of rows
+    from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
+
+    cols, calls = _cnt["gated_columns"], _cnt["gated_calls"]
+    per_col = np.dtype(crit_float_dtype()).itemsize
+    assert cols > 0, f"the bit-set noise gate never scored a column; counters={_cnt}"
+    assert sum(rep.tagged.get("noise_gate_scores_host", [])) <= per_col * cols + cols // 8 + 16 * calls, f"noise-gate score table: {rep.tagged} for {cols} columns in {calls} calls"
 
 
 def test_pair_search_residency_operand_table_uploaded_bounded(pair_search_audit):
@@ -450,3 +494,13 @@ def test_strict_fit_does_not_copy_the_same_content_back_repeatedly(pair_search_a
     _names, cnt, _rep, n = pair_search_audit
     dup = cnt["duplicates"]
     assert dup.redundant_bytes <= n, dup.summary()
+
+
+def test_gate_memo_hashes_the_chunks_that_repeat(pair_search_audit):
+    """The gate memo hashes the chunks of the routes whose chunks repeat, and reads a stored result there: the external-value route (base columns with equal values give
+    equal chunks) and, in this two-FE-step fit, the pair search (a pair rejected in step 1 is gated again in step 2 on the same chunk; 29 of its 100 chunks here). No column
+    is hashed outside a memo scope; a one-step fit keeps the pair search out of the scope (``test_fe_steps_gate_memo_scope``)."""
+    _names, cnt, _rep, _n = pair_search_audit
+    assert cnt["memo_hits"] > 0, f"no gate call read a stored result; counters={cnt}"
+    assert cnt["memo_keyed_columns"] == cnt["gated_columns_in_memo_scope"], f"columns hashed outside a memo scope; counters={cnt}"
+    assert cnt["gated_columns_in_memo_scope"] == cnt["gated_columns"], f"a two-step fit gated pair chunks outside the memo scope; counters={cnt}"

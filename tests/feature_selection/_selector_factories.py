@@ -359,7 +359,6 @@ SELECTOR_SPECS: dict[str, SelectorSpec] = {
         make=_make_group_aware_rfecv,
         tasks=("binary",),
         supports_sample_weight=True,  # forwards sample_weight to the inner RFECV
-        validates_transform_width=False,  # wrapper does not re-validate ndarray width
         nan_in_X_policy="unknown",
         determinism=1.0,
         slow=True,

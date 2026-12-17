@@ -22,6 +22,7 @@ import numpy as np
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
+from mlframe.utils.cupy_pinned import alloc_pinned
 
 logger = logging.getLogger(__name__)
 
@@ -420,15 +421,13 @@ def _pinned_view(n_bytes: int, shape, dtype, slot: int = 0):
 
     ``slot`` selects an independent buffer (default 0 = the historical single buffer). The async DOUBLE-BUFFERED D2H pipeline alternates slots 0/1 so block k+1's
     copy can stream into one buffer while block k's is still being drained into the caller's pageable array."""
-    import cupy as cp
-
     bufs = getattr(_PINNED_D2H_TLS, "bufs", None)
     if bufs is None:
         bufs = {}
         _PINNED_D2H_TLS.bufs = bufs
     buf = bufs.get(slot)
     if buf is None or buf.mem.size < n_bytes:
-        buf = cp.cuda.alloc_pinned_memory(int(n_bytes))
+        buf = alloc_pinned(int(n_bytes))  # not cp.cuda.alloc_pinned_memory: under the staging policy that allocator refuses every request
         bufs[slot] = buf
     count = int(np.prod(shape))
     return np.frombuffer(buf, dtype=dtype, count=count).reshape(shape)

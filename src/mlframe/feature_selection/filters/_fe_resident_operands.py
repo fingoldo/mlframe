@@ -39,6 +39,7 @@ import numpy as _np
 from mlframe.utils.log_throttle import log_throttle
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows
 
 logger = logging.getLogger(__name__)
 
@@ -587,7 +588,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
                 )  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
-            copies = [block[r].copy() for r in range(len(group))]
+            copies = split_rows(cp, block)  # one scatter launch for the group, each column its own allocation
         for j, one in zip(group, copies):
             out[j] = _insert_resident(cp, sigs[j], one)
         del block, copies
@@ -721,7 +722,7 @@ def _code_probe(codes: Any) -> tuple:
     return (a.shape, a.dtype.str, tuple(flat[::step][:16].tolist()))
 
 
-def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
+def resident_code_operand(codes: _np.ndarray, role: str, keep_wide: bool = False) -> Any:
     """Upload candidate BIN CODES once as int16 (with an int64 escape for genuinely high-cardinality inputs) and
     return them cast to int64 on the device for the joint-histogram kernels.
 
@@ -733,7 +734,10 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
     identical content still dedups) and return the int64 cast the CMI / entropy kernels index histograms with. BIT-IDENTICAL: int16 holds ``0..nbins-1`` exactly and
     the widening cast restores the same int64 values the kernels saw before, so the partition - and every downstream MI / cardinality - is unchanged, not merely
     selection-equivalent. The narrow array is cached + reused across calls; only the transient int64 view is rebuilt per call (a cheap device widen), so the H2D
-    shrinks 4x with no re-upload."""
+    shrinks 4x with no re-upload.
+
+    ``keep_wide``: keep the int64 cast in the memo entry too and hand that same array back on a hit (the fit-constant label codes were widened once per call, 133 casts in the 100000 x 1000
+    fit). The caller must only read it."""
     import cupy as cp
     import numpy as np
 
@@ -746,7 +750,17 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
         hit is not None and hit[0] is codes and hit[1] == probe
     ):  # the same array again (the fit-constant label codes, read thousands of times): no range scan, no content hash
         dev = hit[2]
-        return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
+        if dev.dtype == cp.int64:
+            return dev
+        if hit[3] is not None:
+            return hit[3]
+        wide = dev.astype(cp.int64)
+        if keep_wide:
+            fresh = (hit[0], hit[1], hit[2], wide)
+            with _FE_RESIDENT_OPERANDS_LOCK:
+                if _CODE_OPERAND_MEMO.get(memo_key) is hit:
+                    _CODE_OPERAND_MEMO[memo_key] = fresh
+        return wide
     host = np.ascontiguousarray(np.asarray(codes).ravel())
     _m = int(host.max()) if host.size else 0
     _mn = int(host.min()) if host.size else 0
@@ -755,7 +769,7 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
     with _FE_RESIDENT_OPERANDS_LOCK:
         if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX and memo_key not in _CODE_OPERAND_MEMO:
             _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))  # evict-ok: a miss re-uploads the codes from the host array the caller still holds
-        _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev)  # the entry holds the host array, so its id cannot be reused while the entry lives
+        _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev, None)  # the entry holds the host array, so its id cannot be reused while the entry lives; the int64 cast joins it on a keep_wide hit
     return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
 
 

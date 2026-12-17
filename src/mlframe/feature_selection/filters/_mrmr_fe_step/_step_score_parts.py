@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from typing import Any
 
@@ -184,7 +185,7 @@ def _materialise_and_fina_step2_pruned_here_byte(self, st, prospective_additions
         # Per clean (non-gate) survivor: (bare-var coverage, marginal MI). The marginals reuse the values
         # the CMI gate already binned for this exact pool, so no extra MI kernel is run.
         _name_marg: dict = {}
-        _cmi_cands_local = getattr(st, "_cmi_cands", None)  # set only in the conditional_mi branch above
+        _cmi_cands_local = getattr(st, "_cmi_cands", None)  # the pool's marginal MI, built under both acceptances
         _materialise_and_fina_step1_isinstance_cmi_cands(_cmi_cands_local, _name_marg)
         _clean_forms = [(_raw_src_of.get(_nm, frozenset()), _name_marg.get(_nm, 0.0)) for _nm in _all_names if not _gates_of.get(_nm, ())]
 
@@ -287,6 +288,18 @@ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fs
         if len(_toks) < 2:
             continue
         binary_nodes.append((_nm, _toks))
+    # Weakest first (the marginal MI of the conditional-MI acceptance pass, unknown last, ties by name): nodes that cover each other's operands leave the one visited
+    # first dropped, so the visiting order decided which survived. On F2 with_outliers/mdlp the true compound mul(log(c),sin(d)) (MI 1.33) came first and was dropped as
+    # covered by max(abs(a),log(d)) (1.31) and min(reciproc(a),sign(c)) (0.07, its c leaf inert); the weak artefacts are the ones to drop.
+    _cand_mi = getattr(st, "_cmi_cands", None) or {}
+
+    def _strength(item: tuple) -> tuple:
+        """Sort key of a binary node: its marginal MI when known, then its name."""
+        ent = _cand_mi.get(item[0])
+        mi = float(ent[1]) if ent is not None and len(ent) > 1 and math.isfinite(float(ent[1])) else float("inf")
+        return (mi, str(item[0]))
+
+    binary_nodes.sort(key=_strength)
     for _nm, _toks in binary_nodes:
         _within_one, _covered = _covered_by_alive(_toks, _nm, alive)
         # "Cross-group" == no OTHER single clean survivor jointly covers this node's whole token set; each operand already covered by a kept within-group survivor -> dropping loses nothing.

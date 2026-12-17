@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+
 from ._raw_module_cache import RawModuleCache
 
 try:
@@ -58,13 +60,55 @@ def _row_hashes_njit(rows: np.ndarray, out: np.ndarray) -> None:
         out[r, 1] = h2
 
 
+_ROW_CHUNKS = 32  # row ranges hashed in parallel, each into its own partial sums: 32 x 1000 columns x 16 bytes is 512 KB
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _matrix_column_hashes_njit(X: np.ndarray, out: np.ndarray) -> None:
+    """``out[j] = (lane 1, lane 2)`` of column ``j`` of the row-major ``(n, k)`` matrix ``X``, read in place: the integers of :func:`_row_hashes_njit` on ``X.T`` (the lane sums are exact modulo
+    2**64, so the order the rows are added in does not matter). Each thread hashes a range of whole rows into partial sums (contiguous reads; 40 ms for 100000 x 700 float32 where a thread per
+    16-column block took 132 ms and the transposed copy 250 ms)."""
+    n, k = X.shape
+    step = max(1, (n + _ROW_CHUNKS - 1) // _ROW_CHUNKS)
+    part1 = np.zeros((_ROW_CHUNKS, k), dtype=np.uint64)
+    part2 = np.zeros((_ROW_CHUNKS, k), dtype=np.uint64)
+    for c in prange(_ROW_CHUNKS):
+        wide = np.empty(k, dtype=np.float64)  # Intentional float64: the hash reads the bits of the value widened to double precision
+        bits = wide.view(np.uint64)
+        for i in range(c * step, min(n, (c + 1) * step)):
+            pos = np.uint64(i)
+            p1 = pos * _C1
+            p2 = (pos + np.uint64(1)) * _C2
+            for j in range(k):
+                # Intentional float64: each value is widened to 64 bits so float32 and double columns hash alike
+                wide[j] = np.float64(X[i, j])
+            for j in range(k):
+                b = _NAN_BITS if wide[j] != wide[j] else bits[j]
+                part1[c, j] += _mix(b ^ p1)
+                part2[c, j] += _mix(b + p2)
+    for j in range(k):
+        s1 = np.uint64(0)
+        s2 = np.uint64(0)
+        for c in range(_ROW_CHUNKS):
+            s1 += part1[c, j]
+            s2 += part2[c, j]
+        out[j, 0] = s1
+        out[j, 1] = s2
+
+
 def column_hashes_host(X: np.ndarray) -> np.ndarray:
-    """``(k, 2)`` uint64 hashes of the columns of the 2-D host matrix ``X`` (read in transposed column blocks, see ``_orth_scoring_memo._column_blocks``)."""
+    """``(k, 2)`` uint64 hashes of the columns of the 2-D host matrix ``X``: a row-major matrix is hashed in place (the transposed copies in 64-column blocks cost 1.4 s of a 100000 x 1000 fit), any other
+    layout in transposed column blocks (see ``_orth_scoring_memo._column_blocks``; a column-major block needs no copy)."""
+    out = np.empty((int(X.shape[1]), 2), dtype=np.uint64)
+    if X.ndim == 2 and X.flags.c_contiguous and X.shape[1] > 1 and X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
+        with parallel_kernel_entry():  # a prange kernel: callers run in thread pools (the k-fold OOF MI scorer), and two threads inside one prange region abort on macOS
+            _matrix_column_hashes_njit(X, out)
+        return out
     from ._orthogonal_univariate_fe._orth_scoring_memo import _column_blocks
 
-    out = np.empty((int(X.shape[1]), 2), dtype=np.uint64)
     for j0, rows in _column_blocks(X):
-        _row_hashes_njit(np.ascontiguousarray(rows), out[j0 : j0 + rows.shape[0]])
+        with parallel_kernel_entry():
+            _row_hashes_njit(np.ascontiguousarray(rows), out[j0 : j0 + rows.shape[0]])
     return out
 
 

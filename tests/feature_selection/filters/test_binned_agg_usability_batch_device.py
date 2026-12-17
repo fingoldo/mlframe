@@ -112,3 +112,39 @@ def test_host_pairs_unfit_pairs_and_device_faults(monkeypatch):
 
     monkeypatch.setattr(BG, "_chunk_tables", boom)
     assert [d for _, d in BG.observed_gains_batches(X, iter(dev_tasks), y)] == [None, None, None]
+
+
+def test_a_chunk_that_runs_out_of_memory_runs_as_halves_with_the_same_results(monkeypatch):
+    """A chunk whose tables run out of device memory is split in halves down to single pairs instead of turning to the host form, and its results are those of one chunk."""
+    X, y, tasks = _case(seed=4)
+    dev_tasks = _on_device(tasks)
+    one = list(BG.observed_gains_batches(X, iter(dev_tasks), y))
+    calls = []
+    real = BG._chunk_tables
+
+    def tight(*a, **k):
+        """Run out of memory on any set of more than one pair, as a full stage slot pool does."""
+        calls.append(len(a[3]))
+        if len(a[3]) > 1:
+            raise cp.cuda.memory.OutOfMemoryError(1 << 30, 0, 0)
+        return real(*a, **k)
+
+    monkeypatch.setattr(BG, "_chunk_tables", tight)
+    halves = list(BG.observed_gains_batches(X, iter(dev_tasks), y))
+    assert calls == [3, 1, 2, 1, 1]
+    for (_, d1), (_, d2) in zip(one, halves):
+        assert d2 is not None and d1["names"] == d2["names"]
+        np.testing.assert_allclose(d1["per_fold"], d2["per_fold"], rtol=1e-12, atol=1e-14)
+
+
+def test_the_chunk_budget_is_the_room_of_the_calling_thread(monkeypatch):
+    """With room for less than one pair (a small stage slot) every pair gets its own chunk, as with a fixed budget below one pair."""
+    from mlframe.feature_selection.filters import _device_budget
+
+    X, y, tasks = _case(seed=5)
+    calls = []
+    real = BG._chunk_tables
+    monkeypatch.setattr(BG, "_chunk_tables", lambda *a, **k: calls.append(len(a[3])) or real(*a, **k))
+    monkeypatch.setattr(_device_budget, "room_bytes", lambda cp_: 6 << 20)
+    list(BG.observed_gains_batches(X, iter(_on_device(tasks)), y))
+    assert calls == [1, 1, 1]

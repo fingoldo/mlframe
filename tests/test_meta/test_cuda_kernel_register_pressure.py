@@ -85,6 +85,51 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_radii",
         ("float32", "float64"),
     ),
+    "code_range_gpu.code_range": (
+        "mlframe.feature_selection.filters._code_range_gpu",
+        "kernel",
+        ("int8", "int16", "int32", "int64"),
+    ),
+    "column_bounds_gpu.column_bounds": (
+        "mlframe.feature_selection.filters._column_bounds_gpu",
+        "kernel",
+        ("int8", "int16", "int32", "int64"),
+    ),
+    "cell_moments_kernel.fold_cell_sums_once": (
+        "mlframe.feature_selection.filters._cell_moments_kernel",
+        "kernel_sums_once",
+        ("float64",),
+    ),
+    "family_maxt_gate_device.px_stats_warp": (
+        "mlframe.feature_selection.filters._family_maxt_gate_device",
+        "kernel_px_stats_warp",
+        ("float32", "float64"),
+    ),
+    "qbin_codes_fused_gpu.qbin_edges": (
+        "mlframe.feature_selection.filters._qbin_codes_fused_gpu",
+        "kernel_edges",
+        ("float32", "float64"),
+    ),
+    "fe_batched_cmi_groups.seg_cmi_finish_lut_clear": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish_lut_clear",
+        ("float64",),
+    ),
+    "fe_batched_cmi_groups.seg_cmi_finish_lut": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish_lut",
+        ("float64",),
+    ),
+    "fe_batched_cmi_groups.seg_cmi_finish": (
+        "mlframe.feature_selection.filters._fe_batched_cmi_groups",
+        "kernel_finish",
+        ("float64",),
+    ),
+    "cmi_null_strata_gpu.strata_cmi_assemble": (
+        "mlframe.feature_selection.filters._cmi_null_strata_gpu",
+        "kernel_assemble",
+        ("float64",),
+    ),
     "cmi_null_strata_gpu.strata_xy_entropy_rows": (
         "mlframe.feature_selection.filters._cmi_null_strata_gpu",
         "kernel_rows",
@@ -137,6 +182,51 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     ),
     "fe_batched_mi_cmi_hist.rows_ent_nnz": (
         "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
+        "kernel",
+        ("float64",),
+    ),
+    "gpu_resident_extval_fused.extval_candidates_staged": (
+        "mlframe.feature_selection.filters._gpu_resident_extval_fused",
+        "kernel_staged",
+        ("float32", "float64"),
+    ),
+    "pointwise_mi_gpu.pointwise_gather": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel",
+        ("float64",),
+    ),
+    "pointwise_mi_gpu.pointwise_gather_clear": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel_gather_clear",
+        ("float64",),
+    ),
+    "pointwise_mi_gpu.pointwise_counts": (
+        "mlframe.feature_selection.filters._pointwise_mi_gpu",
+        "kernel_counts",
+        ("float64",),
+    ),
+    "dense_rank_levels_gpu.dense_rank_levels": (
+        "mlframe.feature_selection.filters._dense_rank_levels_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "fe_cmi_perm_null_gpu.null_floor_mean": (
+        "mlframe.feature_selection.filters._fe_cmi_perm_null_gpu",
+        "kernel_floor_mean",
+        ("float32", "float64"),
+    ),
+    "ksg_prepare_gpu.ksg_prepare": (
+        "mlframe.feature_selection.filters._ksg_prepare_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "bootstrap_rank_mi_gpu.bootstrap_unpack_count": (
+        "mlframe.feature_selection.filters._bootstrap_rank_mi_gpu",
+        "kernel_unpack_count",
+        ("float64",),
+    ),
+    "jmim_fold_gpu.jmim_fold_refs": (
+        "mlframe.feature_selection.filters._jmim_fold_gpu",
         "kernel",
         ("float64",),
     ),
@@ -233,6 +323,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "fe_batched_mi_cmi_hist.batched_joint_hist2_i32_smem_u8_v4": (
         "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
         "kernel_batched_joint_hist2_i32_smem_u8_v4",
+        ("int64",),
+    ),
+    "fe_batched_mi_cmi_hist.batched_joint_hist2_i32_smem_u8_v5": (
+        "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
+        "kernel_batched_joint_hist2_i32_smem_u8_v5",
         ("int64",),
     ),
     "fe_batched_mi_cmi_hist.batched_joint_hist1_i32_u8": (
@@ -420,6 +515,26 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_clenshaw_fwd",
         ("float32", "float64"),
     ),
+    "gpu_resident_basis.clenshaw_basis_fwd_rcp": (
+        "mlframe.feature_selection.filters._gpu_resident_basis_factories",
+        "kernel_clenshaw_fwd_rcp",
+        ("float32", "float64"),
+    ),
+    "absdev_transpose_gpu.absdev_transpose": (
+        "mlframe.feature_selection.filters._absdev_transpose_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "device_row_split.scatter_rows": (
+        "mlframe.feature_selection.filters._device_row_split",
+        "kernel",
+        ("uint8", "int16", "float32", "float64"),
+    ),
+    "gpu_resident_basis.basis_preprocess_nr_rcp": (
+        "mlframe.feature_selection.filters._gpu_resident_basis_factories",
+        "kernel_preprocess_nr_rcp",
+        ("float32", "float64"),
+    ),
     "gpu_resident_basis.robust_scale_combine": (
         "mlframe.feature_selection.filters._gpu_resident_basis_factories",
         "kernel_robust_scale",
@@ -499,6 +614,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "mlframe.feature_selection.filters._cell_validity_gpu",
         "kernel_finish",
         ("float32", "float64"),
+    ),
+    "pairs_analytic_gpu.analytic_obs_mi_bins_i8_split_once": (
+        "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_analytic_gpu",
+        "kernel_split_once",
+        ("float64",),
     ),
     "pairs_analytic_gpu.minmax_i8": (
         "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_analytic_gpu",
@@ -758,6 +878,31 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "ksg_cd_gpu.ksg_psi_m_sums_i8": (
         "mlframe.feature_selection.filters._ksg_cd_gpu",
         "kernel_small_classes",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_i8": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_small_classes",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_column_ties": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_column_ties",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_skip": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_skip",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_skip_i8": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_skip_small_classes",
         ("float32", "float64"),
     ),
     "meta_fingerprint_gpu.column_moments_blocks": (

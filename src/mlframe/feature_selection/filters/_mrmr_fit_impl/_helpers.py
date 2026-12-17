@@ -619,14 +619,35 @@ def fe_decide_on_subsample(
             _full_cols, recipes = refit(X, y, recipes, kwargs)
         else:
             _defer = _replay_is_deferred(X, _store)
+            _eager = []
             for r in recipes:
                 _lazy_col = _deferred_replay_column(r, X, _store, (_idx, _X_sub)) if _defer else None
                 if _lazy_col is not None:
                     _full_cols[r.name] = _lazy_col
-                    continue
-                _v = np.asarray(apply_recipe(r, X))
+                else:
+                    _full_cols[r.name] = None  # keeps the recipe order of the appended columns
+                    _eager.append(r)
+            r = None
+            failed: list = []
+
+            def _replay(recipe: Any) -> Any:
+                """The full-length column of one winner at the fit's dtype; the recipes are independent closed-form replays (numpy and nogil kernels), so they run on the edge pool."""
+                try:
+                    _v = np.asarray(apply_recipe(recipe, X))
+                except Exception:
+                    failed.append(recipe)
+                    raise
                 # Intentional float64: narrows only a float64 replay result to the fit's dtype
-                _full_cols[r.name] = _v.astype(_store, copy=False) if (_store is not None and _v.dtype == np.float64) else _v
+                return _v.astype(_store, copy=False) if (_store is not None and _v.dtype == np.float64) else _v
+
+            from .._edge_pool import map_on_edge_pool
+
+            try:
+                for _rec, _vals in zip(_eager, map_on_edge_pool(_replay, _eager, min_items=4)):
+                    _full_cols[_rec.name] = _vals
+            except Exception:
+                r = failed[0] if failed else None
+                raise
         record_fe_family_wall("stage:decide_replay", perf_counter() - _t_replay)
     except Exception as exc:
         logger.warning(

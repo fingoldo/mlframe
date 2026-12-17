@@ -202,6 +202,15 @@ def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = N
     ]  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
 
 
+def _pointwise_fused(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = None) -> Any:
+    """:func:`_pointwise` in two launches (:func:`_pointwise_mi_gpu.pointwise_mi`: the joint counts, then each column's table rebuilt in shared memory and gathered), bit for bit; the cupy
+    chain for a code type or table size it declines."""
+    from ._pointwise_mi_gpu import pointwise_mi
+
+    out = pointwise_mi(cp, codes, y, n_codes, ky, mask)
+    return out if out is not None else _pointwise(cp, codes, y, n_codes, ky, mask)
+
+
 def _block_stats(
     cp: Any,
     xr: Any,
@@ -252,8 +261,8 @@ def _block_stats(
         cp.float64
     )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     mo = x_odd.shape[1]
-    pm_r = _pointwise(cp, cr, y_odd, mi_bins, ky)
-    pm_rb = _pointwise(cp, cr, y_odd, mi_bins, ky, bulk)
+    pm_r = _pointwise_fused(cp, cr, y_odd, mi_bins, ky)
+    pm_rb = _pointwise_fused(cp, cr, y_odd, mi_bins, ky, bulk)
     mi_r = pm_r.mean(axis=1)
     cells = n_cols * n_folds * n_bins
     cell0 = (cp.arange(n_cols, dtype=cp.int32)[:, None] * n_folds + fold[None, :]) * n_bins
@@ -291,10 +300,10 @@ def _block_stats(
         oof_odd = cp.ascontiguousarray(oof[:, odd])
         cw = codes_of(oof_odd, warp_edges, np.int32(mi_bins - 1), np.int64(mo))
         del oof, oof_even, oof_odd
-        d = _pointwise(cp, cw, y_odd, mi_bins, ky) - pm_r
+        d = _pointwise_fused(cp, cw, y_odd, mi_bins, ky) - pm_r
         mi_w = mi_r + d.mean(axis=1)
         se = d.std(axis=1) / np.sqrt(mo)
-        db = _pointwise(cp, cw, y_odd, mi_bins, ky, bulk) - pm_rb
+        db = _pointwise_fused(cp, cw, y_odd, mi_bins, ky, bulk) - pm_rb
         mean_b = db.sum(axis=1) / n_bulk_f
         centred = cp.where(bulk, db - mean_b[:, None], 0.0)  # the differences are 0 outside the bulk: centre first, then square
         var_b = (centred * centred).sum(axis=1) / n_bulk_f

@@ -232,8 +232,8 @@ def test_unit_escalation_budget_ranks_pairs_by_interaction_content():
 
 
 def test_biz_value_interaction_pair_escalation_surfaces_the_ab_feature_without_harming_f2_r2(monkeypatch):
-    """biz_value: on F2 the budget ranking by interaction content escalates the (a,b) pair, a CLEAN (a,b) escalation feature reaches the output, and the downstream R^2 does not fall behind the joint-MI ranking that left
-    the pair out of the budget (the old ranking is reinstated through ``_pair_rank_key``).
+    """biz_value: on F2 the escalation budget reaches the (a,b) pair, a CLEAN (a,b) feature reaches the output, and the downstream R^2 does not fall behind the joint-MI ranking (reinstated through
+    ``_pair_rank_key``).
 
     Measured on the three fixtures tried (2026-11-24), new against old ranking: ridge R^2 0.9405 against 0.9389 (seed 11, 12000 rows), equal where the escalation admitted nothing (seed 3), 0.9476 against 0.9404 (seed 5,
     20000 rows); HistGBR R^2 0.9844 against 0.9878, 0.9876 against 0.9876, 0.9886 against 0.9885. The tree consumer recovers the modest ``0.2*a**2/b`` term from the raw (a,b) splits on its own, so the contract that survives
@@ -248,6 +248,13 @@ def test_biz_value_interaction_pair_escalation_surfaces_the_ab_feature_without_h
 
     df, y = _make_f2(seed=11, n=12000)
     cv = KFold(5, shuffle=True, random_state=0)
+    # Six raw pairs fail the gates on this fixture now (nine when the ranking was measured), so the default budget of 8 takes every one of them, (a,b) included, on either ranking; by interaction
+    # content (a,b) is fifth of the six here (the additive cross pairs (a,c), (a,f) score higher), so no smaller budget makes the ranking the cause. The order itself is covered by the unit test above.
+    lean = _LEAN
+
+    def _escalated(sel):
+        """The raw pairs the selector's last escalation call put in its budget, each as a sorted name pair."""
+        return {tuple(sorted(p)) for p in (getattr(sel, "fe_escalation_info_", None) or {}).get("eligible_pairs", [])}
 
     def _r2s(sel):
         """Held-out CV R^2 of a gradient-boosted tree and of a ridge regression on the selector's output: ``(tree, linear)``."""
@@ -260,16 +267,16 @@ def test_biz_value_interaction_pair_escalation_surfaces_the_ab_feature_without_h
     with monkeypatch.context() as old_ranking:
         old_ranking.setattr(_fe_auto_escalation, "_pair_rank_key", lambda pair, pair_mi, marginal_mi: float(pair_mi))
         MRMR.clear_fit_cache()
-        old = MRMR(verbose=0, n_jobs=1, random_state=0, **_LEAN)
+        old = MRMR(verbose=0, n_jobs=1, random_state=0, **lean)
         old.fit(df, y)
         tree_old, linear_old = _r2s(old)
 
     MRMR.clear_fit_cache()
-    new = MRMR(verbose=0, n_jobs=1, random_state=0, **_LEAN)
+    new = MRMR(verbose=0, n_jobs=1, random_state=0, **lean)
     new.fit(df, y)
     tree_new, linear_new = _r2s(new)
 
-    assert not _ab_from_recipes(old), "the joint-MI ranking leaves the (a,b) pair out of the budget on F2 (the control of this comparison)"
+    assert ("a", "b") in _escalated(old) and ("a", "b") in _escalated(new), f"the default budget reaches the (a,b) pair on F2: old={_escalated(old)} new={_escalated(new)}"
     assert _ab_from_recipes(new) or _ab_any_in_output(new), "the interaction ranking (or the plain pair search) must surface an (a,b) feature on F2"
     assert min(tree_new, tree_old, linear_new, linear_old) >= 0.9, f"F2 signal must be recovered on both rankings: tree old={tree_old:.4f} new={tree_new:.4f}, linear old={linear_old:.4f} new={linear_new:.4f}"
     assert tree_new >= tree_old - 0.01, f"the ranking must not harm the tree consumer beyond noise: old={tree_old:.4f} new={tree_new:.4f}"

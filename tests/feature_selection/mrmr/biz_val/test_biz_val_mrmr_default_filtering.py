@@ -65,13 +65,24 @@ class TestPairInteractionFeaturesSurviveScreening:
         sel = MRMR(verbose=0, random_state=42)
         sel.fit(df, ys)
 
-        names = [sel.feature_names_in_[i] for i in sel.support_]
-        assert "x_a" in names and "x_b" in names, (
-            f"both x_a AND x_b must survive default screening on a target "
-            f"with strong pair-interaction signal; pre-flip "
-            f"(fe_npermutations=0 + fe_min_nonzero_confidence=1.0) dropped "
-            f"x_b. got support={names}"
-        )
+        # Surviving screening means the operand's signal reaches the selection: as the raw column, or through a selected engineered column built on it when the raw
+        # column is then dropped as subsumed by that child (``raw_redundancy_drop``: its conditional MI given the children is below the permutation floor).
+        import re
+
+        raw = [sel.feature_names_in_[i] for i in sel.support_]
+        out = [str(c) for c in sel.get_feature_names_out()]
+        ledger = sel.fe_rejection_ledger_
+        for op in ("x_a", "x_b"):
+            if op in raw:
+                continue
+            token = re.compile(rf"(?<![A-Za-z0-9]){op}(?![A-Za-z0-9])")
+            children = [c for c in out if c != op and token.search(c)]
+            subsumed = bool(((ledger["candidate"].astype(str) == op) & (ledger["gate"] == "raw_redundancy_drop")).any())
+            assert children and subsumed, (
+                f"{op} must survive default screening on a target with strong pair-interaction signal (pre-flip, fe_npermutations=0 + "
+                f"fe_min_nonzero_confidence=1.0 dropped x_b): selected raw or carried by a selected engineered child with its raw drop recorded as subsumption; "
+                f"got support={raw}, names_out={out}"
+            )
 
 
 class TestMultiplePairInteractionsEvaluated:

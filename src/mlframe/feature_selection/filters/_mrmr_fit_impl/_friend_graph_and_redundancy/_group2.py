@@ -7,6 +7,7 @@ Holds passes: hinge-deferred-readd, orth-basis-protection. See the package ``__i
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any
@@ -19,9 +20,9 @@ from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
 from mlframe.feature_selection.cv_policy import get_cv_policy
 
 from mlframe.feature_selection.filters._mrmr_fit_impl._friend_graph_and_redundancy._heldout_gate import (
+    LazyHeldoutProbe,
     build_heldout_incr_probe,
     coerce_gate_target,
-    selected_design_columns,
 )
 import pandas as pd
 
@@ -166,14 +167,14 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         # a genuine slope-change leg with no competing composite clears the floor (the hidden-champion win is kept). y is read only here at fit.
         _y_for_hinge_gate = coerce_gate_target(_y_np, data.shape[0])
         # Continuous values of the currently-selected columns -> the baseline design the leg must beat OOS.
-        _sel_value_cols = selected_design_columns(
-            X=X, cols=cols, selected_vars=selected_vars, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_for_hinge_gate
-        )
-
+        # built on its first call: the selected columns are read only when a hinge leg or an orth-basis column is actually tested
         _heldout_gate_ready = True
-        _heldout_incr_over_selected = build_heldout_incr_probe(
+        _heldout_incr_over_selected = LazyHeldoutProbe(
+            X=X,
+            cols=cols,
+            selected_vars=selected_vars,
+            eng_continuous_snapshot=_eng_continuous_snapshot,
             y_gate=_y_for_hinge_gate,
-            sel_value_cols=_sel_value_cols,
             random_seed=getattr(self, "random_seed", 0),
             cv_policy=get_cv_policy(self),
         )
@@ -181,6 +182,7 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         if _hinge_feats:
             _HINGE_PROTECT_MIN_INCR_R2 = 0.003
             _readd_hinge = []
+            _gated_legs: list = []  # (index, leg values, source values) of the legs the held-out gate decides
             for _hn in _hinge_feats:
                 _idx = _cols_index.get(_hn)
                 if _idx is None or _idx in _sv_set:
@@ -203,10 +205,18 @@ def _friend_graph_and_redundancy_passes_group2_part1(
                 if isinstance(X, pd.DataFrame) and _src_h and _src_h[0] in X.columns:
                     _src_vals_gate = X[_src_h[0]].to_numpy()
                 if _leg_vals is not None:
-                    if _heldout_incr_over_selected(_leg_vals, _src_vals_gate) < _HINGE_PROTECT_MIN_INCR_R2:
-                        continue
+                    _gated_legs.append((_idx, _leg_vals, _src_vals_gate))
+                    continue
                 _readd_hinge.append(_idx)
                 _sv_set.add(_idx)
+            # Greedy over the gated legs: the strongest leg first, then each further leg judged over the selected set PLUS the legs already re-added. Judged one by
+            # one against the same base, two legs of one source (``x__relu_lt2.6`` and ``x__relu_lt1.5``) each lift it and both came back, though either carries
+            # what the other adds; the re-added legs are part of the surviving set the next leg must beat.
+            if _gated_legs:
+                _readd_hinge.extend(
+                    _greedy_hinge_readds(_gated_legs, _heldout_incr_over_selected, _heldout_incr_over_selected.sel_value_cols, _y_for_hinge_gate, self, _HINGE_PROTECT_MIN_INCR_R2)
+                )
+            _sv_set.update(_readd_hinge)
             if _readd_hinge:
                 selected_vars = list(selected_vars) + _readd_hinge
                 if verbose:
@@ -261,6 +271,25 @@ def _friend_graph_and_redundancy_passes_group2_part1(
     return selected_vars
 
 
+def _greedy_hinge_readds(legs: list, probe: Any, sel_value_cols: list, y_gate: Any, est: Any, floor: float) -> list:
+    """Indices of the hinge legs ``legs`` (``(index, leg values, source values)``) to re-add, strongest first, each lifting the held-out fit over the selected
+    design plus the legs re-added before it by at least ``floor``; ``probe`` is the held-out probe over the selected design alone."""
+    picked: list = []
+    base = list(sel_value_cols)
+    rest = list(legs)
+    while rest:
+        gains = [probe(leg, src) for _idx, leg, src in rest]
+        best = int(np.argmax(gains))
+        if gains[best] < floor:
+            break
+        idx, leg, _src = rest.pop(best)
+        picked.append(idx)
+        if rest:  # the next leg must lift the fit over this one too
+            base.append(np.asarray(leg, dtype=_crit_np_dtype()).ravel())
+            probe = build_heldout_incr_probe(y_gate=y_gate, sel_value_cols=base, random_seed=getattr(est, "random_seed", 0), cv_policy=get_cv_policy(est))
+    return picked
+
+
 def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
     """The source names of the recipe of an orth-basis column that the held-out protection considers: one source, or the two of a binned numeric aggregate (it reads a group and an aggregated column); ``None`` for
     any other arity and for a hinge leg (the hinge block above has made its keep/drop decision)."""
@@ -277,11 +306,58 @@ def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
 _PARALLEL_PROBE_MIN_SOURCES = 4
 
 
-def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal) -> None:
+#: Source columns gathered per column-major block for the probes: the probe of a column of the row-major code matrix reads a cache line per row (7.1 ms at 100000 x 1127 int8 against 0.25 ms on a
+#: column-major copy; 65 sources were 0.75 s of a 1000-column fit). A block of 64 int8 columns at 100000 rows is 6.4 MB.
+_PROBE_BLOCK_SOURCES = 64
+
+
+def _column_block(data: Any, take: list) -> "np.ndarray | None":
+    """The columns ``take`` of the row-major code matrix ``data`` as a column-major copy, ``None`` when ``data`` is not a row-major 2-D array wider than the block (the probes then read it as it is)."""
+    if not isinstance(data, np.ndarray) or data.ndim != 2 or not data.flags.c_contiguous or data.shape[1] <= len(take):
+        return None
+    return np.asfortranarray(data[:, np.asarray(take, dtype=np.intp)])
+
+
+def _probe_on_block(src: str, *, block_index: dict, block: np.ndarray, block_tgt: tuple, block_nbins: np.ndarray, cache: dict) -> bool:
+    """The probe of ``src`` on one column-major block (indices, target and bin counts remapped to the block)."""
+    return _orth_source_is_signal_impl(src, block_index, block, block_tgt, block_nbins, cache)
+
+
+def _probe_sources_on_blocks(sources: list, cols_index: dict, data: Any, target_indices: Any, nbins: Any, cache: dict, pool: Any) -> list:
+    """Probe ``sources`` on column-major blocks of their columns and the target columns (the values do not depend on the layout or on the other columns: the probe reads the source column, the
+    target columns and their bin counts, and its seed is not derived from the column index); the sources left over (no column, or ``data`` not a row-major array) are returned for the plain probe."""
+    known = [s for s in sources if cols_index.get(s) is not None]
+    try:
+        tgt = [int(t) for t in target_indices]
+    except TypeError as exc:  # a single target index or an unusual target spec: the plain probe reads it as given
+        logger.debug("orth probe blocks not used: target indices %r are not a sequence (%s)", target_indices, exc)
+        return list(sources)
+    rest = [s for s in sources if cols_index.get(s) is None]
+    nb = np.asarray(nbins)
+    for b0 in range(0, len(known), _PROBE_BLOCK_SOURCES):
+        chunk = known[b0 : b0 + _PROBE_BLOCK_SOURCES]
+        take = list(dict.fromkeys([int(cols_index[s]) for s in chunk] + tgt))
+        block = _column_block(data, take)
+        if block is None:
+            rest.extend(chunk)
+            continue
+        pos = {c: k for k, c in enumerate(take)}
+        block_index = {s: pos[int(cols_index[s])] for s in chunk}
+        block_tgt = tuple(pos[t] for t in tgt)
+        block_nbins = nb[np.asarray(take, dtype=np.intp)]
+        probe = functools.partial(_probe_on_block, block_index=block_index, block=block, block_tgt=block_tgt, block_nbins=block_nbins, cache=cache)
+        list(pool.map(probe, chunk))
+    return rest
+
+
+def _probe_orth_sources_in_parallel(
+    _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data: Any = None, target_indices: Any = None, nbins: Any = None, cache: "dict | None" = None
+) -> None:
     """Run the significance probe of every source the protection pass below will ask about, on a thread pool, so the pass finds each answer in the probe's own per-source memo.
 
     The sources are the ones of the candidates that reach the probe (not already in the selection); a probe depends only on its source, the frame and the target, so the order it runs in changes no answer. The
     pass asks lazily and stops at the first source of a candidate that is significant, so a source the pass would never have asked about may be probed here; its answer is never read.
+    Given ``data``, ``target_indices``, ``nbins`` and the memo ``cache``, the probes read column-major blocks of the sources (see ``_PROBE_BLOCK_SOURCES``).
     """
     _sources: dict = {}
     for _on in _orth_feats:
@@ -298,7 +374,10 @@ def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=min(8, len(_sources), os.cpu_count() or 2), thread_name_prefix="orth_probe") as pool:
-        list(pool.map(_orth_source_is_signal, _sources))
+        left = list(_sources)
+        if cache is not None and data is not None and target_indices is not None and nbins is not None:
+            left = _probe_sources_on_blocks(left, _cols_index_o, data, target_indices, nbins, cache, pool)
+        list(pool.map(_orth_source_is_signal, left))
 
 
 def _orth_feature_heldout_gate_pass(
@@ -329,7 +408,9 @@ def _orth_feature_heldout_gate_pass(
             """Significance of the raw source column, with the captured frame, target and cache passed explicitly."""
             return _orth_source_is_signal_impl(_src_name, _cols_index_o, data, target_indices, nbins, _orth_sig_cache)
 
-        _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal)
+        _probe_orth_sources_in_parallel(
+            _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data=data, target_indices=target_indices, nbins=nbins, cache=_orth_sig_cache
+        )
         _readd_orth = []
         for _on in _orth_feats:
             _oidx = _cols_index_o.get(_on)

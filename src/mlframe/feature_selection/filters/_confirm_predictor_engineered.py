@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from typing import Dict, List
 
 import numpy as np
@@ -22,12 +23,26 @@ logger = logging.getLogger(__name__)
 # Largest cell space (base classes times the bins of the folded variables) the occupied-cell count tries as a bit map: 2**28 bits is 32 MB; a larger joint keeps ``merge_vars``.
 _MAX_CELL_SPAN = 1 << 28
 
+# Locks of the conditioning-set fold, one picked per context: the confirm threads of one screen share its context, and the candidates of a round missed its cache together and each folded the
+# same set again (3 to 4 folds of every set at 30000 x 1119).
+_FOLD_LOCKS = tuple(threading.Lock() for _ in range(16))
+
+
+def _fold_lock(ctx) -> threading.Lock:
+    """The fold lock of the context ``ctx`` (contexts share a lock only by the hash of their address)."""
+    return _FOLD_LOCKS[(id(ctx) >> 4) % len(_FOLD_LOCKS)]
+
 
 def _fold_conditioning_set(ctx, cache, z_key: tuple, z_indices: list) -> tuple:
     """``(classes, n_classes)`` of the joint of the conditioning columns ``z_indices``: the cached encoding of a PREFIX of ``z_key`` extended by the columns after it (each greedy round appends one column, so
-    a round folds one column instead of all of them; the fold is sequential, so the result equals the full fold bit for bit), else the full fold."""
+    a round folds one column instead of all of them; the fold is sequential, so the result equals the full fold bit for bit), else the full fold.
+
+    A prefix whose joint already puts every row in a class of its own is returned as it is: a further column cannot join two rows, so the class count stays the row count (the classes are a relabelling of
+    the full fold's, and the count is all the caller reads of a saturated set)."""
     start, classes, n_classes = 0, None, 1
     if cache is not None and 0 < len(cache[0]) < len(z_key) and z_key[: len(cache[0])] == cache[0]:
+        if int(cache[2]) >= len(ctx.factors_data):
+            return cache[1], cache[2]
         start, classes, n_classes = len(cache[0]), cache[1].copy(), cache[2]
     classes, _, n_classes = merge_vars(
         factors_data=ctx.factors_data,
@@ -84,14 +99,17 @@ def _conditioning_rows_per_cell(ctx, X: tuple) -> float:
             z_indices.append(int(z))
     try:
         z_key = tuple(z_indices)
-        cache = ctx._z_merge_cache
-        if cache is not None and cache[0] == z_key:
-            _, z_classes, z_nclasses = cache
-        elif z_indices:
-            z_classes, z_nclasses = _fold_conditioning_set(ctx, cache, z_key, z_indices)
-            ctx._z_merge_cache = (z_key, z_classes, z_nclasses)
-        else:
-            z_classes, z_nclasses = np.zeros(n_samples, dtype=np.int32), 1
+        with _fold_lock(ctx):  # one thread folds a new set, the others of the round wait and read it from the cache
+            cache = ctx._z_merge_cache
+            if cache is not None and cache[0] == z_key:
+                _, z_classes, z_nclasses = cache
+            elif z_indices:
+                z_classes, z_nclasses = _fold_conditioning_set(ctx, cache, z_key, z_indices)
+                ctx._z_merge_cache = (z_key, z_classes, z_nclasses)
+            else:
+                z_classes, z_nclasses = np.zeros(n_samples, dtype=np.int32), 1
+        if int(z_nclasses) >= n_samples:
+            return 1.0  # every row is a cell of its own in Z, so in the (X, Y, Z) joint too: n rows over n cells, the value the count below gives
         n_nonempty_cells = -1
         span = int(z_nclasses)
         for c in xy_indices:

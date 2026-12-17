@@ -25,7 +25,13 @@ _INTERPRETER_INVOKED = {"__getattr__", "__dir__", "main", "upgrade", "downgrade"
 
 #: Earlier CPU kernel versions of the sufficient-summary pair check, kept on purpose: the measured predecessors of `_pair_mi_block_cpu` stay in the module so a later sweep or a regression
 #: bisect can run them (see the profile record `audits/2026-10-22/profiles/_fe_sufficient_summary_pairs.md`).
-_KEPT_KERNEL_VERSIONS = {"_pair_mi_best_per_first", "_pair_mi_best_per_first_v1"}
+_KEPT_KERNEL_VERSIONS = {
+    "_pair_mi_best_per_first",
+    "_pair_mi_best_per_first_v1",
+    "_sorted_block_packed",  # the bootstrap walk's sorted block without the per-column tie counts; superseded by _sorted_block_counted, kept as its reference
+    "fused_extval_candidates",  # the external-value candidate kernel over a stacked (n_ext, n) copy; superseded by the address-table kernels, which tests compare against it
+    "fused_extval_candidates_tiled",  # the row-tiled address-table variant (10.9 ms against 7.3 for the staged default at 100000 x 125 x 6); rejected, kept not default
+}
 
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
 #: re-export) and covered by tests of its own.
@@ -740,6 +746,9 @@ _KEPT_TEST_REFERENCES = {
     "_ordinal_pattern_ids_numpy",  # the numpy form of ordinal_pattern_ids, its reference in test_ordinal_pattern_fast_paths_equal
     "_operand_uplift_null_bar_reference",  # the serial reference of operand_uplift_null_bar (a fresh generator and a Python loop per call), kept for the equivalence test test_operand_uplift_null_bar_bank
     "_oof_gather_into_kernel",  # the elementwise kernel that writes the cast OOF gather into a caller-owned output in one launch; exercised by test_binagg_multi_gather and listed in the offline elementwise sources
+    "kernel_staged",  # the staged external-value candidate kernel's factory for the register-pressure registry (test_cuda_kernel_register_pressure); production launches it through fused_extval_candidates_staged
+    "kernel_flagged_small_classes",  # the int8-label instance of the flagged discrete-target KSG kernel, a registry factory like kernel_small_classes (production calls kernel_flagged with int8 labels)
+    "kernel_flagged_skip_small_classes",  # the int8-label instance of the KSG tie-skip kernel, a registry factory like kernel_flagged_small_classes (production calls kernel_flagged_skip with int8 labels)
     "kernel_small_classes",  # the int8-label instance of the discrete-target KSG kernel, a factory of its own because the register-pressure registry compiles one entry per factory (test_cuda_kernel_register_pressure)
 }
 
@@ -748,6 +757,7 @@ _KEPT_TEST_REFERENCES = {
 _KEPT_OPTIN_VARIANTS = {
     "fold_cell_moments_deterministic",  # the deterministic cell-moments kernel (no atomic accumulation), opt-in; test_cell_moments_deterministic
     "masked_cell_moments_deterministic",  # same, masked variant
+    "clear_blocked_sample_hashes",  # the fit-end release of the blocked-sample hash set of the unified FE gate; it IS called at the fit end, by NAME through the string registry _fit_scoped_release._RELEASERS, which this check cannot follow
     "clear_label_bits_cache",  # the fit-end release of the packed label blocks of the max-null kernel; it IS called at the fit end, by NAME through the string registry _fit_scoped_release._RELEASERS, which this check cannot follow; test_gpu_resource_audit_c
     "_extra_basis_peak_bytes",  # the host-byte estimate of the extra-basis family, built for a host-budget reservation that was rejected (2026-11-21, see the comment above the family)
     "reserves_host_block_budget",  # the decorator form of the host block budget; the reservation on the extra-basis family was rejected, the decorator stays tested (test_host_block_budget)

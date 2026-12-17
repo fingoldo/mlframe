@@ -675,7 +675,8 @@ def _replay_engineered_continuous(_post_recipes, _post_eng_cont, _post_cols, _po
                 logger.debug("mrmr: post-selection engineered-continuous coercion failed for %r: %r", _enm, e, exc_info=True)
                 continue
         if _enm not in _post_cols and _enm in _post_eng_cont:
-            _post_extra_cols.append(_post_qbin(np.asarray(_post_eng_cont[_enm], dtype=_crit_np_dtype()), nbins=10))
+            # host codes of a host column for the host data matrix: binned on the host (the device binner would upload the column and copy the codes straight back)
+            _post_extra_cols.append(_post_qbin(np.asarray(_post_eng_cont[_enm], dtype=_crit_np_dtype()), nbins=10, host_only=True))
             _post_cols.append(_enm)
 
 

@@ -684,7 +684,7 @@ repos:
   # runnable via `pre-commit run mypy-full-manual --hook-stage manual` for a quick changed-files-
   # only check without paying the whole-project scan) rather than deleting the hook entirely.
   - repo: https://github.com/fingoldo/py-ci-shared
-    rev: 5601d414e0c919a6a25ffde050eee9a7882b265a  # v1.23.24  # pragma: allowlist secret
+    rev: cbdced1afe76a38bd62102587b139978565609ab  # v1.23.25  # pragma: allowlist secret
     hooks:
       - id: mypy-full-manual
         pass_filenames: true

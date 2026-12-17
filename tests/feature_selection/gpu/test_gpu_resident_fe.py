@@ -283,7 +283,8 @@ def test_grand_fused_pair_mi_bit_identical_to_cpu():
     assert int(np.argmax(gf)) == int(np.argmax(ref))
 
 
-def test_grand_fusion_fused_bit_identical_to_nonfused():
+@pytest.mark.parametrize("relaxed", ["0", "1"])
+def test_grand_fusion_fused_bit_identical_to_nonfused(relaxed, monkeypatch):
     """GRAND FUSION (never materialise (n,K)): the fully-fused histogram path must produce the SAME noise-gated MI as the non-fused grand_fused_pair_mi (same
     percentile edges -> same codes -> same counts), so the FE selection is preserved while the (n,K) float/codes/disc/d_base are eliminated.
 
@@ -296,12 +297,18 @@ def test_grand_fusion_fused_bit_identical_to_nonfused():
     regression: with ``use_su=True`` (which the resident kernel does not support, so it still takes the
     old CPU-bit-exact route unchanged) maxdiff is 0.0 exactly. This mirrors the project's documented FE/ MRMR exception (selection-equivalence, not bit-identical
     MI, is the bar for GPU-resident entropy reduction -- see e.g. ``_pairs_dispatch.py``'s resident gate, verified maxdiff ~1e-18 there). Argmax match is still
-    required (selection-bearing)."""
+    required (selection-bearing).
+
+    CRIT DTYPE (2026-12-16): under the default ``MLFRAME_CRIT_DTYPE_RELAXED`` the non-fused leg returns its MI in float32 (the crit dtype; every value is a float32 number), while the fused kernel
+    returns double, so the two differ by the float32 rounding of the output (measured 5.4e-8 relative, argmax equal). Strict (``=0``) keeps the 1e-9 bar (measured 2.8e-14). Both modes are run.
+    """
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import (
         grand_fused_pair_mi,
         grand_fused_pair_mi_fused,
     )
+
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", relaxed)
 
     rng = np.random.default_rng(1)
     n = 40_000
@@ -326,7 +333,13 @@ def test_grand_fusion_fused_bit_identical_to_nonfused():
             _os.environ["MLFRAME_FE_GPU_GRAND_FUSION"] = prev
     _, fused = grand_fused_pair_mi_fused(a, b, yc, yc, fy, nbins=20, npermutations=25)
 
-    np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
+    fused, nonfused = np.asarray(fused, dtype=np.float64), np.asarray(nonfused, dtype=np.float64)
+    if relaxed == "1":
+        # the non-fused MI is in the float32 crit dtype: each value is a float32 number, and the fused double values round to within one float32 step of it
+        np.testing.assert_array_equal(nonfused, nonfused.astype(np.float32).astype(np.float64))
+        np.testing.assert_allclose(fused, nonfused, rtol=2.0 * np.finfo(np.float32).eps, atol=1e-12)
+    else:
+        np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
     assert int(np.argmax(fused)) == int(np.argmax(nonfused))
 
 
@@ -604,24 +617,36 @@ def test_radix_f64_v3_compaction_bit_identical_to_v2(monkeypatch):
     assert np.array_equal(e3, e2, equal_nan=True), "v3 compaction edges diverge from v2"
 
 
-def test_radix_f32_bsearch_variant_bit_identical_to_linear(monkeypatch):
-    """LEVER C: the binary-search window-match f32 radix-select variant (radix_select_f32_bsearch) must produce codes BIT-IDENTICAL (maxdiff 0) to the base linear-scan
-    radix_select_f32 -- it only replaces HOW each row finds its rank window (linear scan -> branchless binary search over the sorted active-window prefixes), not
-    the order statistics. Stresses the ties/duplicates edge case (binary search must exact-match a window prefix, not lower_bound onto a wrong slot) and all-equal
-    columns alongside heavy-tailed data. Both variants run via the radix edges path (MLFRAME_FE_GPU_RADIX_EDGES=1)."""
+def test_radix_f32_variants_bit_identical_to_linear(monkeypatch):
+    """Every f32 radix-select variant (``bsearch``: binary-search window match; ``v3``: per-rank parallel scan; ``v5``: the compaction kernel) produces codes
+    BIT-IDENTICAL (maxdiff 0) to the base linear-scan ``radix_select_f32``: they change how a row finds its rank window or how many rows a pass reads, not the order
+    statistics. Stresses ties/duplicates (a window prefix must match exactly) and all-equal columns alongside heavy-tailed data, on the radix edges path
+    (MLFRAME_FE_GPU_RADIX_EDGES=1). The override is set on the owning module ``_gpu_resident_select_kernels`` (a re-export alias would never reach the launch), and a spy
+    asserts the compaction launch runs for ``v5`` only."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters import _gpu_resident_select as S
+    from mlframe.feature_selection.filters import _gpu_resident_select_kernels as SK
 
     monkeypatch.setenv("MLFRAME_FE_GPU_RADIX_EDGES", "1")
     rng = np.random.default_rng(11)
+    compaction_runs: list = []
+    real_v4 = S._launch_radix_f32_v4
+
+    def spy_v4(*a, **k):
+        """Record that the compaction kernel launched."""
+        ok = real_v4(*a, **k)
+        compaction_runs.append(ok)
+        return ok
+
+    monkeypatch.setattr(S, "_launch_radix_f32_v4", spy_v4)
 
     def _codes(cand, variant):
-        """Helper that codes."""
-        S._RADIX_F32_VARIANT_OVERRIDE = variant
-        try:
-            return S._gpu_resident_discretize_codes(cand, 20)
-        finally:
-            S._RADIX_F32_VARIANT_OVERRIDE = None
+        """Codes of ``cand`` with the f32 select forced to ``variant``; asserts whether the compaction kernel ran."""
+        compaction_runs.clear()
+        monkeypatch.setattr(SK, "_RADIX_F32_VARIANT_OVERRIDE", variant)
+        out = S._gpu_resident_discretize_codes(cand, 20)
+        assert any(compaction_runs) == (variant == "v5"), (variant, compaction_runs)
+        return out
 
     for n, K in ((10_000, 257), (100_000, 96), (40_000, 1)):
         for kind in ("heavy", "uniform", "ties", "allequal"):
@@ -636,10 +661,28 @@ def test_radix_f32_bsearch_variant_bit_identical_to_linear(monkeypatch):
                 if K > 1:
                     base[:, ::3] = 1.0  # mix all-equal + two-valued columns
             cand = cp.ascontiguousarray(cp.asarray(base))
-            cl = _codes(cand, "linear")
-            cb = _codes(cand, "bsearch")
-            md = int(cp.abs(cl.astype(cp.int64) - cb.astype(cp.int64)).max())
-            assert md == 0, f"n={n} K={K} {kind} bsearch vs linear radix code maxdiff={md}"
+            cl = _codes(cand, "linear").astype(cp.int64)
+            for variant in ("bsearch", "v3", "v5"):
+                md = int(cp.abs(cl - _codes(cand, variant).astype(cp.int64)).max())
+                assert md == 0, f"n={n} K={K} {kind} {variant} vs linear radix code maxdiff={md}"
+
+
+def test_order_statistics_route_runs_the_compaction_kernel_by_default(monkeypatch):
+    """``radix_order_statistics`` (the median and quantile route of the fit) launches the per-host variant through ``launch_radix_f32_select``: with no override and no
+    cache entry it is the compaction kernel, and its order statistics are a column sort's."""
+    cp = _require_gpu()
+    from mlframe.feature_selection.filters import _gpu_resident_radix_ktc as RK
+    from mlframe.feature_selection.filters import _gpu_resident_select as S
+
+    monkeypatch.setattr(RK, "_RADIX_F32_VARIANT_SPEC", None)
+    ran: list = []
+    real_v4 = S._launch_radix_f32_v4
+    monkeypatch.setattr(S, "_launch_radix_f32_v4", lambda *a, **k: ran.append(real_v4(*a, **k)) or ran[-1])
+    x = np.random.default_rng(3).standard_normal((30_001, 17)).astype(np.float32)
+    ranks = [0, 7, 15_000, 30_000]
+    got = cp.asnumpy(S.radix_order_statistics(cp.asarray(x), ranks))
+    assert ran == [True]
+    assert np.array_equal(got, np.sort(x, axis=0)[ranks])
 
 
 def test_gpu_pairs_fe_mi_matches_cpu_dispatch_analytic(monkeypatch):

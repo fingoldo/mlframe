@@ -29,6 +29,7 @@ _REDUCTION_ARGS = ("in_params", "out_params", "map_expr", "reduce_expr", "post_m
 # "<path under mlframe>::<enclosing function>#<index of the call in that function>" -> the local-name environments its argument expressions are evaluated under.
 _DTYPES = [{"key": "float32", "ctype": "float"}, {"key": "float64", "ctype": "double"}]
 _TEMPLATED: dict = {
+    "feature_selection/filters/_ksg_cd_gpu.py::_decode_kernel#0": [{"ctype": "int", "cname": "int"}, {"ctype": "signed char", "cname": "signed_char"}],
     "feature_selection/filters/_binned_numeric_agg_resident.py::_oof_gather_into_kernel#0": _DTYPES,
     "feature_selection/filters/_orthogonal_univariate_fe/_gpu_resident_cross_basis.py::_fused_leg_products#0": [
         {"dt": "float32", "ctype": "float"},
@@ -44,6 +45,7 @@ _TEMPLATED: dict = {
         {"ctype": "short", "cname": "short"},
     ],
     "feature_selection/filters/_resident_bincount.py::_exact_kernels#0": [{}],
+    "feature_selection/filters/_qbin_codes_fused_gpu.py::_search_kernel#0": [{}],
     "feature_selection/filters/_resident_bincount.py::_exact_kernels#1": [{}],
     "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#0": [
         {"out_ctype": "float", "decl": "float32"},

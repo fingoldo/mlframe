@@ -16,6 +16,9 @@ from dataclasses import dataclass, field
 
 #: Times are compared to this tolerance (seconds) when a plan is validated.
 EPS = 1e-6
+#: Two intervals overlap when they share more than this many seconds. The list scheduler and the validator both use it: a stage shorter than ``EPS`` is real (sub-microsecond
+#: stages occur on small fits), and a scheduler that ignored such a stage placed a second holder of the same resource beside it, so the validator rejected the plan.
+OVERLAP_TOL = 1e-9
 
 
 @dataclass(frozen=True)
