@@ -157,7 +157,7 @@ def test_biz_val_mrmr_respects_runtime_budget_and_yields_usable_partial(_warm_nu
     assert _n_selected(sel) >= 1, "partial fit must expose a non-empty support_"
     Xt = sel.transform(df)
     assert Xt.shape[0] == df.shape[0], "transform must round-trip the same row count"
-    assert Xt.shape[1] == _n_selected(sel), "transform width must match support_ size"
+    assert Xt.shape[1] == len(sel.get_feature_names_out()), "transform width must match the output names (raw support, then engineered)"
 
 
 # ---------------------------------------------------------------------------
@@ -308,4 +308,4 @@ def test_biz_val_runtime_budget_fast_representative():
     assert _n_selected(sel) >= 1, "fast-rep partial fit must expose a non-empty support_"
     Xt = sel.transform(df)
     assert Xt.shape[0] == df.shape[0]
-    assert Xt.shape[1] == _n_selected(sel)
+    assert Xt.shape[1] == len(sel.get_feature_names_out())  # transform() appends the engineered features after the raw support
