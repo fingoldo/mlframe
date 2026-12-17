@@ -144,6 +144,75 @@ extern "C" __global__ void ksg_psi_m_sums_flagged(const {REAL}* __restrict__ xs,
         done[col] = 0u;  // ready for the next launch on this buffer
     }
 }
+// The equal neighbours (x[j] == x[j + 1]) of every column, and a non-finite value as 2^50 of them, added into col_ties[col] (zero on entry; the skip kernel's finishing block zeroes it again): the count
+// ksg_psi_m_sums_flagged forms in its own pass, ahead of it, so the psi walks of a column that is redone at 64 bits anyway can be left out.
+extern "C" __global__ void ksg_column_ties(const {REAL}* __restrict__ xs, const long long nk, unsigned long long* __restrict__ col_ties) {
+    __shared__ unsigned long long red[256];
+    const int col = blockIdx.y;
+    const {REAL}* x = xs + (long long)col * nk;
+    unsigned long long ties = 0;
+    bool bad = false;
+    for (long long j = (long long)blockIdx.x * blockDim.x + threadIdx.x; j < nk; j += (long long)gridDim.x * blockDim.x) {
+        const {REAL} v = x[j];
+        ties += (j + 1 < nk && x[j + 1] == v);
+        bad |= !isfinite(v);
+    }
+    const bool any_bad = __syncthreads_or(bad);
+    red[threadIdx.x] = ties + ((any_bad && threadIdx.x == 0) ? (1ULL << 50) : 0ULL);
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+        if (threadIdx.x < s) red[threadIdx.x] += red[threadIdx.x + s];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0 && red[0]) atomicAdd(&col_ties[col], red[0]);
+}
+// ksg_psi_m_sums_flagged with the column's tie count taken from ksg_column_ties: a column over tie_bound (or with a non-finite value) gets its flag without its psi walks, which on a column
+// of long runs of equal values cost about 2 ms each at 30000 rows and whose sum the caller discards (it scores the column again at 64 bits). Every other column runs the loop
+// of ksg_psi_m_sums (no tie or finite test in it: the pre-pass counted them), the same per-block tree and the same finishing block: the same sums. The finishing block zeroes
+// col_ties[col] for the next launch.
+extern "C" __global__ void ksg_psi_m_sums_flagged_skip(const {REAL}* __restrict__ xs, const {CT}* __restrict__ ds, const long long nk, const int* __restrict__ counts,
+                                                       const int nn, const {ACC}* __restrict__ psi, {ACC}* partial, unsigned int* done,
+                                                       const long long tie_bound, unsigned long long* col_ties, {ACC}* __restrict__ sums_out, {ACC}* __restrict__ flags_out) {
+    __shared__ {ACC} red[256];
+    __shared__ bool s_last;
+    const int col = blockIdx.y;
+    const bool skip = col_ties[col] > (unsigned long long)tie_bound;
+    const {REAL}* x = xs + (long long)col * nk;
+    const {CT}* d = ds + (long long)col * nk;
+    {ACC} acc = 0.0;
+    if (!skip) {
+        for (long long j = (long long)blockIdx.x * blockDim.x + threadIdx.x; j < nk; j += (long long)gridDim.x * blockDim.x) {
+            acc += psi_m_of_row(x, d, nk, j, counts, nn, psi);
+        }
+    }
+    red[threadIdx.x] = acc;
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+        if (threadIdx.x < s) red[threadIdx.x] += red[threadIdx.x + s];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        partial[(long long)col * gridDim.x + blockIdx.x] = red[0];
+        __threadfence();  // the partial is visible device-wide before the counter says so
+        s_last = atomicAdd(&done[col], 1u) == gridDim.x - 1;
+    }
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();
+    const volatile {ACC}* vp = partial + (long long)col * gridDim.x;  // volatile: the other blocks' partials, not a stale cached line
+    red[threadIdx.x] = threadIdx.x < gridDim.x ? vp[threadIdx.x] : 0.0;
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {  // the tree of ksg_psi_m_sums_flagged: the sum does not depend on the finishing order
+        if (threadIdx.x < s) red[threadIdx.x] += red[threadIdx.x + s];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        sums_out[col] = red[0];
+        flags_out[col] = skip ? 1.0 : 0.0;
+        done[col] = 0u;
+        col_ties[col] = 0ULL;  // every block read it before it counted in (done): ready for the next launch
+    }
+}
 """
 
 # {CT} is the type of the class labels of the sorted rows: ``int`` (the original) or ``signed char`` (1 byte per row instead of 4: the neighbour walks compare a label per step, and the labels are the second
@@ -183,6 +252,50 @@ def kernel_flagged_small_classes(cp: Any, real: Any = np.float64) -> Any:  # Int
     return kernel_flagged(cp, real, np.int8)
 
 
+def kernel_column_ties(cp: Any, real: Any = np.float32, classes: Any = np.int32) -> Any:
+    """``ksg_column_ties`` (the equal neighbours and the non-finite verdict of every sorted column, added into the scratch's per-column counters) for the column type ``real``; registry factory."""
+    module = _MODULES.get((np.dtype(real), np.dtype(classes)))
+    if module is None:
+        raise ValueError("ksg_column_ties is instantiated for float32 / double-precision columns only")
+    return module.get(cp).get_function("ksg_column_ties")
+
+
+def kernel_flagged_skip(cp: Any, real: Any = np.float32, classes: Any = np.int32) -> Any:
+    """``ksg_psi_m_sums_flagged_skip``: :func:`kernel_flagged` that leaves out the psi walks of a column :func:`kernel_column_ties` already found over the tie bound (its sum is 0, its flag 1;
+    the callers score every flagged float32 column again in double precision and drop the float32 sum). The default of :func:`_block_sums_device` for float32 blocks; the counts come from
+    :func:`kernel_column_ties`, so the walks loop has no tie or finite test of its own.
+
+    GTX 1050 Ti (59 to 81 C, 1683 to 1733 MHz), interleaved medians of a whole ``_block_sums_device`` call, int8 labels, 3 neighbours: 151 x 15000 tie-free 9.32 ms against 9.39 for
+    ``ksg_psi_m_sums_flagged``; 151 x 15000 with 45 tied columns 8.23 against 54.54; 115 x 30000 with 34 tied 12.77 against 149.77; every column tied 7.85 against 476.84. Identical flags,
+    bit-equal sums of the unflagged columns. nvprof (tie-free 151 x 15000): the skip kernel 4.76 ms like the flagged one, occupancy 0.99, IPC 2.28 (2.23), warp execution efficiency 47
+    percent and 35 percent memory-dependency stalls from the class-dependent walks, as before; the pre-pass 0.14 ms, occupancy 0.97, load efficiency 89 percent, 63 GB/s. A first version
+    that kept the per-row tie count in the walks loop ran 5.31 ms on the same block.
+
+    Tried and not kept (bit-identical, slower): staging a tile of each column's sorted values and labels in shared memory for the walks: 3.87 ms against 3.49 for a 100 x 15000 block, and
+    101 ms against 68 for the tied columns, whose walks leave any tile."""
+    module = _MODULES.get((np.dtype(real), np.dtype(classes)))
+    if module is None:
+        raise ValueError("ksg_psi_m_sums_flagged_skip is instantiated for float32 / double-precision columns and int32 / int8 class labels only")
+    return module.get(cp).get_function("ksg_psi_m_sums_flagged_skip")
+
+
+def kernel_flagged_skip_small_classes(cp: Any, real: Any = np.float32) -> Any:
+    """The ``int8``-label instance of :func:`kernel_flagged_skip` (the register-pressure registry compiles one entry per factory)."""
+    return kernel_flagged_skip(cp, real, np.int8)
+
+
+def _tie_skip_on() -> bool:
+    """Whether a float32 block counts its columns' ties first and skips the psi walks of the columns it will redo in double precision (default), or runs every column through
+    ``ksg_psi_m_sums_flagged`` (``MLFRAME_KSG_TIE_SKIP=0``)."""
+    import os
+
+    return os.environ.get("MLFRAME_KSG_TIE_SKIP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+#: Blocks a column of the tie pre-pass: a read of the sorted column and one comparison a row (30000 rows: about 15 rows a thread).
+_TIE_BLOCKS_PER_COLUMN = 8
+
+
 class _SumsScratch:
     """The reusable buffers of :func:`kernel_flagged` for blocks of up to ``width`` columns: the per-block psi sums and tie counts, and the per-column finish counters (zeroed here once; the
     kernel's last block of a column resets its counter)."""
@@ -191,6 +304,7 @@ class _SumsScratch:
         self.partial = cp.empty((width, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: the double-precision partial sums of the kernel
         self.ties = cp.empty((width, _BLOCKS_PER_COLUMN), dtype=cp.int64)
         self.done = cp.zeros(width, dtype=cp.uint32)
+        self.col_ties = cp.zeros(width, dtype=cp.uint64)  # the tie pre-pass adds into it, the skip kernel's finishing block of a column zeroes it again
 
 
 def kernel_small_classes(cp: Any, real: Any = np.float64) -> Any:  # Intentional float64: selectable double-precision variant of the kernel
@@ -310,10 +424,23 @@ def _block_sums_device(
     if sums_out is None or flags_out is None:
         both = cp.empty(2 * width, dtype=cp.float64)  # Intentional float64: the double sums and the flags they carry
         sums_out, flags_out = both[:width], both[width:]
+    bound = np.int64(_tie_pair_bound(n_kept))
+    if xs.dtype == np.float32 and _tie_skip_on():
+        # the tie count first, so the columns float32 cannot hold (redone in double precision by every caller) skip their psi walks: about 2 ms a tied column of 30000 rows.
+        # A stale counter (a launch refused between the two kernels) can only flag a clean column, which is then redone: never a wrong sum.
+        kernel_column_ties(cp, np.float32, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ red[256]` reduction buffer
+            (_TIE_BLOCKS_PER_COLUMN, width), (_THREADS,), (xs, np.int64(n_kept), partial_buf.col_ties)
+        )
+        kernel_flagged_skip(cp, np.float32, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
+            (_BLOCKS_PER_COLUMN, width),
+            (_THREADS,),
+            (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial_buf.partial, partial_buf.done, bound, partial_buf.col_ties, sums_out, flags_out),
+        )
+        return sums_out, flags_out
     kernel_flagged(cp, xs.dtype.type, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
         (_BLOCKS_PER_COLUMN, width),
         (_THREADS,),
-        (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial_buf.partial, partial_buf.ties, partial_buf.done, np.int64(_tie_pair_bound(n_kept)), sums_out, flags_out),
+        (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial_buf.partial, partial_buf.ties, partial_buf.done, bound, sums_out, flags_out),
     )
     return sums_out, (flags_out if xs.dtype == np.float32 else None)
 

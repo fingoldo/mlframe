@@ -890,6 +890,21 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_flagged_small_classes",
         ("float32", "float64"),
     ),
+    "ksg_cd_gpu.ksg_column_ties": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_column_ties",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_skip": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_skip",
+        ("float32", "float64"),
+    ),
+    "ksg_cd_gpu.ksg_psi_m_sums_flagged_skip_i8": (
+        "mlframe.feature_selection.filters._ksg_cd_gpu",
+        "kernel_flagged_skip_small_classes",
+        ("float32", "float64"),
+    ),
     "meta_fingerprint_gpu.column_moments_blocks": (
         "mlframe.feature_selection.filters._meta_fingerprint_gpu",
         "kernel",

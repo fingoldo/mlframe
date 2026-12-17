@@ -361,11 +361,12 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS` | — | [src/mlframe/training/reporting/_reporting_regression/__init__.py](../src/mlframe/training/reporting/_reporting_regression/__init__.py#L323) |
 | `MLFRAME_KERNEL_TUNER_MODULES` | — | [src/mlframe/system/kernel_tuning_cache/_discovery.py](../src/mlframe/system/kernel_tuning_cache/_discovery.py#L92) |
 | `MLFRAME_KFOLD_OOF_MI_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py](../src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py#L37) |
-| `MLFRAME_KSG_F32` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L215) |
+| `MLFRAME_KSG_F32` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L329) |
 | `MLFRAME_KSG_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cc_fast.py](../src/mlframe/feature_selection/filters/_ksg_cc_fast.py#L195) |
 | `MLFRAME_KSG_GPU_DTYPE` | `''` | [src/mlframe/feature_selection/filters/_ksg_cc_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cc_gpu.py#L122) |
 | `MLFRAME_KSG_GPU_N` | `50000` | [src/mlframe/feature_selection/filters/_ksg.py](../src/mlframe/feature_selection/filters/_ksg.py#L57) |
-| `MLFRAME_KSG_I8` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L205) |
+| `MLFRAME_KSG_I8` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L319) |
+| `MLFRAME_KSG_TIE_SKIP` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L292) |
 | `MLFRAME_KTC_ONLINE_LEARN` | `''` | [src/mlframe/feature_selection/_benchmarks/kernel_tuning_cache/dispatch.py](../src/mlframe/feature_selection/_benchmarks/kernel_tuning_cache/dispatch.py#L153) |
 | `MLFRAME_LEG_CODES_BITS` | `'1'` | [src/mlframe/feature_selection/filters/_wavelet_legs_fused_gpu.py](../src/mlframe/feature_selection/filters/_wavelet_legs_fused_gpu.py#L169) |
 | `MLFRAME_LGB_CACHE_DISABLE` | — | [src/mlframe/training/_lgb_shim_helpers.py](../src/mlframe/training/_lgb_shim_helpers.py#L200) |
@@ -456,7 +457,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_PLOTLY_JS` | — | [src/mlframe/reporting/renderers/plotly.py](../src/mlframe/reporting/renderers/plotly.py#L134) |
 | `MLFRAME_PLOT_FORMAT_SUBFOLDERS` | — | [src/mlframe/reporting/renderers/save.py](../src/mlframe/reporting/renderers/save.py#L79) |
 | `MLFRAME_PLOT_INLINE_DISPLAY` | — | [src/mlframe/reporting/renderers/save.py](../src/mlframe/reporting/renderers/save.py#L195) |
-| `MLFRAME_POINTWISE_WORKSPACE` | `'1'` | [src/mlframe/feature_selection/filters/_pointwise_mi_gpu.py](../src/mlframe/feature_selection/filters/_pointwise_mi_gpu.py#L199) |
+| `MLFRAME_POINTWISE_WORKSPACE` | `'1'` | [src/mlframe/feature_selection/filters/_pointwise_mi_gpu.py](../src/mlframe/feature_selection/filters/_pointwise_mi_gpu.py#L197) |
 | `MLFRAME_POLYEVAL_BACKEND` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/__init__.py](../src/mlframe/feature_selection/filters/hermite_fe/__init__.py#L392) |
 | `MLFRAME_POLYEVAL_CUDA_THRESHOLD` | `500000` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py#L24) |
 | `MLFRAME_POLYEVAL_ORACLE` | `'0'` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py#L75) |

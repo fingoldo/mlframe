@@ -44,12 +44,15 @@ def _chained(xd, t, nn):
     return cp.asnumpy(partial.sum(axis=1)), None if redo is None else cp.asnumpy(redo)
 
 
+@pytest.mark.parametrize("skip", ["1", "0"])
 @pytest.mark.parametrize("i8", ["1", "0"])
 @pytest.mark.parametrize("real", [np.float32, np.float64])
 @pytest.mark.parametrize("n,width", [(500, 3), (6000, 5), (40000, 2)])
-def test_sums_and_flags_equal_the_chained_route(monkeypatch, i8, real, n, width):
-    """Sums to 1e-12 and identical flags for tied, non-finite and clean float32 columns, double columns, int8 and int32 labels; the scratch reused for a second block gives the same."""
+def test_sums_and_flags_equal_the_chained_route(monkeypatch, skip, i8, real, n, width):
+    """Identical flags for tied, non-finite and clean float32 columns, double columns, int8 and int32 labels, and sums to 1e-12 for every column the callers keep: with the tie skip a
+    flagged float32 column's sum is 0 (every caller scores it again in double precision); the scratch reused for a second block gives the same and leaves its counters zero."""
     monkeypatch.setenv("MLFRAME_KSG_I8", i8)
+    monkeypatch.setenv("MLFRAME_KSG_TIE_SKIP", skip)
     X, t = _inputs(n, width, 4, n + width, ties_in=(0,), nan_in=(width - 1,) if width > 2 else ())
     if real is np.float64:
         X = np.where(np.isfinite(X), X, 0.0)  # the double pass scores finite columns
@@ -58,18 +61,25 @@ def test_sums_and_flags_equal_the_chained_route(monkeypatch, i8, real, n, width)
     scratch = gpu._SumsScratch(cp, width + 2)
     for _ in range(2):  # the second launch on the same buffers: the finish counters were reset by the first
         sums, flags = gpu._block_sums_device(cp, xd.copy(), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, 3, scratch)
-        finite = np.isfinite(want_sums)
-        np.testing.assert_allclose(cp.asnumpy(sums)[finite], want_sums[finite], rtol=1e-12)
+        got = cp.asnumpy(sums)
+        kept = np.isfinite(want_sums)
         if real is np.float32:
             np.testing.assert_array_equal(cp.asnumpy(flags) > 0.5, want_flags)
             assert bool(want_flags[0])  # the tied column is flagged
+            if skip == "1":
+                kept &= ~want_flags
+                np.testing.assert_array_equal(got[want_flags], 0.0)  # its psi walks were left out
         else:
             assert flags is None
-        assert int(scratch.done.sum()) == 0
+        assert kept.any()
+        np.testing.assert_allclose(got[kept], want_sums[kept], rtol=1e-12)
+        assert int(scratch.done.sum()) == 0 and int(scratch.col_ties.sum()) == 0
 
 
-def test_sums_and_flags_land_in_the_given_buffers(monkeypatch):
+@pytest.mark.parametrize("skip", ["1", "0"])
+def test_sums_and_flags_land_in_the_given_buffers(monkeypatch, skip):
     """With ``sums_out`` / ``flags_out`` the kernel writes in place (the host loop's one read-back buffer), and no cupy finite test runs after it."""
+    monkeypatch.setenv("MLFRAME_KSG_TIE_SKIP", skip)
     X, t = _inputs(3000, 4, 3, 7, ties_in=(1,))
     xd = cp.asarray(np.ascontiguousarray(X.T, dtype=np.float32))
     want_sums, want_flags = _chained(xd.copy(), t, 3)
@@ -77,7 +87,35 @@ def test_sums_and_flags_land_in_the_given_buffers(monkeypatch):
     monkeypatch.setattr(cp, "isfinite", lambda *a, **k: pytest.fail("finite test ran"))
     sums, flags = gpu._block_sums_device(cp, xd, t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, 3, gpu._SumsScratch(cp, 4), sums_out=buf[6:10], flags_out=buf[1:5])
     host = cp.asnumpy(buf)
-    np.testing.assert_allclose(host[6:10], want_sums, rtol=1e-12)
     np.testing.assert_array_equal(host[1:5] > 0.5, want_flags)
+    kept = ~want_flags if skip == "1" else np.ones(4, dtype=bool)
+    np.testing.assert_allclose(host[6:10][kept], want_sums[kept], rtol=1e-12)
     assert host[0] == -1.0 and host[5] == -1.0
     assert sums.data.ptr == buf[6:].data.ptr and flags.data.ptr == buf[1:].data.ptr
+
+
+@pytest.mark.parametrize("skip,want", [("1", ["kernel_column_ties", "kernel_flagged_skip"]), ("0", ["kernel_flagged"])])
+def test_the_tie_skip_route_runs_by_default_on_float32_blocks(monkeypatch, skip, want):
+    """A float32 block runs the tie pre-pass and the skip kernel (default), or the one flagged kernel with ``MLFRAME_KSG_TIE_SKIP=0``; a double block always the flagged kernel."""
+    monkeypatch.setenv("MLFRAME_KSG_TIE_SKIP", skip)
+    ran = []
+    real = {name: getattr(gpu, name) for name in ("kernel_flagged", "kernel_column_ties", "kernel_flagged_skip")}
+
+    def spy_for(name):
+        """A stand-in for factory ``name`` that records the name and returns the real factory's kernel."""
+
+        def spy(*a, **k):
+            """The factory's kernel, the factory's name recorded."""
+            ran.append(name)
+            return real[name](*a, **k)
+
+        return spy
+
+    for name in real:
+        monkeypatch.setattr(gpu, name, spy_for(name))
+    X, t = _inputs(2000, 3, 3, 11, ties_in=(0,))
+    for dtype, expected in ((np.float32, want), (np.float64, ["kernel_flagged"])):
+        ran.clear()
+        xd = cp.asarray(np.ascontiguousarray(X.T, dtype=dtype))
+        gpu._block_sums_device(cp, xd, t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, 3, gpu._SumsScratch(cp, 3))
+        assert ran == expected
