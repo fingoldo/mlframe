@@ -50,7 +50,7 @@ def _bounded_of(a: np.ndarray, min_finite: int, max_range: float, max_range_in_s
     rng = hi - lo
     if sd <= 0.0 or not np.isfinite(rng) or rng > max_range:
         return False
-    return rng / sd <= max_range_in_sd
+    return bool(rng / sd <= max_range_in_sd)
 
 
 @njit(nogil=True, cache=True, parallel=True)

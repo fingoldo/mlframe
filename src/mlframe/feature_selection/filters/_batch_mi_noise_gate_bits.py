@@ -537,7 +537,7 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         if memo_key is not None:
             hit = _gate_memo_get(memo_key, observed_key is not None)
             if hit is not None:
-                if observed_key is not None:
+                if observed_key is not None and hit[1] is not None:  # need_observed: a hit then always carries the observed vector
                     remember_observed(d_disc, observed_key, hit[1])
                 return hit[0]
         mod = _pack_module(cp, cap, n_y, _C_TYPES[codes.dtype])

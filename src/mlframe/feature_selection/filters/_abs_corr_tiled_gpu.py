@@ -92,7 +92,7 @@ def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float, *, rows_per
         mu = mu.astype(cand.dtype)
     module = _MODULES_BY_REAL[("float" if cand.dtype.itemsize == 4 else "double", "float" if mu.dtype.itemsize == 4 else "double")].get(cp)
     module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(rows), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
-    syy_dev = syy if (hasattr(syy, "dtype") and syy.dtype == cp.float64) else cp.asarray(syy, dtype=cp.float64)  # Intentional float64: the finish reads a double target square-sum
+    syy_dev: Any = syy if (hasattr(syy, "dtype") and syy.dtype == cp.float64) else cp.asarray(syy, dtype=cp.float64)  # Intentional float64: the finish reads a double target square-sum
     if _chunk_finish_on():
         # one launch: each output column folds its chunk partials in chunk order and applies the |corr| and degenerate rule of the host form
         return _chunk_finish_kernel(cp)(part, syy_dev.reshape(1), np.int64(chunks), np.int64(m), size=m)

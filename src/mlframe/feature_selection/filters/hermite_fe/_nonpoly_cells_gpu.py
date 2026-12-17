@@ -303,7 +303,7 @@ def _col_moments(cp: Any, Mc: Any) -> tuple:
     try:
         from .._column_moments_fused_gpu import column_moments
 
-        return memoised("column_moments", Mc, lambda: column_moments(cp, Mc))  # shared with the basis module inside a routing sweep's operand_scope
+        return tuple(memoised("column_moments", Mc, lambda: column_moments(cp, Mc)))  # shared with the basis module inside a routing sweep's operand_scope
     except Exception as _silent_exc:
         logger.warning("_nonpoly_cells_gpu.py: fused column moments failed (%r); the cupy reductions are used", _silent_exc)
         Mf = Mc.astype(cp.float64)  # Intentional float64: the fallback statistics are taken in double
@@ -407,7 +407,7 @@ def _column_stats_kernel(cp: Any) -> Any:
 
 def _column_stats(cp: Any, basis: str, a: Any, b: Any, c: Any = None, k1: float = 0.0, k2: float = 0.0) -> tuple:
     """``(first, second, deg)`` double / double / bool vectors of :func:`_column_stats_kernel` for ``basis`` (``c`` defaults to ``a`` for the two-input bases)."""
-    return _column_stats_kernel(cp)(a, b, a if c is None else c, float(k1), float(k2), np.int32(_STATS_MODE[basis]))
+    return tuple(_column_stats_kernel(cp)(a, b, a if c is None else c, float(k1), float(k2), np.int32(_STATS_MODE[basis])))
 _DEGREE_TABLES: dict = {}
 _DEGREE_TABLES_LOCK = threading.Lock()
 

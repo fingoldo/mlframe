@@ -158,7 +158,7 @@ def _blocked_host_codes(cp, pa, param_b_list, ops, n: int, n_ops: int, nbins: in
     if block < 1:
         return None
     out = np.empty((n, n_ext * n_ops), dtype=cd)
-    failed = []
+    failed: list[Any] = []
 
     def work(lo: int, hi: int) -> None:
         """Make, bin and copy back the candidates of the external factors ``lo`` to ``hi``."""

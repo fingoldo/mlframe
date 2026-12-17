@@ -140,7 +140,7 @@ def column_bounds(cp: Any, m: Any, cols: "Any") -> "np.ndarray | None":
         (_THREADS_X, _THREADS_Y),
         (m, np.int64(n), np.int64(int(m.strides[0]) // item), cp.asarray(idx), np.int32(u), np.int64(rows_per_chunk), part, zeroed_workspace(cp, "column_bounds_arrivals", tiles, np.uint32), out),
     )
-    return cp.asnumpy(out)
+    return np.asarray(cp.asnumpy(out))
 
 
 __all__ = ["column_bounds", "kernel", "sm_count"]

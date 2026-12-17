@@ -154,7 +154,7 @@ def _union_bounds(cp: Any, data_dev: Any, union: list) -> np.ndarray:
     if got is not None:
         return got
     sub = data_dev[:, union]
-    return cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)])).astype(np.int64)
+    return np.asarray(cp.asnumpy(cp.stack([sub.min(axis=0), sub.max(axis=0)]))).astype(np.int64)
 
 
 def _support_column(data_dev: Any, col: int) -> Any:

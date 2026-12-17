@@ -367,7 +367,7 @@ def _block_cmi_fused(cp: Any, c_xyz: Any, n: int, b: int, kx: int, ky: int, kzm:
 
         fin = kernel_finish_lut_clear(cp) if clear else kernel_finish_lut(cp)  # clear: the table is the stream's workspace and must be zero again
         fin((b,), (_FIN_THREADS,), (c_xyz, np.int32(b), np.int32(kx), np.int32(ky), np.int32(kzm), _entropy_table(cp, int(n)), inv2n, out), shared_mem=smem)  # launch-ok: one block per column, the reduction tree is sized for 128 threads
-    return cp.asnumpy(out)
+    return np.asarray(cp.asnumpy(out))
 
 
 def _host(a: Any) -> np.ndarray:

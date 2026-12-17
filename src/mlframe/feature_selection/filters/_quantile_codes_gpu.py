@@ -231,7 +231,7 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
         """``(bin, rank left within the bin)`` of every (column, rank) of the histograms ``h``, one launch; on the workspace the pick also clears its own rows and the ``clear`` view."""
         bins = cp.empty((cb, T), dtype=cp.int32)
         left = cp.empty((cb, T), dtype=cp.int64)
-        args = (h, rank, bins, left, np.int32(T), np.int32(nb), np.int32(1 if per_column_row else 0))
+        args: tuple = (h, rank, bins, left, np.int32(T), np.int32(nb), np.int32(1 if per_column_row else 0))
         if self_clearing:
             args += (clear if clear is not None else h, np.int64(0 if clear is None else clear.size))
         pick((T, cb), (128,), args)  # launch-ok: 128 threads scan 16 bins each, the block is fixed by the kernel

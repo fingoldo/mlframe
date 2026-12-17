@@ -60,7 +60,7 @@ def _device_variant(rows: int):
 
         from ._abs_corr_tiled_gpu import abs_corr_tiled
 
-        return cp.asnumpy(abs_corr_tiled(cp, cp.asarray(cand), cp.asarray(yc), cp.asarray(mu), cp.asarray(syy), rows_per_chunk=rows))
+        return np.asarray(cp.asnumpy(abs_corr_tiled(cp, cp.asarray(cand), cp.asarray(yc), cp.asarray(mu), cp.asarray(syy), rows_per_chunk=rows)))
 
     run.__name__ = _name(rows)
     return run

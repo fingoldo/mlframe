@@ -106,10 +106,10 @@ def empty_pinned(shape: "int | tuple[int, ...]", dtype: Any) -> "np.ndarray":
     import numpy as np
 
     dtype = np.dtype(dtype)
-    shape = (int(shape),) if np.isscalar(shape) else tuple(int(s) for s in shape)
-    count = int(np.prod(shape)) if shape else 1
+    dims: tuple[int, ...] = (int(shape),) if isinstance(shape, (int, np.integer)) else tuple(int(s) for s in shape)
+    count = int(np.prod(dims)) if dims else 1
     mem = alloc_pinned(max(1, count * dtype.itemsize))
-    return np.frombuffer(mem, dtype=dtype, count=count).reshape(shape)
+    return np.frombuffer(mem, dtype=dtype, count=count).reshape(dims)
 
 
 __all__ = ["alloc_pinned", "empty_pinned", "install_pinned_policy"]

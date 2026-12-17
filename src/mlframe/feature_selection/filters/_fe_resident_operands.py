@@ -756,9 +756,10 @@ def resident_code_operand(codes: _np.ndarray, role: str, keep_wide: bool = False
             return hit[3]
         wide = dev.astype(cp.int64)
         if keep_wide:
+            fresh = (hit[0], hit[1], hit[2], wide)
             with _FE_RESIDENT_OPERANDS_LOCK:
                 if _CODE_OPERAND_MEMO.get(memo_key) is hit:
-                    _CODE_OPERAND_MEMO[memo_key] = (hit[0], hit[1], hit[2], wide)
+                    _CODE_OPERAND_MEMO[memo_key] = fresh
         return wide
     host = np.ascontiguousarray(np.asarray(codes).ravel())
     _m = int(host.max()) if host.size else 0

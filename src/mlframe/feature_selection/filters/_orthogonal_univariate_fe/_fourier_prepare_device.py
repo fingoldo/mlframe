@@ -42,7 +42,7 @@ def _core_span_from_order_stats(lo_pair: np.ndarray, hi_pair: np.ndarray, n: int
         if bool(t[0] >= 0.5):
             lerp = np.subtract(b, diff_b_a * (1 - t))
         out[:, k] = lerp
-    return out[:, 1] - out[:, 0]
+    return np.asarray(out[:, 1] - out[:, 0])
 
 
 def _quantile_positions(n: int) -> "tuple[int, int, int, int]":

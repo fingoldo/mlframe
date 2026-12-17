@@ -87,6 +87,7 @@ class _PairKeyList(list):
     """A list of 2-tuple pair keys that also carries them as an ``(n, 2)`` int64 array in ``arr``, so a scan over the list does not parse the tuples again (0.08 s per 500000 pairs)."""
 
     __slots__ = ("arr",)
+    arr: np.ndarray
 
 
 def _pair_array_of(pks) -> np.ndarray:
@@ -130,7 +131,7 @@ class _ValueOrderedPairs(Mapping):
         """The values in order."""
         return self._vals
 
-    def items(self) -> Any:  # type: ignore[override]
+    def items(self) -> Any:
         """``(key, value)`` pairs in value order."""
         return zip(self._keys, self._vals)
 

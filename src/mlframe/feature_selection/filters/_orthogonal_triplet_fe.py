@@ -414,7 +414,7 @@ def _triplet_cell_basis_columns(X: pd.DataFrame, legs: Sequence[str], eng_name: 
 def _cell_product(h: Sequence[np.ndarray]) -> np.ndarray:
     """``h[0] * h[1] * h[2]`` with a non-finite product scrubbed to 0, in the order and with the scrub of :func:`_triplet_cross_products`."""
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-        return np.nan_to_num(h[0] * h[1] * h[2], nan=0.0, posinf=0.0, neginf=0.0)
+        return np.asarray(np.nan_to_num(h[0] * h[1] * h[2], nan=0.0, posinf=0.0, neginf=0.0))
 
 
 def _leg_null(h: Sequence[np.ndarray], li: int, base: int, k: int, nbins: int, y_codes: np.ndarray, pair_codes: np.ndarray) -> np.ndarray:

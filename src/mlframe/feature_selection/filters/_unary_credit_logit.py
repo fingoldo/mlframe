@@ -213,8 +213,9 @@ def _observed_lrt(probes: "list[_Probe]", y: np.ndarray, cp: Optional[Any] = Non
                 lls[i] = ll[:, 0]
     out = []
     for i, p in enumerate(probes):
-        ll = lls[i] if lls[i] is not None else _observed_loglik(p.offset, rows[i], classes, cp)[:, 0]
-        out.append(2.0 * (ll[:-1] - ll[-1]))
+        cached = lls[i]
+        obs = cached if cached is not None else _observed_loglik(p.offset, rows[i], classes, cp)[:, 0]
+        out.append(2.0 * (obs[:-1] - obs[-1]))
     return out
 
 
