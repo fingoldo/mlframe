@@ -140,6 +140,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 - MRMR: an unseeded fit draws its permutation-null shuffles from a fixed base seed on the host path too, as the device paths already did, so the null floors no longer change from run to run.
 - MRMR cross-basis triplets need every leg to add information beyond the other two, so a noise column riding on a signal pair no longer reaches the output.
 - MRMR ordinal-pattern, conditional-residual and conditional-quantile-rank features no longer take a pure-noise column as reference, so `emit_both` no longer puts that noise column into the output.
+- Recipe replay runs a registry unary's Python function when its compiled form raises, so a broken numba cache entry no longer drops every recipe using it.
 - MRMR conditional-residual and conditional-quantile-rank features keep a conditioner that says nothing about the target alone (`income` given `age`); the noise guard now tests the built column against a shuffled conditioner.
 - MRMR no longer gains fitted attributes it never computed (such as `multioutput_supports_` under `multioutput_strategy=None`) when its FE stages run concurrently.
 - MRMR with `verbose` no longer raises `KeyError` at the end of a fit whose screen made a DCD swap.
