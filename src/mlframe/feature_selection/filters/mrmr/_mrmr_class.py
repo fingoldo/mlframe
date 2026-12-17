@@ -365,21 +365,17 @@ class MRMR(
         adaptive_nbins_large_n_reg_threshold: int = 50_000,
         adaptive_nbins_large_n_reg_nbins: int = 20,
         # 10 new research-grade opt-in knobs (sibling modules):
-        # F13 Chao-Shen entropy correction (Pawluszek-Filipiak 2025).
-        #   'none' (default) | 'miller_madow' | 'chao_shen'
+        # F13 Chao-Shen entropy correction (Pawluszek-Filipiak 2025): 'none' (default) | 'miller_madow' | 'chao_shen'
         mi_correction: str = "none",
-        # A1 JMIM redundancy aggregator (Bennasar 2015). Alternative to Fleuret CMIM
-        # ``min_k I(X_k; Y | Z_j)``; JMIM uses ``min_j I(X_k, X_j; Y)`` which
-        # preserves synergy that CMIM rejects on multi-collinear groups.
-        #   None (legacy) | 'jmim' | 'auto' (data-dependent: a cheap pre-fit synergy probe routes to JMIM
-        #   only when the data is synergistic, else stays plain Fleuret - so the additive-regime
-        #   over-selection that keeps 'jmim' opt-in is avoided. See _synergy_detector.detect_synergy.)
+        # A1 JMIM redundancy aggregator (Bennasar 2015). Alternative to Fleuret CMIM ``min_k I(X_k; Y | Z_j)``; JMIM uses ``min_j I(X_k, X_j; Y)`` which
+        # preserves synergy that CMIM rejects on multi-collinear groups. None (legacy) | 'jmim' | 'auto' (data-dependent: a cheap pre-fit synergy probe routes to JMIM
+        #   only when the data is synergistic, else stays plain Fleuret - so the additive-regime over-selection that keeps 'jmim' opt-in is avoided. See
+        #   _synergy_detector.detect_synergy.)
         redundancy_aggregator: str | None = None,
         # A3 MRwMR-BUR unique-relevance bonus (Gao 2022). Additive bonus on the MRMR score for features whose marginal-y relevance cannot be explained by any
         # already-selected feature.
         bur_lambda: float = 0.0,
-        # A2 RelaxMRMR 3-D MI redundancy (Vinh 2016). Adds ``I(X; Z_i; Z_j | Y)``
-        # interaction term. Cost is O(|S|^2) 3-D plug-in MIs per candidate.
+        # A2 RelaxMRMR 3-D MI redundancy (Vinh 2016). Adds ``I(X; Z_i; Z_j | Y)`` interaction term. Cost is O(|S|^2) 3-D plug-in MIs per candidate.
         relaxmrmr_alpha: float = 0.0,
         # C8 CMI-permutation stopping criterion (Yu & Príncipe 2019). Replaces the ``min_relevance_gain_frac`` threshold with a permutation null test.
         cmi_perm_stop: bool = False,

@@ -68,8 +68,12 @@ def _replay_all(recipes, appended, X_raw):
 
 
 def test_conditional_residual_recipe_on_engineered_source_keyerrors_on_raw():
-    """Conditional residual recipe on engineered source keyerrors on raw."""
-    aug, y, raw_cols, eng = _augmented_num_frame(seed=1)
+    """Conditional residual recipe on engineered source keyerrors on raw.
+
+    The target reads ``a`` as well as the engineered column: only columns that carry information about ``y`` (alone or with another one) condition a residual,
+    so with ``a`` and ``b`` pure noise the family builds no pair on this frame at all, and the sensor needs an informative raw partner."""
+    aug, _, raw_cols, eng = _augmented_num_frame(seed=1)
+    y = (aug[eng] + 0.8 * aug["a"] > 0).astype(int).to_numpy()
     _, appended, recipes, _ = hybrid_conditional_residual_fe(
         aug,
         y,
@@ -273,3 +277,25 @@ def test_a_noise_column_is_not_a_conditioner():
         _, _, _, scores = fn(X, y, mi_gate=False)
         built = list(getattr(scores, "columns", []))
         assert built and not any("__n" in c or c.startswith("n") for c in built), (fn.__name__, built)
+
+
+def test_a_pure_conditioner_stays_in_the_pool():
+    """A conditioner need not inform ``y`` alone: the target flags the top tenth of ``xi`` within each half of ``xj``, so ``xj`` carries no marginal information,
+    and the marginal permutation test drops it; the conditioner pool keeps it through its joint gain with ``xi``, and still leaves the noise columns out."""
+    import numpy as np
+    import pandas as pd
+
+    from mlframe.feature_selection.filters._ordinal_pattern_fe import significant_conditioner_pool, significant_reference_pool
+
+    rng = np.random.default_rng(0)
+    n = 6000
+    xj = rng.random(n)
+    upper = xj > 0.5
+    xi = np.where(upper, rng.pareto(3.0, n), rng.standard_normal(n))
+    y = np.zeros(n, dtype=int)
+    for half in (False, True):
+        rows = upper == half
+        y[rows] = (xi[rows] > np.quantile(xi[rows], 0.9)).astype(int)
+    X = pd.DataFrame({"xi": xi, "xj": xj, "g1": rng.standard_normal(n), "g2": rng.standard_normal(n)})
+    assert significant_reference_pool(X, list(X.columns), y) == ["xi"]
+    assert significant_conditioner_pool(X, list(X.columns), y) == ["xi", "xj"]

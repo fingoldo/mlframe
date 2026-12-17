@@ -284,9 +284,9 @@ def hybrid_conditional_quantile_rank_fe(
         num_cols = _top_mi_num_cols(X, num_cols, y, max_pair_cols)
         if significant_pool:
             # a conditioner without information about y only dithers the rank: only columns that clear the permutation null take part (see significant_reference_pool)
-            from ._ordinal_pattern_fe import significant_reference_pool
+            from ._ordinal_pattern_fe import significant_conditioner_pool
 
-            num_cols = significant_reference_pool(X, num_cols, y)
+            num_cols = significant_conditioner_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:

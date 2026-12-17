@@ -37,6 +37,7 @@ __all__ = [
     "apply_ordinal_pattern_te",
     "build_ordinal_pattern_te_recipe",
     "hybrid_ordinal_pattern_te_fe",
+    "significant_conditioner_pool",
     "significant_reference_pool",
 ]
 
@@ -386,7 +387,6 @@ def significant_reference_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.nda
     binned once (10 equal-frequency codes, NaN its own code) and only the joint histogram is redone per shuffle. Rows above ``REFERENCE_POOL_MAX_ROWS`` are
     subsampled (seeded) for the test; the order of ``cols`` is kept.
     """
-    from ._fe_frame_device_store import mi_block
     from ._unified_fe_gate import _coerce_y_classes
 
     cols = list(cols)
@@ -400,13 +400,61 @@ def significant_reference_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.nda
     _, y_codes = np.unique(np.asarray(_coerce_y_classes(y_arr[rows] if rows is not None else y_arr)), return_inverse=True)
     y_codes = y_codes.astype(np.int64).ravel()
     n_y = int(y_codes.max()) + 1
-    codes, n_codes = _quantile_codes(np.asarray(mi_block(Xs, cols, _crit_np_dtype())), 10)
+    codes, n_codes = _quantile_codes(Xs[cols].to_numpy(dtype=_crit_np_dtype()), 10)  # host codes of at most REFERENCE_POOL_MAX_ROWS rows (the frame store's MI matrix is a device one in a strict-resident fit)
     m, p = codes.shape
     flat = (np.arange(p, dtype=np.int64)[None, :] * n_codes + codes) * n_y
     observed = _codes_mi(flat, y_codes, p, n_codes, n_y, m)
     null_max = np.array([float(_codes_mi(flat, rng.permutation(y_codes), p, n_codes, n_y, m).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
     threshold = float(np.quantile(null_max, 1.0 - REFERENCE_POOL_ALPHA))
     return [c for c, mi in zip(cols, observed) if float(mi) > threshold]
+
+
+def significant_conditioner_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.ndarray, *, seed: int = 0) -> "list[str]":
+    """The columns of ``cols`` that may take part in a conditional pair: those of :func:`significant_reference_pool` (their own information about ``y`` is real),
+    and a column ``c`` without marginal information whose joint gain over a significant column ``s``, ``I(y; s, c) - I(y; s)``, exceeds the
+    ``1 - REFERENCE_POOL_ALPHA`` quantile of the maximum gain over every (s, c) under a shuffled ``c``.
+
+    A conditioner need not inform ``y`` on its own: in a target that flags the top tenth of ``xi`` within each bin of ``xj``, ``xj`` carries no marginal
+    information and is the column the conditional quantile rank exists for. A noise column adds nothing to any ``s`` and stays out, as in the marginal test.
+    The binning, the row cap and the order of ``cols`` are those of :func:`significant_reference_pool`."""
+    from ._unified_fe_gate import _coerce_y_classes
+
+    cols = list(cols)
+    if len(cols) < 2:
+        return significant_reference_pool(X, cols, y, seed=seed)
+    rng = np.random.default_rng(seed)
+    n = len(X)
+    rows = np.sort(rng.choice(n, REFERENCE_POOL_MAX_ROWS, replace=False)) if n > REFERENCE_POOL_MAX_ROWS else None
+    Xs = X.iloc[rows] if rows is not None else X
+    y_arr = np.asarray(y)
+    _, y_codes = np.unique(np.asarray(_coerce_y_classes(y_arr[rows] if rows is not None else y_arr)), return_inverse=True)
+    y_codes = y_codes.astype(np.int64).ravel()
+    n_y = int(y_codes.max()) + 1
+    codes, n_codes = _quantile_codes(Xs[cols].to_numpy(dtype=_crit_np_dtype()), 10)  # host codes of at most REFERENCE_POOL_MAX_ROWS rows (the frame store's MI matrix is a device one in a strict-resident fit)
+    m, p = codes.shape
+    flat = (np.arange(p, dtype=np.int64)[None, :] * n_codes + codes) * n_y
+    observed = _codes_mi(flat, y_codes, p, n_codes, n_y, m)
+    null_max = np.array([float(_codes_mi(flat, rng.permutation(y_codes), p, n_codes, n_y, m).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    marginal = observed > float(np.quantile(null_max, 1.0 - REFERENCE_POOL_ALPHA))
+    sig, rest = np.flatnonzero(marginal), np.flatnonzero(~marginal)
+    if sig.size == 0 or rest.size == 0:
+        return [c for c, keep in zip(cols, marginal) if keep]
+    # the joint code of (s, c) for every significant s and every other c, one histogram for all pairs; shuffling the rows of c keeps (s, y) and breaks c's link to both
+    s_codes, c_codes = codes[:, sig], codes[:, rest]
+    n_pairs = sig.size * rest.size
+    pair_base = np.arange(n_pairs, dtype=np.int64).reshape(sig.size, rest.size) * (n_codes * n_codes)
+
+    def pair_gain(c_block: np.ndarray) -> np.ndarray:
+        """``I(y; s, c) - I(y; s)`` of every (s, c) pair, ``(len(sig), len(rest))``."""
+        joint = pair_base[None, :, :] + s_codes[:, :, None] * n_codes + c_block[:, None, :]  # (m, |sig|, |rest|)
+        mi_joint = _codes_mi(joint.reshape(m, n_pairs) * n_y, y_codes, n_pairs, n_codes * n_codes, n_y, m)  # the pair's joint code is its own column's code
+        return mi_joint.reshape(sig.size, rest.size) - observed[sig][:, None]
+
+    gain = pair_gain(c_codes)
+    null_gain = np.array([float(pair_gain(c_codes[rng.permutation(m)]).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    modifier = np.zeros(p, dtype=bool)
+    modifier[rest] = (gain > float(np.quantile(null_gain, 1.0 - REFERENCE_POOL_ALPHA))).any(axis=0)
+    return [c for c, keep_m, keep_c in zip(cols, marginal, modifier) if keep_m or keep_c]
 
 
 def hybrid_ordinal_pattern_te_fe(

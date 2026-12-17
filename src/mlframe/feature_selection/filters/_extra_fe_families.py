@@ -640,9 +640,9 @@ def hybrid_conditional_residual_fe(
         if significant_pool:
             # A conditioner without information about y only dithers the residual (``s2__cond_resid_by__n5`` ~ ``s2``) and, under emit_both, carries the noise
             # column into the raw output: only columns that clear the permutation null take part (``significant_reference_pool``).
-            from ._ordinal_pattern_fe import significant_reference_pool
+            from ._ordinal_pattern_fe import significant_conditioner_pool
 
-            num_cols = significant_reference_pool(X, num_cols, y)
+            num_cols = significant_conditioner_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:

@@ -96,7 +96,8 @@ def private_copy(estimator: Any) -> Any:
 
     The copy is made from ``__dict__`` directly, not through ``copy.copy``: that route calls ``MRMR.__setstate__``, which injects the legacy-pickle roster (fitted
     attributes such as ``multioutput_supports_ = None``) into the copy, and the merge back then wrote them onto the fitted estimator as stage results."""
-    clone = object.__new__(type(estimator))
+    cls = type(estimator)
+    clone = cls.__new__(cls)  # the class's own allocator (object.__new__ refuses a type with its own, such as SimpleNamespace); no __init__, no __setstate__
     clone.__dict__.update(vars(estimator))
     for name, value in vars(clone).items():
         if isinstance(value, (list, dict, set)):

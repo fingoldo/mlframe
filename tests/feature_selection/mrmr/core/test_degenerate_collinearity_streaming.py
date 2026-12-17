@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+import orjson
 import pandas as pd
 import pytest
 
@@ -50,7 +51,8 @@ def test_streaming_branch_is_logged_and_not_skipped(caplog):
 
 
 _PEAK_SCRIPT = """
-import json, tracemalloc
+import tracemalloc
+import orjson
 import numpy as np, pandas as pd
 from mlframe.feature_selection.filters import _mrmr_degenerate as dg
 rng = np.random.default_rng(5)
@@ -62,7 +64,7 @@ tracemalloc.start()
 reasons = dg.audit_degenerate_columns(X, max_collinearity_cols=3)
 _, peak = tracemalloc.get_traced_memory()
 tracemalloc.stop()
-print(json.dumps({"copy": reasons.get("copy"), "fraction": peak / (n * p * 8)}))
+print(orjson.dumps({"copy": reasons.get("copy"), "fraction": peak / (n * p * 8)}).decode())
 """
 
 
@@ -71,7 +73,6 @@ def test_streaming_holds_only_a_few_vectors():
 
     Measured in a fresh interpreter: ``tracemalloc`` counts the allocations of every thread of the process, and in a shared CI worker the pools an earlier test left
     running pushed the in-process reading from 0.13-0.17 to 0.43 of a frame (macOS shard 9) while the same file sequence alone reads 0.13-0.17."""
-    import json
     import os
     import subprocess
     import sys
@@ -83,6 +84,6 @@ def test_streaming_holds_only_a_few_vectors():
     env["PYTHONPATH"] = os.pathsep.join(p for p in (package_root, env.get("PYTHONPATH", "")) if p)
     done = subprocess.run([sys.executable, "-c", _PEAK_SCRIPT], capture_output=True, text=True, env=env, timeout=600, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
-    result = json.loads(done.stdout.strip().splitlines()[-1])
+    result = orjson.loads(done.stdout.strip().splitlines()[-1])
     assert result["copy"] == "collinear_with:c7"
     assert result["fraction"] < 0.35, f"streamed audit peak {result['fraction']:.2f} frame copies"
