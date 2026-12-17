@@ -461,6 +461,7 @@ def drop_redundant_raw_operands(
     st.drop_names = []
     st.drop_idx_set = set()
     st.drop_info = {}
+    st.drop_subsumers = {}
     _drop_redundant_raw_o_step1_ri_st_raw(st, cols, verbose, seed, _raw_marginal, floor_margin_mult, linear_usability_keep, raw_X, data, y_continuous, engineered_continuous, tail_subsume_enable, tail_subsume_min_corr, tail_subsume_rank_frac)
 
     # bench-attempt-rejected (2026-07-02): a NON-OPERAND redundant-raw pass here (test each still-selected non-operand raw against the best-MI survivor subexpression
@@ -479,7 +480,7 @@ def drop_redundant_raw_operands(
     st.kept = [i for i in st.sel if i not in st.drop_idx_set]
     if reject_sink is not None:
         for dropped_name in st.drop_names:
-            reject_sink(dropped_name, *st.drop_info.get(dropped_name, (float("nan"),) * 4))
+            reject_sink(dropped_name, *st.drop_info.get(dropped_name, (float("nan"),) * 4), subsumers=st.drop_subsumers.get(dropped_name, []))
     return st.kept, st.drop_names
 
 
@@ -557,6 +558,7 @@ def _drop_redundant_raw_o_step1_ri_st_raw(st, cols, verbose, seed, _raw_marginal
         st.drop_names.append(rname)
         st.drop_idx_set.add(ri)
         st.drop_info[rname] = (cmi, floor, excess, raw_marg_excess)
+        st.drop_subsumers[rname] = [str(cols[e]) for e in consumers]
         if verbose:
             logger.info(
                 "raw-redundancy: DROP %s (cmi=%.4f floor=%.4f cond_excess=%.5f "

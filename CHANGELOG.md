@@ -136,6 +136,8 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR brings back a raw column dropped as covered by engineered columns when a later stage removes all of those columns.
+- MRMR no longer carries raw-drop decisions from one `fit` into the next on the same instance.
 - MRMR keeps raw columns on small samples where the final subsumption pass cannot check their held-out linear value.
 - MRMR pair FE: out-of-fold target-encoded columns (ordinal patterns, k-fold target encoding) are no longer composite operands, so a composite admitted on out-of-fold values cannot serve a different full-data replay.
 - MRMR binned-aggregate FE: the redundancy gate also conditions on the column's own cells of its group column, so an aggregate of a noise column no longer passes as a relabelling of the group's bins and displaces the real basis feature.

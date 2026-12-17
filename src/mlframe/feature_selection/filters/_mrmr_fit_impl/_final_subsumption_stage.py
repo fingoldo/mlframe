@@ -185,6 +185,24 @@ def _without_linearly_useful(self: "MRMR", dropped: list, candidates: dict, anch
     return [n for n in dropped if n not in kept]
 
 
+def _restored_raws(self: "MRMR", X: Any, dropped: list, candidates: dict, anchors: list, standing: list, raw_set: frozenset, raw_selected: list, y: Any) -> list:
+    """Raw columns an earlier redundancy sweep dropped for engineered children that this pass drops, and that a linear model still needs.
+
+    The earlier sweep judged the raw against children standing at the time; when this pass removes those children the verdict no longer holds, and the raw is judged again
+    like a dropped raw here (kept below the held-out row floor, kept above it on a significant linear gain given what stays)."""
+    earlier = set(getattr(self, "_raw_redundancy_dropped_", None) or set())
+    gone_eng = [n for n in dropped if n not in raw_set]
+    named = set().union(*(_raw_sources(n, raw_set) for n in gone_eng)) if gone_eng else set()
+    pool = sorted(n for n in earlier & named if n in raw_set and n not in raw_selected and _is_numeric_column(X, n))
+    if not pool:
+        return []
+    for n in pool:
+        candidates.setdefault(n, _column_values(X, n))
+    stay = [n for n in standing if n not in dropped]
+    still_dropped = set(_without_linearly_useful(self, pool, candidates, anchors, y, stay))
+    return [n for n in pool if n not in still_dropped]
+
+
 @fe_timed("stage:final_subsumption")
 def run_final_subsumption_prune(
     self: "MRMR", X: "pd.DataFrame | pl.DataFrame", selected_vars: list[int], classes_y: np.ndarray, verbose: int | bool
@@ -246,9 +264,18 @@ def run_final_subsumption_prune(
             for n in candidates
             if n not in dropped and n not in anchors and (n in raw_selected or n in set(str(f) for f in (self._engineered_features_ or [])))
         ]
-        dropped = _without_linearly_useful(self, dropped, candidates, anchors, y_continuous if y_continuous is not None else classes_y, standing)
+        y_for_gain = y_continuous if y_continuous is not None else classes_y
+        dropped = _without_linearly_useful(self, dropped, candidates, anchors, y_for_gain, standing)
+        restored = _restored_raws(self, X, dropped, candidates, anchors, standing, raw_set, raw_selected, y_for_gain)
+        if restored:
+            selected_vars = list(selected_vars) + [raw_names.index(n) for n in restored]
+            self.support_ = np.array(selected_vars, dtype=np.int64)
+            self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - set(restored)
+            self._redundancy_emptied_raw_ = False
+            if verbose:
+                logger.info("MRMR final subsumption pass: restored raw column(s) whose engineered subsumers it dropped: %s", restored)
         if not dropped:
-            return False, selected_vars
+            return bool(restored), selected_vars
         dropped_set = set(dropped)
         dropped_raw = dropped_set & set(raw_selected)
         dropped_eng = dropped_set - dropped_raw
