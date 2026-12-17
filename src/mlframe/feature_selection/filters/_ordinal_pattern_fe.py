@@ -369,14 +369,14 @@ def _quantile_codes(block: np.ndarray, nbins: int) -> "tuple[np.ndarray, int]":
     return codes, nbins + 1
 
 
-def _codes_mi(flat: np.ndarray, y_codes: np.ndarray, p: int, n_codes: int, n_y: int, n: int) -> np.ndarray:
-    """Plug-in MI of every column with ``y_codes``: ``flat`` holds ``col * n_codes * n_y + code * n_y`` per (row, col), one bincount for all columns."""
-    joint = np.bincount((flat + y_codes[:, None]).ravel(), minlength=p * n_codes * n_y).reshape(p, n_codes, n_y) / n
-    px = joint.sum(axis=2, keepdims=True)
-    py = joint.sum(axis=1, keepdims=True)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        terms = np.where(joint > 0, joint * np.log(joint / (px * py)), 0.0)
-    return np.asarray(terms.sum(axis=(1, 2)))
+def _marginal_mi_and_null(codes: np.ndarray, y_codes: np.ndarray, n_codes: int, n_y: int, rng: np.random.Generator) -> "tuple[np.ndarray, np.ndarray]":
+    """``(I(code column; y) for every column, max over columns of the same under each of REFERENCE_POOL_PERMUTATIONS shuffles of y)``, compiled
+    (``_reference_pool_njit``): the shuffles are drawn here in the order the per-shuffle ``rng.permutation(y_codes)`` loop drew them."""
+    from ._reference_pool_njit import column_mi_null_max, column_mis
+
+    codes = np.ascontiguousarray(codes)
+    perms = np.stack([rng.permutation(codes.shape[0]) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    return column_mis(codes, y_codes, n_codes, n_y), column_mi_null_max(codes, y_codes, perms, n_codes, n_y)
 
 
 def significant_reference_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.ndarray, *, seed: int = 0) -> "list[str]":
@@ -401,10 +401,7 @@ def significant_reference_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.nda
     y_codes = y_codes.astype(np.int64).ravel()
     n_y = int(y_codes.max()) + 1
     codes, n_codes = _quantile_codes(Xs[cols].to_numpy(dtype=_crit_np_dtype()), 10)  # host codes of at most REFERENCE_POOL_MAX_ROWS rows (the frame store's MI matrix is a device one in a strict-resident fit)
-    m, p = codes.shape
-    flat = (np.arange(p, dtype=np.int64)[None, :] * n_codes + codes) * n_y
-    observed = _codes_mi(flat, y_codes, p, n_codes, n_y, m)
-    null_max = np.array([float(_codes_mi(flat, rng.permutation(y_codes), p, n_codes, n_y, m).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    observed, null_max = _marginal_mi_and_null(codes, y_codes, n_codes, n_y, rng)
     threshold = float(np.quantile(null_max, 1.0 - REFERENCE_POOL_ALPHA))
     return [c for c, mi in zip(cols, observed) if float(mi) > threshold]
 
@@ -432,26 +429,19 @@ def significant_conditioner_pool(X: "pd.DataFrame", cols: Sequence[str], y: np.n
     n_y = int(y_codes.max()) + 1
     codes, n_codes = _quantile_codes(Xs[cols].to_numpy(dtype=_crit_np_dtype()), 10)  # host codes of at most REFERENCE_POOL_MAX_ROWS rows (the frame store's MI matrix is a device one in a strict-resident fit)
     m, p = codes.shape
-    flat = (np.arange(p, dtype=np.int64)[None, :] * n_codes + codes) * n_y
-    observed = _codes_mi(flat, y_codes, p, n_codes, n_y, m)
-    null_max = np.array([float(_codes_mi(flat, rng.permutation(y_codes), p, n_codes, n_y, m).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    observed, null_max = _marginal_mi_and_null(codes, y_codes, n_codes, n_y, rng)
     marginal = observed > float(np.quantile(null_max, 1.0 - REFERENCE_POOL_ALPHA))
     sig, rest = np.flatnonzero(marginal), np.flatnonzero(~marginal)
     if sig.size == 0 or rest.size == 0:
         return [c for c, keep in zip(cols, marginal) if keep]
-    # the joint code of (s, c) for every significant s and every other c, one histogram for all pairs; shuffling the rows of c keeps (s, y) and breaks c's link to both
-    s_codes, c_codes = codes[:, sig], codes[:, rest]
-    n_pairs = sig.size * rest.size
-    pair_base = np.arange(n_pairs, dtype=np.int64).reshape(sig.size, rest.size) * (n_codes * n_codes)
+    # the joint code of (s, c) for every significant s and every other c; shuffling the rows of c keeps (s, y) and breaks c's link to both
+    from ._reference_pool_njit import pair_gain_null_max, pair_gains
 
-    def pair_gain(c_block: np.ndarray) -> np.ndarray:
-        """``I(y; s, c) - I(y; s)`` of every (s, c) pair, ``(len(sig), len(rest))``."""
-        joint = pair_base[None, :, :] + s_codes[:, :, None] * n_codes + c_block[:, None, :]  # (m, |sig|, |rest|)
-        mi_joint = _codes_mi(joint.reshape(m, n_pairs) * n_y, y_codes, n_pairs, n_codes * n_codes, n_y, m)  # the pair's joint code is its own column's code
-        return mi_joint.reshape(sig.size, rest.size) - observed[sig][:, None]
-
-    gain = pair_gain(c_codes)
-    null_gain = np.array([float(pair_gain(c_codes[rng.permutation(m)]).max()) for _ in range(REFERENCE_POOL_PERMUTATIONS)])
+    s_codes, c_codes = np.ascontiguousarray(codes[:, sig]), np.ascontiguousarray(codes[:, rest])
+    base = np.ascontiguousarray(observed[sig])
+    gain = pair_gains(s_codes, c_codes, y_codes, base, n_codes, n_y)
+    perms = np.stack([rng.permutation(m) for _ in range(REFERENCE_POOL_PERMUTATIONS)])  # the draws of the per-shuffle loop, in its order
+    null_gain = pair_gain_null_max(s_codes, c_codes, y_codes, perms, base, n_codes, n_y)
     modifier = np.zeros(p, dtype=bool)
     modifier[rest] = (gain > float(np.quantile(null_gain, 1.0 - REFERENCE_POOL_ALPHA))).any(axis=0)
     return [c for c, keep_m, keep_c in zip(cols, marginal, modifier) if keep_m or keep_c]
