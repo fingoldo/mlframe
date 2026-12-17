@@ -273,3 +273,23 @@ def test_a_noise_column_is_not_a_conditioner():
         _, _, _, scores = fn(X, y, mi_gate=False)
         built = list(getattr(scores, "columns", []))
         assert built and not any("__n" in c or c.startswith("n") for c in built), (fn.__name__, built)
+
+
+def test_a_conditioner_without_marginal_mi_is_kept():
+    """Regression: the noise guard first required every conditioner to clear a marginal MI null, which removed ``age`` from ``y = income > f(age)``: ``age`` alone
+    says nothing about ``y`` yet ``income - E[income | age]`` is the whole signal. The guard now shuffles the conditioner inside the built column instead."""
+    import numpy as np
+    import pandas as pd
+
+    from mlframe.feature_selection.filters._conditional_quantile_rank_fe import hybrid_conditional_quantile_rank_fe
+    from mlframe.feature_selection.filters._extra_fe_families import hybrid_conditional_residual_fe
+
+    rng = np.random.default_rng(3)
+    n = 6000
+    age = rng.uniform(20.0, 65.0, n)
+    income = 1.5 * age + rng.standard_normal(n) * 6.0
+    X = pd.DataFrame({"age": age, "income": income, **{f"n{i}": rng.standard_normal(n) for i in range(3)}})
+    y = (income - 1.5 * age > 0).astype(int)
+    for fn in (hybrid_conditional_residual_fe, hybrid_conditional_quantile_rank_fe):
+        _, appended, _, _ = fn(X, y, mi_gate=False)
+        assert any(c.startswith("income__") and c.endswith("__age") for c in appended), (fn.__name__, appended)
