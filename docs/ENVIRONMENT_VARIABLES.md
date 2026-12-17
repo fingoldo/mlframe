@@ -276,7 +276,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_STAGE_CONCURRENCY_EARLY_A` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py#L176) |
 | `MLFRAME_FE_STAGE_CONCURRENCY_MEM_FACTOR` | `''` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L65) |
 | `MLFRAME_FE_STAGE_RAM_FRAMES` | `''` | [src/mlframe/feature_selection/filters/_fe_plan/_machines.py](../src/mlframe/feature_selection/filters/_fe_plan/_machines.py#L65) |
-| `MLFRAME_FE_STAGE_VRAM_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L225) |
+| `MLFRAME_FE_STAGE_VRAM_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L226) |
+| `MLFRAME_FE_TE_OPERANDS` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py#L141) |
 | `MLFRAME_FE_VOTE_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_fe_stability_vote.py](../src/mlframe/feature_selection/filters/_fe_stability_vote.py#L64) |
 | `MLFRAME_FE_VRAM_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_fe_batch_dispatch.py](../src/mlframe/feature_selection/filters/_fe_batch_dispatch.py#L55) |
 | `MLFRAME_FE_VRAM_BLOCKS_PER_DEVICE` | `4` | [src/mlframe/feature_selection/filters/_fe_gpu_batch/_executor.py](../src/mlframe/feature_selection/filters/_fe_gpu_batch/_executor.py#L27) |
@@ -392,7 +393,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_MLP_PIN_MEMORY` | — | [src/mlframe/training/mlp_runtime_defaults.py](../src/mlframe/training/mlp_runtime_defaults.py#L33) |
 | `MLFRAME_MODULAR_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_modular_codes_gpu.py](../src/mlframe/feature_selection/filters/_modular_codes_gpu.py#L161) |
 | `MLFRAME_MODULAR_DROP_COPIES` | `'0'` | [src/mlframe/feature_selection/filters/_modular_codes_gpu.py](../src/mlframe/feature_selection/filters/_modular_codes_gpu.py#L164) |
-| `MLFRAME_MODULAR_GATE_FIRST` | `'1'` | [src/mlframe/feature_selection/filters/_periodic_fe.py](../src/mlframe/feature_selection/filters/_periodic_fe.py#L448) |
+| `MLFRAME_MODULAR_GATE_FIRST` | `'1'` | [src/mlframe/feature_selection/filters/_periodic_fe.py](../src/mlframe/feature_selection/filters/_periodic_fe.py#L455) |
 | `MLFRAME_MODULAR_RANK_KERNEL` | `8` | [src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py](../src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py#L282) |
 | `MLFRAME_MRMR_ADDONE_PVALUE` | — | [src/mlframe/feature_selection/_benchmarks/bench_perm_pvalue_addone.py](../src/mlframe/feature_selection/_benchmarks/bench_perm_pvalue_addone.py#L57) |
 | `MLFRAME_MRMR_BATCH_PAIR_MI` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py#L281) |
