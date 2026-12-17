@@ -54,7 +54,15 @@ def _replay_continuous(recipe, X):
     try:
         values = apply_recipe(dataclasses.replace(recipe, quantization=None), X)
     except Exception as exc:  # a compound that cannot be replayed is left out of the pass, as before
-        log_throttle(logger, "final_subsumption_not_replayed", logging.WARNING, "final subsumption: %s not replayed (%s: %s)", getattr(recipe, "name", "?"), type(exc).__name__, exc)
+        log_throttle(
+            logger,
+            "final_subsumption_not_replayed",
+            logging.WARNING,
+            "final subsumption: %s not replayed (%s: %s)",
+            getattr(recipe, "name", "?"),
+            type(exc).__name__,
+            exc,
+        )
         return None
     return np.asarray(values, dtype=_crit_np_dtype()).ravel()
 
@@ -140,8 +148,14 @@ def _without_linearly_useful(self: "MRMR", dropped: list, candidates: dict, anch
     from .._residual_rescue_fe import MIN_ROWS, _standardised, linear_oos_gain
 
     y_arr = np.asarray(y).ravel()
-    if not dropped or len(y_arr) < MIN_ROWS:
+    if not dropped:
         return dropped
+    if len(y_arr) < MIN_ROWS:
+        # Too few rows to measure a held-out linear gain, so nothing shows a raw column is useless to a linear model; information alone does not: a product and a
+        # difference of two columns determine both, yet a linear fit on them alone lost 0.24 of held-out R2 against the two raw columns (640 rows, linear target).
+        # The raw columns stay; the engineered ones go on the information verdict.
+        raw = {str(c) for c in getattr(self, "feature_names_in_", ())}
+        return [n for n in dropped if n not in raw]
     z = float(norm.isf(FAMILY_ALPHA))
     floor = float(getattr(self, "fe_residual_rescue_operand_min_linear_gain", 0.0))
     rest = {a: candidates[a] for a in (*anchors, *standing) if a in candidates}
@@ -227,7 +241,11 @@ def run_final_subsumption_prune(
         if not anchors:
             return False, selected_vars
         dropped = final_subsumption_prune(candidates, anchors, np.asarray(classes_y).ravel(), y_continuous=y_continuous, seed=seed)
-        standing = [n for n in candidates if n not in dropped and n not in anchors and (n in raw_selected or n in set(str(f) for f in (self._engineered_features_ or [])))]
+        standing = [
+            n
+            for n in candidates
+            if n not in dropped and n not in anchors and (n in raw_selected or n in set(str(f) for f in (self._engineered_features_ or [])))
+        ]
         dropped = _without_linearly_useful(self, dropped, candidates, anchors, y_continuous if y_continuous is not None else classes_y, standing)
         if not dropped:
             return False, selected_vars
@@ -239,14 +257,22 @@ def run_final_subsumption_prune(
             self.support_ = np.array(selected_vars, dtype=np.int64)  # the pruned raw columns leave the support the transform reads, not only the local list
             self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) | dropped_raw
             if not selected_vars and any(str(getattr(r, "name", "")) not in dropped_eng for r in recipes):
-                self._redundancy_emptied_raw_ = True  # every raw column is subsumed by a surviving compound: the engineered-only support is complete, no stand-in is re-attached
+                self._redundancy_emptied_raw_ = (
+                    True  # every raw column is subsumed by a surviving compound: the engineered-only support is complete, no stand-in is re-attached
+                )
         if dropped_eng:
             self._engineered_recipes_ = [r for r in recipes if str(getattr(r, "name", "")) not in dropped_eng]
             self._engineered_features_ = [f for f in (self._engineered_features_ or []) if str(f) not in dropped_eng]
         from .._fe_rejection_ledger import record_fe_rejection
 
         for dropped_name in sorted(dropped):
-            record_fe_rejection(self, gate="final_subsumption", candidate=dropped_name, operator="raw" if dropped_name in dropped_raw else "engineered", reason="no information beyond the compounds")
+            record_fe_rejection(
+                self,
+                gate="final_subsumption",
+                candidate=dropped_name,
+                operator="raw" if dropped_name in dropped_raw else "engineered",
+                reason="no information beyond the compounds",
+            )
         if verbose:
             logger.info("MRMR final subsumption pass: dropped %d column(s) carrying no information beyond the compounds: %s", len(dropped), sorted(dropped))
         self._final_subsumption_dropped_ = sorted(dropped)
