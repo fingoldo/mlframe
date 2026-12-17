@@ -11,7 +11,7 @@ legs agree that it is not needed (its removal costs less than ``R2_DROP`` of the
 An earlier version asked the debiased conditional-MI test of the retention guard for the second leg; at 3600 rows it called ``rff`` and ``mahal`` "not subsumed" on a fixture where at 6000 rows it called them subsumed
 (binned CMI given three conditioning columns is a sparse table). The out-of-fold smooth is stable across both sizes.
 
-Protected: the credited forms themselves and every raw column that is not the source of a single-source engineered column. The pass runs ONLY when a credit fired in this fit (the evidence that a simple exact form explains structure
+Protected: a credited form while it is the one credited form of its source, and every raw column that is neither the source of a single-source engineered column nor a column the credit gave a form this fit. The pass runs ONLY when a credit fired in this fit (the evidence that a simple exact form explains structure
 the families approximated), and only for a regression target; with no credit the selection is byte-identical. Rollback: ``MLFRAME_FE_CREDIT_PARSIMONY=0``."""
 
 from __future__ import annotations
@@ -191,6 +191,15 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
     soft = set(getattr(self, "_unary_credit_soft_", None) or ())  # single forms credited only through a product
     # a raw column is a candidate for removal when some engineered column is a function of it alone (a credited form, or the same form an MI-greedy family emitted under its own name): the two legs decide
     credited_sources = {r.src_names[0] for r in recipes if len(r.src_names) == 1}
+    # a raw column the credit gave a form this fit stays a candidate after a later stage pruned that form (rankgauss(c1) went in the residual rescue, the raw c1, a
+    # 0.8-correlated copy of a signal column, then sat protected in the output)
+    credited_sources |= {str(k) for k in (getattr(self, "_unary_credit_form_objs_", None) or {})}
+    # one exact form per source: when two credit calls of a fit credited different forms of the same column (cbrt(c4) then sin(c4)), neither is the exact form
+    # the protection is for, so both face the two legs like any other engineered column
+    credited_per_source: "dict[str, int]" = {}
+    for r in recipes:
+        if r.kind == "unary_credit" and str(r.name) not in soft and r.src_names:
+            credited_per_source[r.src_names[0]] = credited_per_source.get(r.src_names[0], 0) + 1
     columns: list[Any] = []
     labels: list[Any] = []
     removable: list[Any] = []
@@ -211,7 +220,7 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
             continue
         if values.shape[0] != len(X) or not np.isfinite(values).all():
             continue
-        if recipe.kind != "unary_credit" or str(recipe.name) in soft:
+        if recipe.kind != "unary_credit" or str(recipe.name) in soft or credited_per_source.get(recipe.src_names[0], 0) > 1:
             removable.append(len(columns))
         columns.append(values)
         labels.append(("eng", str(recipe.name)))
