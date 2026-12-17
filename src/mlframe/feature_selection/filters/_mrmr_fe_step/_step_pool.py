@@ -127,6 +127,25 @@ def _projection_operand_indices(self: Any, cols: list[str]) -> set:
     return {i for i, c in enumerate(cols) if str(c) in names} if names else set()
 
 
+#: Rosters of out-of-fold target encodings. Their columns stay selectable but are not operands of the pair search (``MLFRAME_FE_TE_OPERANDS=1`` keeps them).
+_TARGET_ENCODED_ROSTERS = ("ordinal_pattern_features_", "kfold_te_features_")
+
+
+def _target_encoded_operand_indices(self: Any, cols: list[str]) -> set:
+    """Indices of the out-of-fold target-encoded columns in ``cols``.
+
+    During the fit such a column carries out-of-fold values; ``transform`` replays the full-data encoding. A composite built on it is admitted on the honest
+    out-of-fold values but serves the replayed ones, and an inverse power amplifies the difference: on ratio_plus_trig / lognormal / s305 at 25000 rows
+    ``add(invqubed(add(reciproc((a__add__c)),invcbrt(opat__a_c_k))),prewarp(...))`` scored train R^2 0.81 against held-out 0.61 on its own, and the selected
+    set fell to 0.682 against 0.755 for the raw columns (0.761 without that column). Excluding these operands: 0.774."""
+    if os.environ.get("MLFRAME_FE_TE_OPERANDS", "0").strip().lower() in ("1", "true", "on", "yes"):
+        return set()
+    names: set = set()
+    for roster in _TARGET_ENCODED_ROSTERS:
+        names |= set(map(str, getattr(self, roster, None) or ()))
+    return {i for i, c in enumerate(cols) if str(c) in names} if names else set()
+
+
 def _build_fe_operand_pool_part1(
     self: Any, selected_vars: Any, categorical_vars: Any, X: Any, cols: list[str], num_fs_steps: int, data: np.ndarray,
     target_indices: Sequence[int] | np.ndarray, verbose: int, nbins: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray,
@@ -157,7 +176,7 @@ def _build_fe_operand_pool_part1(
     _non_numeric_idx = _non_numeric_column_indices(X, cols)
     if _non_numeric_idx:
         numeric_vars_to_consider = numeric_vars_to_consider - _non_numeric_idx
-    numeric_vars_to_consider = numeric_vars_to_consider - _projection_operand_indices(self, cols)
+    numeric_vars_to_consider = numeric_vars_to_consider - _projection_operand_indices(self, cols) - _target_encoded_operand_indices(self, cols)
 
     # Honor factors_to_use / factors_names_to_use in the FE step too; intersect the FE pool with the user's restriction so the contract matches the screening step.
     if self.factors_to_use is not None:

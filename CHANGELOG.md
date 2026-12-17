@@ -135,6 +135,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR pair FE: out-of-fold target-encoded columns (ordinal patterns, k-fold target encoding) are no longer composite operands, so a composite admitted on out-of-fold values cannot serve a different full-data replay.
 - MRMR binned-aggregate FE: the redundancy gate also conditions on the column's own cells of its group column, so an aggregate of a noise column no longer passes as a relabelling of the group's bins and displaces the real basis feature.
 - MRMR: an unseeded fit draws its permutation-null shuffles from a fixed base seed on the host path too, as the device paths already did, so the null floors no longer change from run to run.
 - MRMR cross-basis triplets need every leg to add information beyond the other two, so a noise column riding on a signal pair no longer reaches the output.
