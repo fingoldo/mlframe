@@ -89,32 +89,18 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     return out
 
 
-@njit(cache=True, nogil=True, parallel=True)
+@njit(cache=True, nogil=True)
 def _modular_all_ops_njit(arr: np.ndarray, p: float):
-    """Fused single-pass kernel emitting all three modular ops (mod / sin / cos) for one ``(col, period)``.
+    """Fused kernel emitting all three modular ops (mod / sin / cos) for one ``(col, period)``: :func:`_modular_all_ops_into` over fresh double arrays.
 
-    The residue ``r = v - p*floor(v/p)`` and the phase ``k*r`` are computed ONCE per element and reused for all three outputs, instead of three separate passes (one
-    per :func:`apply_modular` call) that each recompute the residue and re-walk the array. Bit-identical to three back-to-back ``_modular_njit`` calls (same residue
-    formula, same NaN/inf -> 0 scrub, same ``sin``/``cos`` of the same phase). Returns ``(mod, sin, cos)`` double arrays."""
+    The residue ``r = v - p*floor(v/p)`` is one formula shared with ``_modular_njit``; the result is bit-identical to three back-to-back ``_modular_njit`` calls
+    (same residue formula, same NaN/inf -> 0 scrub, same ``sin``/``cos`` of the same phase) on every platform, see :func:`_modular_all_ops_into` for why the trig
+    is split into two passes. Returns ``(mod, sin, cos)`` double arrays."""
     n = arr.size
     out_mod = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     out_sin = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     out_cos = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
-    k = 2.0 * math.pi / p
-    for i in prange(n):
-        v = arr[i]
-        if not np.isfinite(v):
-            out_mod[i] = 0.0
-            out_sin[i] = 0.0
-            out_cos[i] = 0.0
-            continue
-        r = v - p * math.floor(v / p)
-        out_mod[i] = r if np.isfinite(r) else 0.0
-        kr = k * r
-        s = math.sin(kr)
-        c = math.cos(kr)
-        out_sin[i] = s if np.isfinite(s) else 0.0
-        out_cos[i] = c if np.isfinite(c) else 0.0
+    _modular_all_ops_into(arr, p, out_mod, out_sin, out_cos)
     return out_mod, out_sin, out_cos
 
 
@@ -186,27 +172,48 @@ def apply_modular(x: np.ndarray, period: float, op: str) -> np.ndarray:
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def _modular_all_ops_into(arr: np.ndarray, p: float, out_mod: np.ndarray, out_sin: np.ndarray, out_cos: np.ndarray) -> None:
-    """:func:`_modular_all_ops_njit` written into caller-allocated outputs of any float dtype (computed at full precision, stored at the
-    output's width), so a float32 candidate pool is filled without a full-width intermediate per column."""
+def _modular_mod_sin_into(arr: np.ndarray, p: float, out_mod: np.ndarray, out_sin: np.ndarray) -> None:
+    """Residue and ``sin`` of its phase of :func:`_modular_all_ops_into`: the ``sin`` half, a prange loop shaped like :func:`_modular_njit` (no ``cos`` in the body)."""
     n = arr.size
     k = 2.0 * math.pi / p
-    # prange like _modular_njit: the same loop shape compiles to the same per-element sin/cos, so fit (this kernel) and replay (_modular_njit) agree bit for bit;
-    # a serial loop here took scalar libm sin while the parallel one was vectorised, 1-ulp apart on macOS arm64.
     for i in prange(n):
         v = float(arr[i])
         if not np.isfinite(v):
             out_mod[i] = 0.0
             out_sin[i] = 0.0
+            continue
+        r = v - p * math.floor(v / p)
+        s_ = math.sin(k * r)
+        out_mod[i] = r if np.isfinite(r) else 0.0
+        out_sin[i] = s_ if np.isfinite(s_) else 0.0
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _modular_cos_into(arr: np.ndarray, p: float, out_cos: np.ndarray) -> None:
+    """``cos`` of the residue's phase of :func:`_modular_all_ops_into`: the ``cos`` half (no ``sin`` in the body), same residue formula as :func:`_modular_njit`."""
+    n = arr.size
+    k = 2.0 * math.pi / p
+    for i in prange(n):
+        v = float(arr[i])
+        if not np.isfinite(v):
             out_cos[i] = 0.0
             continue
         r = v - p * math.floor(v / p)
-        ph = k * r
-        s_ = math.sin(ph)
-        c_ = math.cos(ph)
-        out_mod[i] = r if np.isfinite(r) else 0.0
-        out_sin[i] = s_ if np.isfinite(s_) else 0.0
+        c_ = math.cos(k * r)
         out_cos[i] = c_ if np.isfinite(c_) else 0.0
+
+
+@njit(cache=True, nogil=True)
+def _modular_all_ops_into(arr: np.ndarray, p: float, out_mod: np.ndarray, out_sin: np.ndarray, out_cos: np.ndarray) -> None:
+    """All three modular ops written into caller-allocated outputs of any float dtype (computed at full precision, stored at the output's width), so a float32
+    candidate pool is filled without a full-width intermediate per column.
+
+    ``sin`` and ``cos`` of one phase are deliberately NOT computed in the same loop body, nor in two loops numba could fuse into one (hence two separate parallel
+    kernels): LLVM turns a ``sin``/``cos`` pair of the same operand into one ``sincos`` libcall, which on Darwin (``__sincos_stret``) rounds the ``sin`` 1 ulp
+    differently from the plain ``sin`` that the single-op replay kernel :func:`_modular_njit` calls, so fit and replay of the same recipe disagreed on macOS arm64.
+    Each half here has the loop shape of :func:`_modular_njit`, so the values equal its output bit for bit."""
+    _modular_mod_sin_into(arr, p, out_mod, out_sin)
+    _modular_cos_into(arr, p, out_cos)
 
 
 @fe_timed("modular")
