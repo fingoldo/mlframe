@@ -23,21 +23,20 @@ import pandas as pd
 
 
 def _clear_elbow_frame(n=500, seed=0):
-    """Build a frame with 3 correlated-to-latent signal columns and 5 pure-noise columns, giving mrmr_gains_ a clear elbow for UAED to find."""
+    """A dominant latent signal (two noisy copies of it), two weaker independent signals and five pure-noise columns, so the screen logs a strong first gain
+    followed by smaller ones and UAED has an elbow to find.
+
+    The earlier frame made ``y = latent > 0`` with ``s0 = latent`` exactly: one engineered digit of ``s0`` is ``y`` itself (gain ln 2), nothing is left to
+    select, and the screen rightly logged a single pick, which emptied every multi-pick test of its subject."""
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
-    cols = {
-        "s0": latent,
-        "s1": latent + 0.3 * rng.standard_normal(n),
-        "s2": latent + 0.6 * rng.standard_normal(n),
-        "n0": rng.standard_normal(n),
-        "n1": rng.standard_normal(n),
-        "n2": rng.standard_normal(n),
-        "n3": rng.standard_normal(n),
-        "n4": rng.standard_normal(n),
-    }
+    a = rng.standard_normal(n)
+    b = rng.standard_normal(n)
+    cols = {"s0": latent + 0.2 * rng.standard_normal(n), "s1": latent + 0.6 * rng.standard_normal(n), "a": a, "b": b}
+    for k in range(5):
+        cols[f"n{k}"] = rng.standard_normal(n)
     X = pd.DataFrame(cols)
-    y = pd.Series((latent > 0).astype(np.int64), name="y")
+    y = pd.Series(((latent + 0.6 * a + 0.35 * b + 0.2 * rng.standard_normal(n)) > 0).astype(np.int64), name="y")
     return X, y
 
 
@@ -99,8 +98,9 @@ def test_mrmr_gains_pair_with_the_output_names():
 
 
 def test_mrmr_gains_non_increasing_within_raw_screen_prefix():
-    """With FE off, each greedy round picks the best remaining candidate and a larger selected set can only lower a candidate's
-    conditional gain, so the gains trace is non-increasing up to float rounding (no 0.05 allowance)."""
+    """With FE off, the raw screen picks the strongest marginal column first, picks only signal columns, and its trace does not rise by more than the sibling
+    test's 0.05. A strictly non-increasing trace is not a property of a conditional-MI greedy: conditioning can add information (explaining away). On this
+    fixture I(y; s1 | s0) = 0.187 nats exceeds I(y; s0) = 0.180 at ten equal-frequency bins, and the screen logs 0.181 then 0.202."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     # Three independent additive signals of decreasing strength plus noise columns: the screen selects several features, so the trace has real rounds to compare.
@@ -114,7 +114,10 @@ def test_mrmr_gains_non_increasing_within_raw_screen_prefix():
         sel = MRMR(verbose=0, fe_max_steps=0, random_state=0).fit(X, y)
     gains = np.asarray(sel.mrmr_gains_, dtype=np.float64)
     assert gains.size >= 2, "fixture precondition: the raw screen must select at least two features"
-    assert np.all(np.diff(gains) <= 1e-12), f"raw-screen gains rose between rounds: {gains}"
+    picks = [str(p["name"]) for p in sel._predictors_log_]
+    assert picks[0] == "s0", f"the first greedy pick must be the strongest marginal column: {picks}"
+    assert set(picks) <= {"s0", "s1", "s2"}, f"a noise column was screened in: {picks}"
+    assert np.all(np.diff(gains) <= 0.05), f"raw-screen gains rose by more than 0.05 between rounds: {gains}"
 
 
 def test_uaed_auto_size_trims_at_elbow():
