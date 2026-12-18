@@ -453,14 +453,72 @@ def _gather_columns_colmajor(arr: np.ndarray, idx: np.ndarray, out: np.ndarray) 
                 out[i, j] = arr[i, c]
 
 
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_rowmajor(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, j] = arr[rows[i], idx[j]]`` for a row-major ``arr``: :func:`_gather_columns_rowmajor` reading the picked rows."""
+    n, k = out.shape
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            r = rows[i]
+            for j in range(k):
+                out[i, j] = arr[r, idx[j]]
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_colmajor(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, j] = arr[rows[i], idx[j]]`` for a column-major ``arr``: :func:`_gather_columns_colmajor` reading the picked rows (forward through each column when ``rows`` is sorted)."""
+    n, k = out.shape
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for j in range(k):
+            c = idx[j]
+            for i in range(lo, hi):
+                out[i, j] = arr[rows[i], c]
+
+
 #: rows of one gather block (a block of one source column is 4 KB of float32: a cache-friendly unit that still leaves many blocks per thread)
 _GATHER_ROWS = 1024
 _GATHER_DTYPES = frozenset(np.dtype(t) for t in ("float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"))  # no float16: numba has no host float16
 
 
-def take_columns(arr: np.ndarray, idx: Any) -> np.ndarray:
+def _wrapped_index(index: np.ndarray, size: int) -> "np.ndarray | None":
+    """An integer index as non-negative int64 positions into an axis of ``size``; ``None`` when one is out of range (the caller lets numpy raise its own error)."""
+    pos = np.ascontiguousarray(index, dtype=np.int64)
+    if pos.size and (int(pos.min()) < -size or int(pos.max()) >= size):
+        return None
+    return np.where(pos < 0, pos + size, pos)
+
+
+def _take_rows_columns(arr: np.ndarray, idx: Any, rows: Any) -> np.ndarray:
+    """``np.ascontiguousarray(arr[rows][:, idx])`` read in one parallel pass over the picked rows of the picked columns, without the row copy of every column of ``arr``; any index other than a 1-D
+    integer one, another dtype or a non-contiguous ``arr`` keeps the numpy path."""
+    pick = np.asarray(rows)
+    index = np.asarray(idx) if not isinstance(idx, slice) else None
+    fast = (
+        arr.ndim == 2 and index is not None and index.ndim == 1 and index.dtype.kind in "iu" and pick.ndim == 1 and pick.dtype.kind in "iu"
+        and arr.dtype in _GATHER_DTYPES and (arr.flags.c_contiguous or arr.flags.f_contiguous)
+    )
+    r = _wrapped_index(pick, arr.shape[0]) if fast else None
+    c = _wrapped_index(index, arr.shape[1]) if r is not None else None
+    if c is None:
+        return np.ascontiguousarray(arr[pick][:, idx])  # numpy's own result, or its IndexError
+    out = np.empty((r.shape[0], c.shape[0]), dtype=arr.dtype)
+    with parallel_kernel_entry():
+        (_gather_rows_columns_rowmajor if arr.flags.c_contiguous else _gather_rows_columns_colmajor)(arr, r, c, out)
+    return out
+
+
+def take_columns(arr: np.ndarray, idx: Any, rows: Any = None) -> np.ndarray:
     """``np.ascontiguousarray(arr[:, idx])`` for a 2-D ``arr``: an integer index gathers the columns on all cores (8 to 14 times faster than ``np.take`` along the column axis at 100000 x 500 float32, the same
-    bytes; on int8 codes 100000 x 10000, 3000 columns: 0.07 s against 1.1 s for ``np.take`` and 11.5 s for ``arr[:, idx]``); a mask, slice, other dtype or other index keeps the numpy path."""
+    bytes; on int8 codes 100000 x 10000, 3000 columns: 0.07 s against 1.1 s for ``np.take`` and 11.5 s for ``arr[:, idx]``); a mask, slice, other dtype or other index keeps the numpy path.
+    ``rows``: only those rows, ``np.ascontiguousarray(arr[rows][:, idx])`` without copying the rows of the columns not taken."""
+    if rows is not None:
+        return _take_rows_columns(arr, idx, rows)
     index = np.asarray(idx) if not isinstance(idx, slice) else None
     if arr.ndim != 2 or index is None or index.ndim != 1 or index.dtype.kind not in "iu":
         return np.ascontiguousarray(arr[:, idx])

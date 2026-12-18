@@ -172,7 +172,12 @@ def test_raw_columns_matrix_of_a_single_block_equals_the_stack_of_its_columns():
         pd.DataFrame(rng.standard_normal((30000, 40)).astype(dt), columns=names).assign(extra=np.arange(30000)),
     ):
         arrs = [np.asarray(X[c], dtype=dt) for c in order]
-        got = _raw_columns_matrix(X, order, arrs)
+        got = _raw_columns_matrix(X, order)
         want = stack_columns(arrs)
         assert got.dtype == want.dtype == dt and got.flags.c_contiguous and got.shape == (30000, 40)
+        np.testing.assert_array_equal(got, want)
+        rows = np.sort(rng.choice(30000, size=7000, replace=False))  # the scan's row subsample, gathered with the columns
+        got = _raw_columns_matrix(X, order, rows)
+        want = stack_columns([a[rows] for a in arrs])
+        assert got.dtype == dt and got.flags.c_contiguous and got.shape == (7000, 40)
         np.testing.assert_array_equal(got, want)
