@@ -17,6 +17,7 @@ _DEGENERATE_REL_TOL = 32.0 * np.finfo(np.float64).eps
 from ._pairs_code_bins import code_table_bins
 from ._pairs_core_helpers import (  # noqa: F401  -- carved helpers
     _short_fe_name,
+    frame_and_rows,
     _check_prospective__use_subsample,
     _check_prospective__behaviour_change_wrapped_experimental,
     _check_prospective__scores_same_rows_fall,
@@ -151,11 +152,14 @@ def _engineered_operand_vals(_name, X, engineered_operand_values, _use_subsample
             elif _use_subsample and _cv.shape[0] == _full_n_rows:
                 _vals = _cv[_sample_idx]
     if _vals is None:
+        _frame, _rows = frame_and_rows(X)
         try:
-            if isinstance(X, pd.DataFrame):
-                _vals = _densify_nullable(X[_name]) if isinstance(X[_name].dtype, ExtensionDtype) else (X[_name].to_numpy() if hasattr(X[_name], "to_numpy") else X[_name].values)
-            elif hasattr(X, "columns") and _name in getattr(X, "columns", []):
-                _vals = X[_name].to_numpy()  # polars
+            if isinstance(_frame, pd.DataFrame):
+                _col = _frame[_name] if _rows is None else _frame[_name].iloc[_rows]
+                _vals = _densify_nullable(_col) if isinstance(_col.dtype, ExtensionDtype) else (_col.to_numpy() if hasattr(_col, "to_numpy") else _col.values)
+            elif hasattr(_frame, "columns") and _name in getattr(_frame, "columns", []):
+                _col = _frame[_name]  # polars
+                _vals = (_col if _rows is None else _col.gather(_rows)).to_numpy()
             else:
                 _vals = None
         except Exception as e:
@@ -185,8 +189,9 @@ def _check_prospective_fe_step1_def_extval_raw(_extval_raw_col_cache, original_c
         if _var in _extval_raw_col_cache:
             return _extval_raw_col_cache[_var]
         if _var in original_cols:
-            if isinstance(X, pd.DataFrame):
-                _raw_dtype = X.dtypes.iloc[original_cols[_var]]
+            _frame, _rows = frame_and_rows(X)
+            if isinstance(_frame, pd.DataFrame):
+                _raw_dtype = _frame.dtypes.iloc[original_cols[_var]]
                 if not pd.api.types.is_numeric_dtype(_raw_dtype):
                     # Defense in depth: ``numeric_vars_to_consider`` is built once, upstream, via ``_non_numeric_column_indices`` (see that helper's docstring) and is meant to
                     # already exclude every non-numeric raw column (datetime/object/categorical) from ever reaching a var-index here. If a non-numeric index nonetheless reaches this
@@ -199,9 +204,11 @@ def _check_prospective_fe_step1_def_extval_raw(_extval_raw_col_cache, original_c
                         _raw_dtype,
                     )
                     return None  # not cached: the dtype check is cheap and a skip is not a resolved column value
-                _vals = _densify_nullable(X.iloc[:, original_cols[_var]].values)
+                _raw = _frame.iloc[:, original_cols[_var]].values
+                _vals = _densify_nullable(_raw if _rows is None else _raw[_rows])
             else:
-                _vals = X[:, original_cols[_var]].to_numpy()
+                _raw = _frame[:, original_cols[_var]]
+                _vals = (_raw if _rows is None else _raw.gather(_rows)).to_numpy()
             _extval_raw_col_cache[_var] = _vals
             return _vals
         # Engineered operand: resolve by name. PREFER the CONTINUOUS engineered values (``engineered_operand_values[name]``) over the augmented frame's column, which

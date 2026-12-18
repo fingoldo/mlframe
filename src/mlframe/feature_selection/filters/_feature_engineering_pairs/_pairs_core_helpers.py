@@ -10,7 +10,6 @@ from itertools import combinations
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
-import pandas as pd
 
 # A column is near-constant when its std is within this factor of machine epsilon of its largest |value|: its spread is then rounding noise.
 # Intentional float64: a tolerance constant; the f64 machine epsilon is the reference floor for the variance test, not a data dtype.
@@ -40,6 +39,29 @@ def _short_fe_name(name, maxlen: int = 30) -> str:
 logger = logging.getLogger(__name__)
 
 
+class _RowSubsample:
+    """Rows ``idx`` of ``frame`` without copying them: a reader gathers the rows of the one column it needs.
+
+    The pair search reads only the operands of its pairs and their external factors, and otherwise only ``len(X)``. A full-width ``iloc`` of a 10000-column frame
+    over a 30000-row subsample is a 1.1 GB copy, once per concurrent pair-search thread, for the few dozen columns it reads."""
+
+    __slots__ = ("frame", "idx")
+
+    def __init__(self, frame, idx):
+        self.frame = frame
+        self.idx = idx
+
+    def __len__(self) -> int:
+        return len(self.idx)
+
+
+def frame_and_rows(X):
+    """``(frame, row index or None)`` of a pair-search frame: a ``_RowSubsample`` unwrapped, any other frame read whole."""
+    if isinstance(X, _RowSubsample):
+        return X.frame, X.idx
+    return X, None
+
+
 def _check_prospective__use_subsample(_use_subsample, _shared_idx, subsample_seed, fe_subsample_stratify, classes_y, subsample_n, _full_n_rows, _sample_idx, _X_full, classes_y_safe, freqs_y, verbose, X):
     """Block of check_prospective_fe_pairs starting at ``if _use_subsample:``."""
     from mlframe.feature_selection.filters.feature_engineering import (
@@ -48,11 +70,8 @@ def _check_prospective__use_subsample(_use_subsample, _shared_idx, subsample_see
 
     if _use_subsample:
         _sample_idx = _check_prospective__shared_idx_none(_shared_idx, subsample_seed, fe_subsample_stratify, classes_y, subsample_n, _full_n_rows, _sample_idx)
-        if isinstance(_X_full, pd.DataFrame):
-            X = _X_full.iloc[_sample_idx].reset_index(drop=True)
-        else:
-            # Polars path - row indexing returns a fresh frame; preserves zero-copy where possible.
-            X = _X_full[_sample_idx]
+        # A rows view, not a copy: every reader gathers the subsample rows of the single column it needs (see _RowSubsample).
+        X = _RowSubsample(_X_full, np.asarray(_sample_idx))
         # Realign per-row target encodings; recompute freqs from the subsampled class labels so MI estimates use the actual subsample distribution rather than the full-n
         # freq table (which would bias the MI estimator toward classes that shrank under the random subset).
         _cy = np.asarray(classes_y)
