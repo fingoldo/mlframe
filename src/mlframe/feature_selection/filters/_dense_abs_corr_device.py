@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 _MARGIN = 1e-3  # single-precision |corr| this close to the threshold is recomputed in double
 _MAX_EXACT_SHARE = 0.5  # past this share of the columns in the exact block the host build is cheaper than the device pass plus the block
 _STREAM_CHUNK_BYTES = 128 << 20  # one row chunk of the host columns on the card (the streamed route, for a frame the store does not hold)
+_STREAM_MIN_CHUNK_ROWS = 256  # the smallest row chunk the streamed route shrinks to before it cuts the Gram into bands
+_STREAM_MAX_BANDS = 16  # the most column bands of the Gram (each one more pass over the rows) before the host build is left the work
 _KERNELS: dict = {}
 _STORE_FAILED = object()  # the store route raised: stream the rows
 _KERNELS_LOCK = threading.Lock()
@@ -126,13 +128,76 @@ def _stream_kernels(cp: Any) -> tuple:
         return got
 
 
+def _stream_plan(cp: Any, p: int, n: int) -> "tuple[int, int] | None":
+    """``(column bands of the Gram, rows per chunk)`` of the streamed route that fit the room of the card, or ``None``.
+
+    The whole Gram with full chunks first; then smaller chunks (down to ``_STREAM_MIN_CHUNK_ROWS``); then the Gram in 2, 4, ... ``_STREAM_MAX_BANDS`` column bands, each
+    band one more pass over the rows. The 100000 x 10000 fit asked 765 MiB (a 400 MB Gram and three 128 MB chunks) with 845 MiB free under a smaller pool limit: the
+    route declined and the host built the matrix in double for 34 s while the card idled."""
+    chunk0 = max(1, min(n, _STREAM_CHUNK_BYTES // (4 * p)))
+    chunks = sorted({max(1, min(chunk0, c)) for c in (chunk0, chunk0 // 4, chunk0 // 16, _STREAM_MIN_CHUNK_ROWS)}, reverse=True)
+    bands = 1
+    while bands <= min(p, _STREAM_MAX_BANDS):
+        width = -(-p // bands)
+        for chunk in chunks:
+            if _pool_has_room(cp, 4 * p * width + 3 * 4 * p * chunk + 8 * p, sizing=False):
+                return bands, chunk
+        bands *= 2
+    return None
+
+
+def _centred_chunks(cp: Any, arrays: list, mean: Any, n: int, chunk: int, centre: Any) -> Any:
+    """The ``(p, rows)`` row chunks of the host columns on the card, each value less its column's double mean, in single precision."""
+    p = len(arrays)
+    host = np.empty((p, chunk), dtype=np.float32)
+    for r0 in range(0, n, chunk):
+        w = min(chunk, n - r0)
+        blk = host if w == chunk else np.empty((p, w), dtype=np.float32)
+        for j, a in enumerate(arrays):
+            blk[j] = a[r0 : r0 + w]
+        yield centre(cp.asarray(blk), mean, np.int32(w))
+
+
+def _banded_abs_corr(cp: Any, arrays: list, mean: Any, n: int, chunk: int, bands: int, centre: Any) -> np.ndarray:
+    """The streamed |corr| with the Gram cut into ``bands`` column bands: band ``[b0, b1)`` accumulates the lower block ``G[b0:, b0:b1]`` over every row chunk on the card
+    and goes to the host; the upper triangle is mirrored from the lower one and the scale is the whole route's (|g| times the double product of the reciprocal norms,
+    in single precision)."""
+    from cupy import cublas
+
+    p = len(arrays)
+    band_block = -(-p // bands)  # columns per band, sized by the plan to the card's room
+    out = np.empty((p, p), dtype=np.float32)
+    for b0 in range(0, p, band_block):
+        b1 = min(p, b0 + band_block)
+        g = cp.zeros((p - b0, b1 - b0), dtype=cp.float32)
+        for u in _centred_chunks(cp, arrays, mean, n, chunk, centre):
+            cublas.gemm("N", "T", u[b0:], u[b0:b1], out=g, alpha=1.0, beta=1.0)
+            del u
+        out[b0:, b0:b1] = cp.asnumpy(g)
+        del g
+    for b0 in range(0, p, band_block):
+        b1 = min(p, b0 + band_block)
+        out[b0:b1, b1:] = out[b1:, b0:b1].T
+        blk = out[b0:b1, b0:b1]
+        iu = np.triu_indices(b1 - b0, 1)
+        blk[iu] = blk.T[iu]
+    # Intentional float64: the column norms from the Gram's diagonal, in double
+    norm = np.sqrt(np.diagonal(out).astype(np.float64))
+    inv = np.where(norm > 0.0, 1.0 / np.where(norm > 0.0, norm, 1.0), 0.0)
+    for b0 in range(0, p, band_block):
+        b1 = min(p, b0 + band_block)
+        np.abs(out[b0:b1], out=out[b0:b1])
+        out[b0:b1] *= (inv[b0:b1, None] * inv[None, :]).astype(np.float32)
+    return out
+
+
 def _streamed_unit_corr(X: Any, cols: Sequence[Any]) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(single-precision |corr| of the kept columns, kept mask over cols)`` from the host recipe's filled columns uploaded in row chunks, for a frame the store
     does not hold (a wide subsample: 30000 x 10000 in the 100000 x 10000 fit, whose 1.2 GB matrix the store route would need on the card at once).
 
     The kept columns are the host recipe's own, their means are taken in double on the host, each chunk is centred on the card in double and written in single
     precision, and the chunks add into the upper triangle of one Gram (``syrk``); the |corr| is that Gram over the roots of its diagonal. Only the Gram and one
-    chunk live on the card. ``None`` when the card has no room for them."""
+    chunk live on the card; a card without that room takes smaller chunks or the Gram in column bands (:func:`_stream_plan`). ``None`` when not even those fit."""
     import cupy as cp
     from cupy import cublas  # a submodule: ``cp.cublas`` exists only once something has imported it
 
@@ -144,23 +209,20 @@ def _streamed_unit_corr(X: Any, cols: Sequence[Any]) -> "tuple[np.ndarray, np.nd
     if p < 2:
         return np.zeros((0, 0)), keep
     n = int(arrays[0].shape[0])
-    chunk = max(1, min(n, _STREAM_CHUNK_BYTES // (4 * p)))
-    if not _pool_has_room(cp, 4 * p * p + 3 * 4 * p * chunk + 8 * p, sizing=False):
+    plan = _stream_plan(cp, p, n)
+    if plan is None:
         return None
+    bands, chunk = plan
     # Intentional float64: the column means the chunks are centred on (the host build centres in double)
     mean = cp.asarray(np.array([a.mean(dtype=np.float64) for a in arrays]))
     centre, mirror, scale = _stream_kernels(cp)
+    if bands > 1:
+        return _banded_abs_corr(cp, arrays, mean, n, chunk, bands, centre), keep
     gram = cp.zeros((p, p), dtype=cp.float32)
-    host = np.empty((p, chunk), dtype=np.float32)
-    for r0 in range(0, n, chunk):
-        w = min(chunk, n - r0)
-        blk = host if w == chunk else np.empty((p, w), dtype=np.float32)
-        for j, a in enumerate(arrays):
-            blk[j] = a[r0 : r0 + w]
-        u = centre(cp.asarray(blk), mean, np.int32(w))
+    for u in _centred_chunks(cp, arrays, mean, n, chunk, centre):
         cublas.syrk("N", u, out=gram, alpha=1.0, beta=1.0)
         del u
-    del arrays, host
+    del arrays
     mirror(np.int32(p), gram, size=p * p)
     # Intentional float64: the column norms from the Gram's diagonal, in double
     norm = cp.sqrt(cp.diagonal(gram).astype(cp.float64))

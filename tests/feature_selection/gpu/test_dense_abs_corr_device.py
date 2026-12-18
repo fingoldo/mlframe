@@ -145,6 +145,42 @@ def test_a_frame_the_store_does_not_hold_streams_its_rows_with_the_host_values(m
     assert float(np.abs(dc - hc).max()) < 1e-4
 
 
+def test_the_streamed_plan_shrinks_the_chunk_then_cuts_the_gram_into_bands(monkeypatch):
+    """At 30000 x 10000 the plan fits the room: full chunks with the whole Gram, smaller chunks, then column bands; nothing below the smallest band."""
+    for limit, want in ((900 << 20, (1, 3355)), (600 << 20, (1, 838))):
+        monkeypatch.setattr(D, "_pool_has_room", lambda cp_, nbytes, sizing, _l=limit: nbytes <= _l)
+        assert D._stream_plan(cp, 10000, 30000) == want
+    monkeypatch.setattr(D, "_pool_has_room", lambda cp_, nbytes, sizing: nbytes <= (300 << 20))
+    bands, chunk = D._stream_plan(cp, 10000, 30000)
+    assert bands == 2 and 4 * 10000 * 5000 + 12 * 10000 * chunk + 8 * 10000 <= 300 << 20
+    monkeypatch.setattr(D, "_pool_has_room", lambda cp_, nbytes, sizing: nbytes <= (10 << 20))
+    assert D._stream_plan(cp, 10000, 30000) is None
+
+
+@pytest.mark.parametrize("bands", [2, 3])
+def test_a_banded_gram_gives_the_host_values(monkeypatch, bands):
+    """The Gram in column bands (a card without room for the whole one) is symmetric and equals the host build where the callers read it, like the whole route."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "1")
+    monkeypatch.setattr(store, "frame_matrix", lambda *a, **k: None)
+    monkeypatch.setattr(D, "_stream_plan", lambda cp_, p, n: (bands, 3000))
+    X = _frame(seed=4)
+    calls: list = []
+    real = D._banded_abs_corr
+    monkeypatch.setattr(D, "_banded_abs_corr", lambda *a, **k: (calls.append(real(*a, **k)), calls[-1])[1])
+    got = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    assert calls and got is not None, "the banded route did not run"
+    assert np.array_equal(calls[0], calls[0].T), "the banded matrix is mirrored from its lower triangle"
+    hn, hc = _host(X)
+    dn, dc = got
+    assert dn == hn
+    near = np.flatnonzero((np.where(np.eye(len(hn), dtype=bool), 0.0, hc) >= 0.7 - D._MARGIN).any(axis=0))
+    assert near.size > 0
+    np.testing.assert_allclose(dc[np.ix_(near, near)], hc[np.ix_(near, near)], rtol=0, atol=1e-12)
+    assert float(np.abs(dc - hc).max()) < 1e-4
+
+
 def test_the_streamed_route_declines_without_room(monkeypatch):
     """No room on the card for the Gram and a chunk: None, and the host build decides."""
     from mlframe.feature_selection.filters import _fe_frame_device_store as store
