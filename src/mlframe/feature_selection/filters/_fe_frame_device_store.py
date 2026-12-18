@@ -237,6 +237,11 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
             pos += 1
         with cp.cuda.using_allocator(pool.malloc):
             host = _adjacent_rows([cols[j] for j in group], targets[group[0]])
+            if host is None and all(cols[j].dtype == targets[j] for j in group):
+                # columns of one row-major frame matrix go by the tiled transpose: np.stack of the strided views read a cache line per element (295 ms a group of a 100000 x 1000 fit)
+                from ._fast_host_ops import rows_of_columns
+
+                host = rows_of_columns([cols[j] for j in group])
             if host is None:
                 host = np.stack([cols[j].astype(targets[j], copy=False) for j in group])
             block = cp.asarray(host)  # one host-to-device copy for the group
