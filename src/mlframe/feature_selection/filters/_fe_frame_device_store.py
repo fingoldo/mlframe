@@ -179,9 +179,24 @@ def _adjacent_rows(arrs: "list[np.ndarray]", target: np.dtype) -> "np.ndarray | 
     return np.lib.stride_tricks.as_strided(a0, shape=(len(arrs), a0.size), strides=(step, a0.itemsize), writeable=False)
 
 
-def _upload_groups(missing: list, cols: list, targets: list, block_limit: int) -> "list[list[int]]":
-    """The missing columns in upload groups: neighbours in ``missing`` of one shape and target dtype, up to ``block_limit`` bytes a group (a column alone may exceed it)."""
-    groups: "list[list[int]]" = []
+def _host_group(cols: list, group: list, target: np.dtype) -> np.ndarray:
+    """The host ``(len(group), n)`` staging block of the columns ``group`` in ``target``: adjacent rows of one matrix as they are, columns of a row-major matrix by the tiled transpose, else a stack."""
+    host = _adjacent_rows([cols[j] for j in group], target)
+    if host is None and all(cols[j].dtype == target for j in group):
+        # columns of one row-major frame matrix go by the tiled transpose: np.stack of the strided views read a cache line per element (295 ms a group of a 100000 x 1000 fit)
+        from ._fast_host_ops import rows_of_columns
+
+        host = rows_of_columns([cols[j] for j in group])
+    if host is None:
+        host = np.stack([cols[j].astype(target, copy=False) for j in group])
+    return host
+
+
+def _upload_missing(cp: Any, missing: list, cols: list, targets: list, keys: list, owners: list, probes: list, out: list) -> None:
+    """Upload the columns ``missing`` in groups (neighbours of one shape and target dtype, up to the staging block size; a column alone may exceed it), one host-to-device copy a group, and store
+    their device copies (filling ``out``); each staging block goes back to the pool (only the stored columns hold device memory)."""
+    pool = _pool(cp)
+    block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less
     pos = 0
     while pos < len(missing):
         group = [missing[pos]]
@@ -194,21 +209,15 @@ def _upload_groups(missing: list, cols: list, targets: list, block_limit: int) -
             group.append(j)
             size += cols[j].size * targets[j].itemsize
             pos += 1
-        groups.append(group)
-    return groups
-
-
-def _host_group(cols: list, group: list, target: np.dtype) -> np.ndarray:
-    """The host ``(len(group), n)`` staging block of the columns ``group`` in ``target``: adjacent rows of one matrix as they are, columns of a row-major matrix by the tiled transpose, else a stack."""
-    host = _adjacent_rows([cols[j] for j in group], target)
-    if host is None and all(cols[j].dtype == target for j in group):
-        # columns of one row-major frame matrix go by the tiled transpose: np.stack of the strided views read a cache line per element (295 ms a group of a 100000 x 1000 fit)
-        from ._fast_host_ops import rows_of_columns
-
-        host = rows_of_columns([cols[j] for j in group])
-    if host is None:
-        host = np.stack([cols[j].astype(target, copy=False) for j in group])
-    return host
+        with cp.cuda.using_allocator(pool.malloc):
+            host = _host_group(cols, group, targets[group[0]])
+            block = cp.asarray(host)  # one host-to-device copy for the group
+            del host
+            copies = _split_rows(cp, block)
+        del block
+        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
+        del copies
+        pool.free_all_blocks()
 
 
 def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
@@ -253,18 +262,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     for j in missing:
         if _ledger.was_evicted("frame_store", keys[j]):
             _ledger.note("frame_store", "reupload_after_evict", int(cols[j].size * targets[j].itemsize))
-    pool = _pool(cp)
-    block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less
-    for group in _upload_groups(missing, cols, targets, block_limit):
-        with cp.cuda.using_allocator(pool.malloc):
-            host = _host_group(cols, group, targets[group[0]])
-            block = cp.asarray(host)  # one host-to-device copy for the group
-            del host
-            copies = _split_rows(cp, block)
-        del block
-        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
-        del copies
-        pool.free_all_blocks()  # the staging block is not kept: only the stored columns hold device memory
+    _upload_missing(cp, missing, cols, targets, keys, owners, probes, out)
     return out
 
 
