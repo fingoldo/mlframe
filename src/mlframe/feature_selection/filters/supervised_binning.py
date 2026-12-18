@@ -61,7 +61,8 @@ def integer_class_codes(y: np.ndarray) -> np.ndarray:
 def _encode_mdlp_target(y, max_y_classes, fast_mode, y_pseudo_classes, max_depth):
     """:func:`_encode_mdlp_target_uncached`, remembered for the last target object: the edge pool calls it once per column with the same ``y`` (a sort and a
     quantile of the whole target per column, 0.63 thread-s of a 0.40 s 30-column binning at 100000 rows). The memo is keyed on the target's content and hands
-    out a copy of the labels, so a caller cannot change the remembered ones; object targets (strings, categories) are encoded each time."""
+    out the remembered labels read-only (a write raises instead of changing them; a copy per call was 0.8 MB twice per column at 100000 rows); object targets
+    (strings, categories) are encoded each time."""
     arr = np.asarray(y)
     if arr.dtype.kind in ("O", "U", "S"):
         return _encode_mdlp_target_uncached(y, max_y_classes, fast_mode, y_pseudo_classes, max_depth)
@@ -72,10 +73,12 @@ def _encode_mdlp_target(y, max_y_classes, fast_mode, y_pseudo_classes, max_depth
     with _ENCODE_MEMO_LOCK:
         if _ENCODE_MEMO.get("key") == key:
             labels, depth = _ENCODE_MEMO["out"]
-            return labels.copy(), depth
+            return labels, depth
     labels, depth = _encode_mdlp_target_uncached(y, max_y_classes, fast_mode, y_pseudo_classes, max_depth)
+    labels = np.array(labels, copy=True)  # owned by the memo: the encoder may return the caller's own array
+    labels.setflags(write=False)
     with _ENCODE_MEMO_LOCK:
-        _ENCODE_MEMO.update(key=key, out=(np.asarray(labels).copy(), depth))
+        _ENCODE_MEMO.update(key=key, out=(labels, depth))
     return labels, depth
 
 

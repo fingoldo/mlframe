@@ -100,6 +100,83 @@ def _grouped_best_split_njit(counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.
     return best_cell, best_gain, n_cand
 
 
+@njit(nogil=True, cache=True)
+def build_log_table(m: int) -> np.ndarray:
+    """``math.log(c)`` for the integer counts ``c = 0 .. m - 1`` (entry 0 is never read: a zero count contributes nothing)."""
+    tab = np.zeros(max(1, m), dtype=np.float64)  # Intentional float64: the entropies are compared at double precision, as the computed logs were
+    for c in range(1, m):
+        tab[c] = math.log(c)
+    return tab
+
+
+@njit(nogil=True, cache=True)
+def _grouped_best_split_tab_njit(counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.ndarray, min_split_size: int, log_tab: np.ndarray) -> tuple[int, float, int]:
+    """``_grouped_best_split_njit`` reading ``log(c)`` of the integer counts from ``log_tab`` (``build_log_table`` of at least the node total plus one): the same products and sums in the same
+    order, so the same bits, without the five or six ``log`` calls per candidate that were most of the search."""
+    n_cells, n_cls = counts.shape
+    total = np.zeros(n_cls, dtype=np.int64)
+    for g in range(n_cells):
+        for k in range(n_cls):
+            total[k] += counts[g, k]
+    n_total = 0.0
+    s_full = 0.0
+    for k in range(n_cls):
+        n_total += float(total[k])
+        if total[k] > 0:
+            s_full += float(total[k]) * log_tab[total[k]]
+    if n_cells < 2 or n_total < 2.0 * min_split_size or n_total <= 0.0:
+        return -1, -1.0, 0
+    h_full = log_tab[int(n_total)] - s_full / n_total
+    if h_full <= 0.0:
+        return -1, -1.0, 0
+    left = np.zeros(n_cls, dtype=np.int64)
+    n_left_i = 0
+    n_total_i = int(n_total)
+    best_gain = -1e300
+    best_cell = -1
+    n_cand = 0
+    for g in range(n_cells - 1):
+        for k in range(n_cls):
+            left[k] += counts[g, k]
+            n_left_i += counts[g, k]
+        n_right_i = n_total_i - n_left_i
+        if n_left_i < min_split_size or n_right_i < min_split_size or n_left_i <= 0 or n_right_i <= 0:
+            continue
+        if hi_arr[g] == lo_arr[g + 1]:
+            continue
+        n_cand += 1
+        s_left = 0.0
+        s_right = 0.0
+        for k in range(n_cls):
+            c = left[k]
+            if c > 0:
+                s_left += float(c) * log_tab[c]
+            r = total[k] - c
+            if r > 0:
+                s_right += float(r) * log_tab[r]
+        n_left = float(n_left_i)
+        n_right = float(n_right_i)
+        h_split = (n_left * (log_tab[n_left_i] - s_left / n_left) + n_right * (log_tab[n_right_i] - s_right / n_right)) / n_total
+        gain = h_full - h_split
+        if gain > best_gain:
+            best_gain = gain
+            best_cell = g
+    return best_cell, best_gain, n_cand
+
+
+_LOG_TABLE: np.ndarray = np.zeros(1, dtype=np.float64)  # Intentional float64: see build_log_table
+
+
+def log_table(n: int) -> np.ndarray:
+    """A ``build_log_table`` covering the counts ``0 .. n``, kept for the process and grown when a larger ``n`` comes (the columns of one frame share it: 0.8 MB at 100000 rows)."""
+    global _LOG_TABLE
+    tab = _LOG_TABLE
+    if tab.shape[0] <= int(n):
+        tab = build_log_table(max(int(n) + 1, 2 * tab.shape[0]))
+        _LOG_TABLE = tab
+    return tab
+
+
 def _group_bounds_numpy(counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Numpy twin of ``_group_bounds``: smallest and largest positive class per cell row (``-1`` for an empty row)."""
     positive = counts > 0
@@ -431,6 +508,52 @@ def _split_weighted_node(
     )
 
 
+#: Largest label count the fused search takes: it sums every node over the label range, so a sparse range (labels 0 and 5000) would cost more than the compaction it skips.
+_FUSED_MAX_CLASSES = 256
+
+
+@njit(nogil=True, cache=True)
+def _label_range(y: np.ndarray) -> tuple[int, int]:
+    """Smallest and largest label of the non-empty ``y``."""
+    lo = y[0]
+    hi = y[0]
+    for i in range(1, y.shape[0]):
+        v = y[i]
+        if v < lo:
+            lo = v
+        elif v > hi:
+            hi = v
+    return int(lo), int(hi)
+
+
+def _fused_weighted_cuts(
+    x_sorted: np.ndarray, y_sorted: np.ndarray, min_split_size: int, max_depth: int, alpha: float, n_permutations: int, seed: int, bonferroni: bool,
+) -> "list[float] | None":
+    """The cut points of :func:`mdlp_weighted_splits` from one njit call (``mdlp_weighted_cuts_presorted_tab``: the twin the honest null re-bins with, on a table of logs; ``test_mdlp_weighted_cuts_presorted_parity``
+    checks the two agree), or ``None`` when it does not apply: Bonferroni depth correction, numba off, labels that are not small non-negative integers.
+
+    The Python recursion pays an argsort-based label compaction, a double copy of the column and two numpy reductions per node; with the GIL held in those, eight edge workers kept five cores busy.
+    """
+    if bonferroni or not _use_jit_kernels():
+        return None
+    ys = np.asarray(y_sorted)
+    xs = np.asarray(x_sorted)
+    if ys.dtype.kind not in "iu" or xs.dtype.kind != "f" or ys.ndim != 1 or xs.shape != ys.shape:
+        return None
+    lo, hi = _label_range(ys)
+    if lo < 0 or hi >= _FUSED_MAX_CLASSES:
+        return None
+    from ._analytic_mi_null import _min_expected_cell, analytic_null_min_n
+    from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted_tab
+
+    cuts = mdlp_weighted_cuts_presorted_tab(
+        np.ascontiguousarray(xs), np.ascontiguousarray(ys, dtype=np.int64), hi + 1, int(min_split_size), int(max_depth), float(alpha), int(n_permutations), int(seed),
+        int(analytic_null_min_n()), float(_min_expected_cell()), log_table(int(xs.shape[0])),
+    )
+    out: list[float] = cuts.tolist()
+    return out
+
+
 def mdlp_weighted_splits(
     x_sorted: np.ndarray,
     y_sorted: np.ndarray,
@@ -446,6 +569,29 @@ def mdlp_weighted_splits(
 
     The host computes the weighted class counts from the sorted arrays itself, so a device-side duplicate collapse is not consumed here.
     """
+    splits: list[float] = []
+    if np.size(x_sorted) == 0:
+        return splits
+    fused = _fused_weighted_cuts(x_sorted, y_sorted, min_split_size, max_depth, alpha, n_permutations, seed, bonferroni)
+    if fused is not None:
+        return fused
+    return mdlp_weighted_splits_recursive(
+        x_sorted, y_sorted, min_split_size=min_split_size, max_depth=max_depth, alpha=alpha, n_permutations=n_permutations, seed=seed, bonferroni=bonferroni,
+    )
+
+
+def mdlp_weighted_splits_recursive(
+    x_sorted: np.ndarray,
+    y_sorted: np.ndarray,
+    *,
+    min_split_size: int,
+    max_depth: int,
+    alpha: float,
+    n_permutations: int,
+    seed: int,
+    bonferroni: bool,
+) -> list[float]:
+    """:func:`mdlp_weighted_splits` as a Python recursion over the nodes (the reference the fused njit search is tested against; the route of the cases it does not take). Cuts in walk order."""
     splits: list[float] = []
     if np.size(x_sorted) == 0:
         return splits

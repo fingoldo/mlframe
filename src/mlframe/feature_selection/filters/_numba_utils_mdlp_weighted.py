@@ -14,7 +14,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _unit_permutation_null_njit, _xlogx_count
+from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _grouped_best_split_tab_njit, _unit_permutation_null_njit, _xlogx_count
 from ._numba_utils_gamma import _analytic_p_value
 from ._numba_utils_split_edge import _edge_between
 
@@ -152,6 +152,96 @@ def mdlp_weighted_cuts_presorted(
                 kk += 1
         lo_arr, hi_arr = _group_bounds(counts_c)
         best_cell, gain, n_cand = _grouped_best_split_njit(counts_c, lo_arr, hi_arr, min_split_size)
+        if best_cell < 0 or gain <= 0.0:
+            continue
+        if n_total >= analytic_min_n and (float(n_total) / max(1.0, 2.0 * n_cls)) >= analytic_min_cell:
+            p_value = min(1.0, _analytic_p_value(gain, n_total, n_cls) * max(1, n_cand))
+            accepted = p_value < alpha
+        else:
+            atom_cell, atom_size, atom_label, stratum_start = _null_atoms_njit(counts_c)
+            null_gains = _unit_permutation_null_njit(
+                atom_cell, atom_size, atom_label, stratum_start, e - s, n_cls, min_split_size, n_permutations, seed + depth * 7919 + best_cell
+            )
+            null_gains.sort()
+            q_idx = max(0, min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1))
+            accepted = gain > null_gains[q_idx]
+        if not accepted:
+            continue
+        out[n_out] = _edge_between(cells[s + best_cell], cells[s + best_cell + 1])
+        n_out += 1
+        st_s[top] = s
+        st_e[top] = s + best_cell + 1
+        st_d[top] = depth + 1
+        top += 1
+        st_s[top] = s + best_cell + 1
+        st_e[top] = e
+        st_d[top] = depth + 1
+        top += 1
+    cuts: np.ndarray = out[:n_out].copy()
+    cuts.sort()
+    return cuts
+
+
+@njit(cache=True, nogil=True)
+def mdlp_weighted_cuts_presorted_tab(
+    xs: np.ndarray,
+    ys: np.ndarray,
+    n_classes_total: int,
+    min_split_size: int,
+    max_depth: int,
+    alpha: float,
+    n_permutations: int,
+    seed: int,
+    analytic_min_n: int,
+    analytic_min_cell: float,
+    log_tab: np.ndarray,
+) -> np.ndarray:
+    """``mdlp_weighted_cuts_presorted`` with the split search reading ``log`` of the counts from ``log_tab`` (``_mdlp_weighted_groups.log_table`` of at least ``xs.shape[0]``): the same cuts, bit
+    for bit. A node holding every class searches a view of the cell counts instead of a compacted copy (the root's copy was 1.6 MB at 100000 rows)."""
+    cells, counts = _weighted_cells(xs, ys, n_classes_total)
+    n_cells_root = cells.shape[0]
+    out = np.empty(max(1, n_cells_root), dtype=np.float64)  # Intentional float64: MDLP cut points at the production binning width
+    n_out = 0
+    cap = 2 * max_depth + 8
+    st_s = np.empty(cap, dtype=np.int64)
+    st_e = np.empty(cap, dtype=np.int64)
+    st_d = np.empty(cap, dtype=np.int64)
+    st_s[0] = 0
+    st_e[0] = n_cells_root
+    st_d[0] = 0
+    top = 1 if n_cells_root > 0 else 0
+    present = np.zeros(n_classes_total, dtype=np.bool_)
+    while top > 0:
+        top -= 1
+        s = st_s[top]
+        e = st_e[top]
+        depth = st_d[top]
+        n_total = 0
+        n_cls = 0
+        for k in range(n_classes_total):
+            tot = 0
+            for g in range(s, e):
+                tot += counts[g, k]
+            present[k] = tot > 0
+            if tot > 0:
+                n_cls += 1
+            n_total += tot
+        if n_total < 2 * min_split_size or depth >= max_depth or e - s < 2:
+            continue
+        if n_cls <= 1:
+            continue
+        if n_cls == n_classes_total:
+            counts_c = counts[s:e]
+        else:
+            counts_c = np.empty((e - s, n_cls), dtype=np.int64)
+            kk = 0
+            for k in range(n_classes_total):
+                if present[k]:
+                    for g in range(s, e):
+                        counts_c[g - s, kk] = counts[g, k]
+                    kk += 1
+        lo_arr, hi_arr = _group_bounds(counts_c)
+        best_cell, gain, n_cand = _grouped_best_split_tab_njit(counts_c, lo_arr, hi_arr, min_split_size, log_tab)
         if best_cell < 0 or gain <= 0.0:
             continue
         if n_total >= analytic_min_n and (float(n_total) / max(1.0, 2.0 * n_cls)) >= analytic_min_cell:

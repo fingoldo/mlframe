@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters._analytic_mi_null import _min_expected_cell, analytic_null_min_n
-from mlframe.feature_selection.filters._mdlp_weighted_groups import mdlp_weighted_splits
+from mlframe.feature_selection.filters._mdlp_weighted_groups import mdlp_weighted_splits_recursive as mdlp_weighted_splits
 from mlframe.feature_selection.filters._numba_utils import _mdlp_cuts_presorted
 
 
