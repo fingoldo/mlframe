@@ -72,3 +72,26 @@ def test_the_triplet_coder_takes_the_device_route(monkeypatch):
     assert seen == [True, False]
     for c in names:
         np.testing.assert_array_equal(dev[c], host[c], err_msg=c)
+
+
+def test_a_block_of_a_frame_the_store_declines_is_uploaded_from_the_host(monkeypatch):
+    """When the frame store declines (a wide frame over its budget), the requested columns go up from the host and the codes equal the host coder's."""
+    import mlframe.feature_selection.filters._fe_frame_device_store as S
+    import mlframe.feature_selection.filters._quantile_codes_columns_device as D
+
+    monkeypatch.setattr(S, "frame_matrix", lambda *a, **k: None)
+    uploads = []
+    real = D._uploaded_rows
+
+    def counted(cp_, X_, names_, n_):
+        """The real upload, its column count recorded."""
+        uploads.append(len(names_))
+        return real(cp_, X_, names_, n_)
+
+    monkeypatch.setattr(D, "_uploaded_rows", counted)
+    X = _frame()
+    names = ["c0", "c3", "c4", "c6", "c9"]
+    dev = quantile_codes_columns(X, names, 10)
+    assert dev is not None and uploads == [5]
+    for c in names:
+        np.testing.assert_array_equal(dev[c], T._quantile_codes(X[c].to_numpy(dtype=np.float32), 10), err_msg=c)
