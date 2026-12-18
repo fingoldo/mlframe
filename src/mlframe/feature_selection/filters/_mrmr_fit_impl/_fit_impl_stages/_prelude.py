@@ -64,7 +64,11 @@ def _record_fit_entry_nan_mask(X, _will_use_include_numeric_nan_guard, _will_use
                 _include_numeric_input_nan_cols.add(_c)
                 _fit_entry_nan_mask[_c] = _nan_mask_c
             return
-        for _c, _nan_mask_c in zip(_cols, map_on_edge_pool(_mask_of, _cols, min_items=16)):
+        from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
+
+        _clean = finite_frame_columns(X, _cols, _crit_np_dtype())  # columns of the frame matrix without a non-finite cell, from one pass over it
+        _todo = [_c for _c in _cols if _c not in _clean]
+        for _c, _nan_mask_c in zip(_todo, map_on_edge_pool(_mask_of, _todo, min_items=16)):
             if _nan_mask_c is not None:
                 _include_numeric_input_nan_cols.add(_c)
                 _fit_entry_nan_mask[_c] = _nan_mask_c
