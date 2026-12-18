@@ -169,5 +169,46 @@ def test_lru_bound_evicts_coldest_entry():
     assert len(cm._FACTORS_DEVICE_CACHE) <= cm._FACTORS_DEVICE_MAX_ENTRIES
 
 
+@_gpu_only
+def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_narrow(monkeypatch):
+    """A launch too wide for the free VRAM runs in candidate blocks: the CMI of every candidate equals the whole launch's, and the resident copy of an int8 code
+    matrix stays int8 on the device (its int32 copy was 1.2 GB at 30000 x 10049); only each gathered block is widened."""
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+
+    fd, cand, y_index, z_index, fnb = _matrix(seed=11, p=50)
+    fd8 = fd.astype(np.int8)
+    whole = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb, force="cuda")
+    dev = cm._resident_factors_device(fd8, fnb)
+    assert dev.dtype == np.int8 and np.array_equal(np.asarray(dev.get()), fd8)
+    widths = []
+    real = cm.conditional_mi_batched_cuda
+
+    def spy(*a, **k):
+        """Record the candidates of each launch."""
+        widths.append(int(k["Xc_g"].shape[0]))
+        assert k["Xc_g"].dtype == np.int32 and k["Xc_g"].flags.c_contiguous
+        return real(*a, **k)
+
+    monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j: 16)
+    monkeypatch.setattr(cm, "conditional_mi_batched_cuda", spy)
+    blocked = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb)
+    assert widths == [16, 16, 16, 2]
+    assert np.array_equal(blocked, whole)
+
+
+@_gpu_only
+def test_no_block_that_fits_runs_the_cpu_loop_without_tripping_the_breaker(monkeypatch):
+    """When not even the smallest block fits after the resident upload, the round runs the CPU loop and the GPU stays available for the next round."""
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+
+    fd, cand, y_index, z_index, fnb = _matrix(seed=12, p=20)
+    monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j: 0)
+    got = conditional_mi_batched_dispatch(fd, cand, y_index, z_index, fnb)
+    assert not cm._CMI_GPU_FAILED
+    np.testing.assert_allclose(got, _cpu_ref(fd, fnb, len(cand), y_index, z_index), rtol=0, atol=1e-9)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s", "--tb=short"])

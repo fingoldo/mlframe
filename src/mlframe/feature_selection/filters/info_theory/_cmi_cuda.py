@@ -617,6 +617,32 @@ def _cmi_cuda_shmem_fits(joint_size: int, nbins_x: int = 0, nbins_y: int = 0, nb
     return True
 
 
+_CMI_MIN_BLOCK = 64
+"""Fewest candidates per batched launch worth the device: below it a launch does not repay its transfers."""
+
+
+def _cmi_candidate_block(n: int, p: int, joint_size: int) -> int:
+    """Candidates per batched launch: ``p`` when the whole launch's buffers (``_vram_guard_passes``'s estimate) fit the free VRAM with their margin, else the widest halving
+    of ``p`` that does; 0 when not even ``min(p, _CMI_MIN_BLOCK)`` candidates fit. A sizing search: a refusal starts no shared OOM cooldown."""
+    try:
+        import cupy as cp
+
+        free_b, total_b = cp.cuda.runtime.memGetInfo()
+    except Exception as e:
+        log_throttle(logger, "_cmi_candidate_block.probe_failed", logging.WARNING, "_cmi_candidate_block: VRAM probe failed (%s: %s); the batched CMI runs on the CPU", type(e).__name__, e)
+        return 0
+    from mlframe.feature_selection.filters._device_budget import with_margin
+    from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+    block = int(p)
+    while block >= 1 and (
+        with_margin(block * n * 4 + block * joint_size * 4) > free_b
+        or not fe_gpu_has_vram_cushion(block * n * 4 + block * joint_size * 4, free_b=free_b, total_b=total_b, sizing=True)
+    ):
+        block //= 2
+    return block if block >= min(int(p), _CMI_MIN_BLOCK) else 0
+
+
 def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
     """Whether the batched launch's device buffers fit the free-VRAM cap and the absolute cushion floor."""
     # VRAM guard (GTX 1050 Ti = 4 GB): the dominant device buffer is the candidate matrix Xc (p * n * 4 bytes); the joint output is p * joint_size * 4. Reject if the
@@ -740,8 +766,12 @@ def _should_use_cuda(n: int, p: int, joint_size: int, nbins_x: int = 0, nbins_y:
         return False
     if not cupy_available():
         return False
-    if not _vram_guard_passes(n, p, joint_size):
-        return False
+    block = _cmi_candidate_block(n, p, joint_size)
+    if block >= p or block == 0:
+        if not _vram_guard_passes(n, p, joint_size):  # the whole launch (with its warning when it does not fit)
+            return False
+    else:
+        log_throttle(logger, "cmi_cuda.candidate_blocks", logging.INFO, "_should_use_cuda: batched CMI in candidate blocks of %d (n=%d, p=%d)", block, n, p)
     # Shared-mem guard: cc 6.x has 48 KB/block and BOTH kernels must fit (see _cmi_cuda_shmem_fits).
     if not _cmi_cuda_shmem_fits(joint_size, nbins_x, nbins_y, nbins_z):
         return False
@@ -817,10 +847,16 @@ def conditional_mi_batched_dispatch(
             # transpose) - no host re-slice, no re-upload, of the single largest operand any GPU kernel here touches. codes_trusted=True because _resident_factors_device
             # already ran the (strictly stronger) whole-matrix OOB guard.
             factors_dev = _resident_factors_device(factors_data, factors_nbins)
-            Xc_g = cp.ascontiguousarray(factors_dev[:, cand_indices].T)
-            return conditional_mi_batched_cuda(
-                None, y, z, nbins_x, nbins_y, nbins_z, y_g=y_g, z_g=z_g, Xc_g=Xc_g, codes_trusted=True,
-            )
+            # Each candidate's CMI is its own (one block per candidate, the same nbins_x table width for all): a launch too wide for the free VRAM runs in candidate
+            # blocks, each gathered and widened to int32 on its own, and the pieces join into the whole answer.
+            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size)
+            if block >= 1:
+                parts = []
+                for c0 in range(0, p, block):
+                    Xc_g = factors_dev[:, cand_indices[c0 : c0 + block]].T.astype(cp.int32, order="C")
+                    parts.append(conditional_mi_batched_cuda(None, y, z, nbins_x, nbins_y, nbins_z, y_g=y_g, z_g=z_g, Xc_g=Xc_g, codes_trusted=True))
+                    del Xc_g
+                return parts[0] if len(parts) == 1 else np.concatenate(parts)
         except Exception as _exc:
             # Trip the process-level circuit breaker: a launch fault poisons the CUDA context, so every subsequent
             # GPU CMI would fault identically (the wellbore 1515-retry cascade). Route all further CMI to CPU.
