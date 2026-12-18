@@ -666,8 +666,15 @@ def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
         # Unknown free VRAM: falling through would ALLOW CUDA, and one launch fault latches _CMI_GPU_FAILED for the whole process.
         log_throttle(logger, "cmi_cuda.vram_probe_failed", logging.WARNING, "_should_use_cuda: VRAM probe failed (%s: %s); keeping CMI on the CPU for %.2fGB of device buffers", type(e).__name__, e, bytes_needed / 1024**3)
         return False
-    from mlframe.feature_selection.filters._device_budget import with_margin
+    from mlframe.feature_selection.filters._device_budget import room_bytes, with_margin
 
+    try:
+        # the room this thread's allocations can get: the device's free memory plus the idle blocks its pool already holds, under the pool's limit. The device's free memory alone counts the
+        # pool's cached blocks as taken: 0.55 GB free with gigabytes idle in the pool sent the batched CMI of a 100000 x 10000 fit to the host (35 s) while the candidate sizing, which reads the
+        # same room, had found that the whole launch fits
+        free_b = int(room_bytes(cp))
+    except Exception as e:  # no pool information (a stand-in module): the device's free memory stands
+        logger.debug("_vram_guard_passes: pool room unavailable (%s: %s); using the device's free memory", type(e).__name__, e)
     if with_margin(bytes_needed) > free_b:
         log_throttle(
             logger, "cmi_cuda.vram_cap_exceeded", logging.WARNING,
