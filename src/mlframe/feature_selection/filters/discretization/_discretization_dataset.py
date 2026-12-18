@@ -452,6 +452,16 @@ def pl_float64() -> Any:
     return pl.Float64
 
 
+def _column_as(df, c, dt) -> np.ndarray:
+    """``df[c].to_numpy(dtype=dt, na_value=np.nan)`` of a pandas frame; a numpy-backed column is read from its block (a view when it already is ``dt``) without the Series ``df[c]``."""
+    from mlframe.feature_selection.filters._fe_frame_ops import _pandas_column_array
+
+    arr = _pandas_column_array(df, c)
+    if type(arr) is np.ndarray and arr.dtype.kind in "fiub":
+        return arr.astype(dt, copy=False)
+    return df[c].to_numpy(dtype=dt, na_value=np.nan)
+
+
 def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     """``(df, dt)`` such that casting the integer columns of ``df`` to ``dt`` keeps every distinct value distinct.
 
@@ -462,7 +472,15 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     if np.dtype(dt).itemsize >= 8 or not numerical_cols:
         return df, dt
     shifts: dict = {}
+    if not is_polars:
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
     for c in numerical_cols:
+        if not is_polars:
+            # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
+            _dt_c = fe_column_dtype(df, c)
+            # Intentional float64: the 2^24 integer-range check inspects float64 columns
+            if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
+                continue
         col = df[c] if not is_polars else df.get_column(c)
         if is_polars:
             is_int = col.dtype.is_integer()
@@ -664,7 +682,7 @@ def categorize_dataset(
                 from .._fast_host_ops import rows_of_columns
 
                 with fe_family_timer("stage:categorize_stack_columns"):
-                    arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
+                    arr = rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
             else:
                 arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
 

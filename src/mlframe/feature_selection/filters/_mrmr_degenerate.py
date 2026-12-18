@@ -57,8 +57,10 @@ def _column_arrays(X):
     Returns names as the caller's column labels for a DataFrame, else integer positions.
     """
     if isinstance(X, pd.DataFrame):
+        from ._fe_frame_ops import fe_column_values
+
         for name in X.columns:
-            yield name, X[name].to_numpy()
+            yield name, fe_column_values(X, name)  # a read-only view of the block, without the Series ``X[name]`` built per column
         return
     # polars: one column at a time; X.to_numpy() would materialise the whole frame as one dense array first.
     if hasattr(X, "columns") and hasattr(X, "get_column") and not isinstance(X, np.ndarray):
@@ -357,7 +359,9 @@ _COLLINEARITY_PASS_MAX_BYTES = 2 * 1024**3
 def _column_values(X, name):
     """One column of ``X`` as an ndarray, by the label ``_column_arrays`` yielded for it."""
     if isinstance(X, pd.DataFrame):
-        return X[name].to_numpy()
+        from ._fe_frame_ops import fe_column_values
+
+        return fe_column_values(X, name)
     if hasattr(X, "get_column") and not isinstance(X, np.ndarray):
         return X.get_column(name).to_numpy()
     return np.asarray(X)[:, name]

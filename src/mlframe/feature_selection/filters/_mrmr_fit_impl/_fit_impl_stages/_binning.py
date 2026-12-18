@@ -65,27 +65,46 @@ def _target_dependent_columns(x, cols, *, include_categorical: bool = False) -> 
     """
     import pandas as pd
 
+    from mlframe.feature_selection.filters._fe_frame_ops import fe_column_array, fe_column_dtype
     from mlframe.feature_selection.filters._honest_spec import _LOW_CARD_CAP
 
     if not isinstance(x, pd.DataFrame):
         return None
-    numeric = {str(c) for c in cols if c in x.columns and pd.api.types.is_numeric_dtype(x[c]) and _has_more_than_distinct(x[c], _LOW_CARD_CAP)}
+    # dtypes and values are read from the columns' backing arrays: ``x[c]`` built a Series per column, 20000 of them per call on a 10000-column frame
+    present = [c for c in cols if c in x.columns]
+    dtypes = [fe_column_dtype(x, c) for c in present]
+    numeric = {str(c) for c, dt in zip(present, dtypes) if pd.api.types.is_numeric_dtype(dt) and _has_more_than_distinct(fe_column_array(x, c), _LOW_CARD_CAP)}
     if not include_categorical:
         return numeric
     # the target-aware categorical fold maps levels from the target, so those columns' codes change under a permuted target as well
     # a bool column counts as categorical here: pandas calls it numeric, but its two levels are folded by the target like any other level set
-    return numeric | {str(c) for c in cols if c in x.columns and (pd.api.types.is_bool_dtype(x[c]) or not pd.api.types.is_numeric_dtype(x[c]))}
+    return numeric | {str(c) for c, dt in zip(present, dtypes) if pd.api.types.is_bool_dtype(dt) or not pd.api.types.is_numeric_dtype(dt)}
 
 
 _DISTINCT_PROBE_ROWS = 4096
 
 
+def _n_distinct(col: Any) -> int:
+    """``nunique(dropna=True)`` of a Series or of a column's backing array (a missing value, NaN or NaT, is not a value)."""
+    if isinstance(col, np.ndarray):
+        import pandas as pd
+
+        u = pd.unique(col)
+        return int(u.size - int(np.count_nonzero(pd.isna(u))))
+    if hasattr(col, "nunique"):
+        return int(col.nunique(dropna=True))
+    import pandas as pd
+
+    return int(pd.Series(col, copy=False).nunique(dropna=True))
+
+
 def _has_more_than_distinct(col: Any, cap: int) -> bool:
-    """``col.nunique(dropna=True) > cap``: a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among the column's), only a column that does not is counted in full."""
-    head = col.iloc[:_DISTINCT_PROBE_ROWS]
-    if head.shape[0] < col.shape[0] and head.nunique(dropna=True) > cap:
+    """``col.nunique(dropna=True) > cap`` of a Series or a column's backing array: a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among
+    the column's), only a column that does not is counted in full."""
+    head = col.iloc[:_DISTINCT_PROBE_ROWS] if hasattr(col, "iloc") else col[:_DISTINCT_PROBE_ROWS]
+    if head.shape[0] < col.shape[0] and _n_distinct(head) > cap:
         return True
-    return bool(col.nunique(dropna=True) > cap)
+    return bool(_n_distinct(col) > cap)
 
 
 def _compact_code_storage(data):

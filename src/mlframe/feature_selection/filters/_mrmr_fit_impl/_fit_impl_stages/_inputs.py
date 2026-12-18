@@ -166,7 +166,9 @@ def _prepare_input_frame(self, X, verbose):
     # pd.NA -> NaN) so every downstream path is dtype-agnostic. Categorical / string extension columns are left untouched for categorize_dataset (their ``dtype.kind``
     # is 'O' / 'U', not in the masked numeric set). Default ON: a corrective mechanism (the legacy silent column-skip was wrong), no flag.
     if isinstance(X, pd.DataFrame):
-        _nullable_num = [c for c in X.columns if pd.api.types.is_extension_array_dtype(X[c].dtype) and getattr(X[c].dtype, "kind", "O") in ("i", "u", "f", "b")]
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+
+        _nullable_num = [c for c, _dt in ((c, fe_column_dtype(X, c)) for c in X.columns) if pd.api.types.is_extension_array_dtype(_dt) and getattr(_dt, "kind", "O") in ("i", "u", "f", "b")]
         if _nullable_num:
             # A single ``assign`` of every nullable column materialises all the float64 arrays before building the frame (peak ~2x the nullable-column bytes); above the
             # threshold densify one column per ``assign`` so each intermediate frame is freed and peak extra RAM stays ~one column. ``assign`` returns a new frame either way,

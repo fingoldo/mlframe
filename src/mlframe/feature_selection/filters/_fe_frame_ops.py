@@ -61,11 +61,20 @@ def _column_lookup_errors() -> tuple:
     return (LookupError, TypeError, ValueError, AttributeError, pd.errors.InvalidIndexError)
 
 
+def _frame_getitem() -> Any:
+    """``pandas.DataFrame.__getitem__`` (imported when first asked, so this module does not import pandas)."""
+    import pandas as pd
+
+    return pd.DataFrame.__getitem__
+
+
 def _pandas_column_array(X: Any, c: Any) -> Any:
     """Backing array of pandas column ``c`` (an ndarray or an extension array) without building a Series, or ``None`` when the column is absent, its name is duplicated or the frame
     has no direct accessor. ``X[c]`` constructs a Series on every call (30 us with pandas 3, 40 us with ``.to_numpy()``); the FE families read columns about 90000 times in a 100000 x 100 fit.
     """
     try:
+        if type(X).__getitem__ is not _frame_getitem():  # a frame class that reads its columns its own way is read through that override
+            return None
         i = X.columns.get_loc(c)
         if type(i) is not int:
             return None
@@ -133,6 +142,20 @@ def fe_column_values(X: Any, c: Any) -> np.ndarray:
         out.flags.writeable = False
         return out
     return np.asarray(X[c].to_numpy())
+
+
+def fe_column_dtype(X: Any, c: Any) -> Any:
+    """``X[c].dtype`` of a pandas frame read from the column's backing array: ``X[c]`` builds a Series and boxes its name through the column index (67 us per call with an arrow-string
+    index), and the stages that walk every column of a 10000-column frame read about 20000 dtypes each."""
+    arr = _pandas_column_array(X, c)
+    return X[c].dtype if arr is None else arr.dtype
+
+
+def fe_column_array(X: Any, c: Any) -> Any:
+    """The backing array of pandas column ``c`` (an ndarray, or an extension array such as a ``Categorical``), ``X[c].array``-like but without the Series; ``X[c]`` itself when the frame
+    has no direct accessor for it (a duplicated name, a non-pandas frame), so the caller's fallback reads the same object it read before."""
+    arr = _pandas_column_array(X, c) if is_pandas(X) else None
+    return X[c] if arr is None else arr
 
 
 def fe_column_is_numeric(X: Any, c: Any) -> bool:

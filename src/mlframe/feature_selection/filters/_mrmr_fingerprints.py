@@ -189,7 +189,8 @@ def _mrmr_compute_x_fingerprint(X) -> str:
             n_sample = min(_CELL_SAMPLE_POSITIONS, n_rows) if n_rows > 0 else 0
             if n_sample > 0 and hasattr(X, "columns") and not _is_lazy_polars:
                 step = max(1, n_rows // n_sample)
-                positions = [i * step for i in range(n_sample) if i * step < n_rows]
+                # one index array for every column: a list was converted to an index array again by each column's gather
+                positions = np.asarray([i * step for i in range(n_sample) if i * step < n_rows], dtype=np.intp)
                 cell_sample = tuple((str(c), _column_cell_sample(X, c, positions)) for c in X.columns)
         except Exception as e:
             logger.warning("_mrmr_compute_x_fingerprint: cell sampling failed (%s); this frame will not hit the fit cache.", e)
@@ -257,10 +258,18 @@ def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:
     defined on an object ndarray at all.
     """
     try:
-        col = X[c] if not hasattr(X, "schema") else X.get_column(c)
-        arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
-        valid = [p for p in positions if p < len(arr)]
-        if not valid:
+        if isinstance(X, pd.DataFrame):
+            from ._fe_frame_ops import fe_column_values
+
+            arr = fe_column_values(X, c)  # ``X[c].to_numpy()`` without the Series built per column
+        else:
+            col = X[c] if not hasattr(X, "schema") else X.get_column(c)
+            arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
+        n_arr = len(arr)
+        # one vectorised range test instead of a Python comparison per position (1024 per column)
+        pos = np.asarray(positions, dtype=np.intp)
+        valid = pos[pos < n_arr] if pos.size and int(pos.max()) >= n_arr else pos
+        if not valid.size:
             return ()
         if arr.dtype != object:
             return np.ascontiguousarray(arr[valid]).tobytes()
@@ -298,6 +307,14 @@ def _single_block_matrix(frame) -> "np.ndarray | None":
 def _column_values(frame, name, rows=None) -> np.ndarray:
     """One column of a pandas / polars frame as a numpy array, optionally only at positional ``rows``; categoricals come back as codes."""
     if isinstance(frame, pd.DataFrame):
+        from ._fe_frame_ops import fe_column_array
+
+        arr = fe_column_array(frame, name)  # the backing array: ``frame[name]`` built a Series per column
+        if type(arr) is np.ndarray:
+            return arr if rows is None else arr[rows]
+        if isinstance(arr, pd.Categorical):
+            codes = arr.codes
+            return np.asarray(codes if rows is None else codes[rows])
         col = frame[name]
         if rows is not None:
             col = col.iloc[rows]
@@ -315,7 +332,9 @@ def _column_values(frame, name, rows=None) -> np.ndarray:
 def _column_categories(frame, name):
     """The category labels of a categorical column (pandas / polars), else ``None``."""
     if isinstance(frame, pd.DataFrame):
-        dt = frame[name].dtype
+        from ._fe_frame_ops import fe_column_dtype
+
+        dt = fe_column_dtype(frame, name)
         return tuple(map(str, dt.categories)) if isinstance(dt, pd.CategoricalDtype) else None
     col = frame[name]
     if str(col.dtype).startswith(("Categorical", "Enum")):

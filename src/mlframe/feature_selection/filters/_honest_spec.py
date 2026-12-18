@@ -7,7 +7,7 @@ is encoded with the production ``_encode_mdlp_target`` (permutation-invariant), 
 
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric, fe_column_values
+from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype, fe_column_is_numeric, fe_column_values
 from collections.abc import Sequence
 from typing import Any
 
@@ -38,7 +38,7 @@ class _FrameColumns:
 
     def __init__(self, X: pd.DataFrame, cols: Sequence[str], n: int, dtype: Any, filled: "dict[int, np.ndarray]"):
         self._X = X
-        self._cols = [c if (c in X.columns and pd.api.types.is_numeric_dtype(X[c])) else None for c in cols]
+        self._cols = [c if fe_column_is_numeric(X, c) else None for c in cols]
         self._filled = filled
         self.dtype = np.dtype(dtype)
         self.shape = (int(n), len(self._cols))
@@ -84,9 +84,12 @@ def _float32_exact_flags(X: pd.DataFrame, cols: Sequence[str], nan_by_col: "dict
     its dtype is float32 in value and it has no NaN to fill."""
     flags = np.ones(len(cols), dtype=np.bool_)
     for j, c in enumerate(cols):
-        if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
+        if c not in X.columns:
             continue
-        flags[j] = _exact_in_float32(X[c].dtype) and j not in nan_by_col
+        dt = fe_column_dtype(X, c)  # read from the backing array: ``X[c]`` built two Series per column
+        if not pd.api.types.is_numeric_dtype(dt):
+            continue
+        flags[j] = _exact_in_float32(dt) and j not in nan_by_col
     return flags
 
 
@@ -218,7 +221,7 @@ def build_honest_spec(X: pd.DataFrame, cols: Sequence[str], y_raw: np.ndarray, m
     # The dtype test alone decides here: the target and the lazy engineered columns the frame carries are float32 in value although their dtype is not float32, and a test that read ``dtype == float32`` turned
     # the matrix to float64 in every fit that has one of them (the sort of the honest null then ran on 8-byte keys). The NaN test comes with the column scan below.
     _numeric = [c for c in cols if fe_column_is_numeric(X, c)]
-    _f32_dtypes = bool(_numeric) and all(_exact_in_float32(X[c].dtype) for c in _numeric)
+    _f32_dtypes = bool(_numeric) and all(_exact_in_float32(fe_column_dtype(X, c)) for c in _numeric)
     scans = _scan_columns(X, cols)
     if scans is None:
         return None

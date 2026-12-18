@@ -292,8 +292,10 @@ def _float_column_arrays(X) -> list:
     if isinstance(X, _pl.DataFrame):
         return [(n, X[n].to_numpy()) for n, d in X.schema.items() if d.is_float()]
     if hasattr(X, "select_dtypes"):
+        from ._fe_frame_ops import fe_column_values
+
         _float_df = X.select_dtypes(include=["floating"])
-        return [(c, _float_df[c].to_numpy()) for c in _float_df.columns]
+        return [(c, fe_column_values(_float_df, c)) for c in _float_df.columns]  # block views: ``_float_df[c]`` built a Series per column
     return _whole_float_array(X)
 
 
