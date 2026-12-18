@@ -330,6 +330,8 @@ _SUBSAMPLE_CACHE: dict = {"X": None, "idx": None, "X_sub": None, "tok": None}
 #: The last gather of a ROOT frame (one with no appended-column lineage). Concurrent stages alternate between the raw frame and frames with columns appended, and the one slot above
 #: evicted the raw cut each time: the 100000 x 1000 fit gathered the same 1000 columns at the same rows six times (0.69 s). This slot keeps it while the frame lives.
 _LINEAGE_MAX_DEPTH = 64
+_LARGE_REPLAY_BYTES = 1 << 30
+"""Full-n bytes (float32) of a family's replayed winners past which ``fe_decide_on_subsample`` names the family at warning level."""
 _SUBSAMPLE_ROOT: dict = {"X": None, "idx": None, "X_sub": None, "tok": None}
 
 
@@ -513,6 +515,18 @@ def _subsample_row_index(n: int, subsample_n: Any, subsample_seed: int, shared_s
     return np.sort(np.random.default_rng(int(subsample_seed)).choice(n, size=int(subsample_n), replace=False))
 
 
+def _warn_large_replay(fit_with_recipes_fn: Any, n_recipes: int, n: int) -> None:
+    """Name at warning level a family whose replayed winners take more than ``_LARGE_REPLAY_BYTES`` at full n (float32): thousands of winners, whose full-n columns the fit
+    then holds."""
+    full_bytes = int(n_recipes) * int(n) * 4
+    if full_bytes > _LARGE_REPLAY_BYTES:
+        name = getattr(fit_with_recipes_fn, "__name__", "FE family")
+        log_throttle(
+            logger, f"fe_decide_large_replay.{name}", logging.WARNING,
+            "fe_decide_on_subsample: %s keeps %d winner(s); their full-n replay takes %.1f GB", name, n_recipes, full_bytes / 1e9,
+        )
+
+
 def fe_decide_on_subsample(
     fit_with_recipes_fn: Callable[..., tuple],
     X: Any,
@@ -607,6 +621,7 @@ def fe_decide_on_subsample(
         return fit_with_recipes_fn(fe_to_pandas(X), y, **kwargs)
     from ..engineered_recipes import apply_recipe
     from .._fe_frame_ops import fe_append_columns
+    _warn_large_replay(fit_with_recipes_fn, len(recipes), n)
     _full_cols: dict = {}
     r = None  # the recipe being replayed, for the message of a failure
     try:

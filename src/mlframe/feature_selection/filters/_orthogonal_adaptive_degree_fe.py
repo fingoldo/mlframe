@@ -60,6 +60,24 @@ logger = logging.getLogger(__name__)
 # required instead - the same guard JMIM applies (Layer 21/65+).
 _BASELINE_EPS = 1e-6
 _ABS_MI_FLOOR = 1e-3
+_SIGNIFICANCE_ALPHA = 0.05
+"""Family-wise level of the significance gate: a source's best degree must have an MI whose G-test p-value, Bonferroni-corrected over every (source, degree) scanned, is below it."""
+
+
+def _significant_sources(meta: dict, n_rows: int, nbins: int, n_classes: int, n_tests: int) -> dict:
+    """The entries of ``meta`` whose best-degree MI is significant: ``chi2.sf(2 n MI, (nbins - 1)(classes - 1))`` times ``n_tests`` below ``_SIGNIFICANCE_ALPHA``.
+
+    The uplift gate alone compares the best of several degrees with one raw MI, both noise on an uninformative source: the maximum clears 1.05 times the raw value on most
+    noise sources (7502 of 10000 at 100000 x 10000, about 360 of 1000 at 100000 x 1000), and each became an appended column. The G-test bounds the chance that any noise
+    source's best degree passes; a real dependence at the decision rows clears it by orders of magnitude."""
+    from ._analytic_mi_null import analytic_mi_null_batch
+
+    names = list(meta)
+    if not names:
+        return meta
+    emi = np.asarray([meta[nm]["engineered_mi"] for nm in names], dtype=np.float64)  # Intentional float64: the MI values the G statistic scales by the row count
+    _, p = analytic_mi_null_batch(emi, int(n_rows), np.full(len(names), int(nbins)), int(n_classes))
+    return {nm: meta[nm] for nm, pv in zip(names, p.tolist()) if pv * max(1, int(n_tests)) < _SIGNIFICANCE_ALPHA}
 
 __all__ = [
     "generate_adaptive_degree_basis_features",
@@ -261,7 +279,8 @@ def generate_adaptive_degree_basis_features(
         ``auto`` routes per column via ``basis_route_by_moments``; an explicit string pins one basis for every column.
     min_uplift : float
         Skip a source entirely if its best-degree ``MI(basis_d(c); y)`` does not reach ``min_uplift * MI(c; y)``. Defaults to 1.05 (5% gain over raw baseline) -
-        conservative; the column adds noise to the candidate pool otherwise.
+        conservative; the column adds noise to the candidate pool otherwise. A surviving source must also pass the significance gate of :func:`_significant_sources`
+        (its best-degree MI against the independence null, Bonferroni over every source and degree scanned).
     nbins : int
         Quantile bins for MI estimation. Forwarded to ``_mi_classif_batch``.
     dedup_collinear_sources : bool, default True
@@ -326,6 +345,8 @@ def generate_adaptive_degree_basis_features(
     out_cols, meta = _gate_best_degree_per_source(
         cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift, build_values=False
     )  # the loop below builds every emitted value
+    meta = _significant_sources(meta, len(y_arr), int(nbins), int(np.unique(y_arr).size), len(cols) * len(degree_range))
+    out_cols = {nm: out_cols[nm] for nm in meta}
 
     # host build of one emitted column on the float64 axis the recipe freezes (the bases the device emission does not cover, and every column without a device)
     def _build(name):

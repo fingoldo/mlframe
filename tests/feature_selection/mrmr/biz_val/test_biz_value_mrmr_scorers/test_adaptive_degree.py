@@ -18,7 +18,7 @@ Contracts pinned
 
 * TestPerColumnDegreeSelection: 3 cols with different optimal degrees (He_2, He_4, He_6) -- adaptive selects each correctly.
 
-* TestSkipNoUplift: pure noise columns emit nothing (the fixed-degrees variant would emit 6 noise transforms per source).
+* TestSkipNoUplift: pure noise columns emit nothing (the uplift gate plus the significance gate; the fixed-degrees variant would emit 6 noise transforms per source).
 
 * TestLogRegLift: at p=20 with 3 mixed-degree signals + 17 noise cols, augmented LogReg beats raw LogReg by >= 0.05 holdout AUC.
 
@@ -223,12 +223,11 @@ class TestSkipNoUplift:
     """Pure-noise columns must be dropped or, if surviving by chance, sit at the noise floor."""
 
     @pytest.mark.parametrize("seed", SEEDS)
-    def test_noise_only_emits_at_most_noise_floor_columns(self, seed):
-        """Pure-noise frame: the per-source argmax may still clear the uplift gate by chance because raw MI is itself near-zero and the relative ratio can amplify tail
-        noise. BUT every survivor must have ``engineered_mi`` at the per-bin noise floor (~ log(nbins)/n for plug-in MI on a discrete y), and the column count must be
-        STRICTLY smaller than the fixed sweep would emit. This is the biz-value contract: the multiple-testing burden downstream (noise-aware abs floor at
-        hybrid_orth_mi_fe) shrinks from ``p * len(degrees)`` to <= ``p``.
-        """
+    def test_noise_only_emits_nothing(self, seed):
+        """Pure-noise frame: the per-source argmax over five degrees can clear the uplift gate by chance (the raw MI is itself noise and the best of five noise MIs
+        beats 1.05 times it on most sources), but no noise source's best-degree MI is significant against the independence null once corrected for every source and
+        degree scanned, so nothing is emitted. Before the significance gate about three quarters of the noise sources of a wide frame were appended (7502 of 10000 at
+        100000 x 10000)."""
         gen_adaptive, _, _ = _import_adaptive_fe()
         X, y = _build_noise_only(seed)
         eng, meta = gen_adaptive(
@@ -239,20 +238,7 @@ class TestSkipNoUplift:
             basis="hermite",
             min_uplift=1.05,
         )
-        # Per-source uniqueness: at most one column per source survives.
-        srcs = [info["src"] for info in meta.values()]
-        assert len(srcs) == len(set(srcs)), f"seed={seed}: per-source argmax must emit at most one column per source; got duplicates in {srcs}"
-        # Bound the count: never more than the input source count.
-        n_sources = X.shape[1]
-        assert (
-            eng.shape[1] <= n_sources
-        ), f"seed={seed}: adaptive on noise should emit <= n_sources={n_sources} columns; got {eng.shape[1]}: {list(eng.columns)}"
-        # Engineered MI must remain at the noise floor (well below any real-signal MI which is typically >= 0.05 nats at n=2000).
-        assert meta.items()
-        for name, info in meta.items():
-            assert (
-                info["engineered_mi"] < 0.05
-            ), f"seed={seed}: noise survivor {name!r} has engineered_mi {info['engineered_mi']:.4f} -- should sit at noise floor (< 0.05 nats)"
+        assert meta == {} and eng.shape[1] == 0, f"seed={seed}: noise sources emitted {sorted(meta)}"
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_skip_outperforms_fixed_sweep_on_noise(self, seed):
