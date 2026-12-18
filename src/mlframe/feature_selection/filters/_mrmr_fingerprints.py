@@ -358,13 +358,44 @@ def _named_frame_signature(arr, col_names) -> tuple:
         # the column-major copy of the sampled rows is the concatenation of the per-column samples the loop below hashes one at a time: the same digest
         h.update(np.ascontiguousarray(block[rows].T).view(np.uint8).data)
         return ((n_rows, n_cols), dtypes, h.digest(), col_names)
-    for name in arr.columns:
-        vals = _column_values(arr, name, rows)
-        if vals.dtype == object:
-            h.update(repr(vals.tolist()).encode("utf-8"))
-        else:
-            h.update(np.ascontiguousarray(vals).view(np.uint8).data)
+    names = list(arr.columns)
+    for c0 in range(0, len(names), _SIGNATURE_CHUNK_COLUMNS):
+        chunk = names[c0 : c0 + _SIGNATURE_CHUNK_COLUMNS]
+        sampled = _matrix_column_samples(arr, chunk, rows)
+        for i, name in enumerate(chunk):
+            vals = sampled[i] if i in sampled else _column_values(arr, name, rows)
+            if vals.dtype == object:
+                h.update(repr(vals.tolist()).encode("utf-8"))
+            else:
+                h.update(np.ascontiguousarray(vals).view(np.uint8).data)
     return ((n_rows, n_cols), dtypes, h.digest(), col_names)
+
+
+#: Columns of a frame whose sampled rows are gathered together (a 1024 x 512 block of the widest numeric dtype is 4 MB).
+_SIGNATURE_CHUNK_COLUMNS = 512
+
+
+def _matrix_column_samples(frame, names: list, rows: np.ndarray) -> dict:
+    """``{position in names: column[rows]}`` for the columns of ``names`` that are views of a C-contiguous frame matrix (a frame built from a 2-D array), gathered a sampled row at a time across
+    neighbouring columns: one strided column at a time touched a cache line per sampled row (0.9 s for the 10000 columns of a 100000 x 10000 frame). The values and dtype are those of
+    ``_column_values(frame, name, rows)``; other columns are not in the result."""
+    if not isinstance(frame, pd.DataFrame):
+        return {}
+    from ._fast_host_ops import _column_in_matrix, rows_of_columns_at
+
+    by_dtype: dict = {}
+    for i, name in enumerate(names):
+        full = _column_values(frame, name)
+        if type(full) is np.ndarray and full.ndim == 1 and full.dtype.kind in "fiub" and _column_in_matrix(full) is not None:
+            by_dtype.setdefault(full.dtype, ([], []))
+            by_dtype[full.dtype][0].append(i)
+            by_dtype[full.dtype][1].append(full)
+    out: dict = {}
+    for dt, (positions, columns) in by_dtype.items():
+        block = rows_of_columns_at(columns, rows, dt)
+        for t, i in enumerate(positions):
+            out[i] = block[t]
+    return out
 
 
 def _content_array_signature(arr) -> tuple:
@@ -651,8 +682,19 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
             return ""
         views.append((name, vals, _column_categories(X, name)))
     h = new_content_hasher()
-    # the columns are hashed in the frame's order, a chunk at a time: a run of float columns of one dtype and length is copied by the tiled transpose into a block (a strided column of a frame matrix
-    # costs a cache line an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB); the bytes hashed are the same
+    # the columns are hashed in the frame's order, one column's bytes after another, so the digest does not depend on the layout (a frame over one row-major matrix and its copy with separate
+    # columns get the same key); a run of float columns of one dtype and length is copied by the tiled transpose into a block a chunk at a time (a strided column of a frame matrix costs a cache line
+    # an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB)
+    _hash_column_views(h, views)
+    h.update(str(tuple(str(d) for d in X.dtypes)).encode())
+    h.update(",".join(str(c) for c in columns).encode())
+    result = str(h.hexdigest())
+    _x_hash_memo_store(X, id_shape, result)
+    return result
+
+
+def _hash_column_views(h, views: list) -> None:
+    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose)."""
     from ._fast_host_ops import rows_of_columns
 
     step = 64
@@ -667,11 +709,6 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
             h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
             if categories is not None:
                 h.update(repr(categories).encode("utf-8"))
-    h.update(str(tuple(str(d) for d in X.dtypes)).encode())
-    h.update(",".join(str(c) for c in columns).encode())
-    result = str(h.hexdigest())
-    _x_hash_memo_store(X, id_shape, result)
-    return result
 
 
 def _full_y_content_hash(y) -> str:

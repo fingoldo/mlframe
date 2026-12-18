@@ -439,6 +439,55 @@ def _unit_projections_njit(block, basis, good, proj):
             proj[j, 2] = 0.0
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _unit_projections_matrix_njit(base, idx, basis, good, proj):
+    """:func:`_unit_projections_njit` of the columns ``idx`` of the row-major matrix ``base`` read in place: 16 neighbouring columns share each row's cache line, and each column's sums run over the
+    rows in order with the same operations, so ``good`` and ``proj`` (row ``t`` for column ``idx[t]``) are that kernel's bits without the transposed copy of the columns (1.9 s at 100000 x 10000)."""
+    n = base.shape[0]
+    m = idx.shape[0]
+    for b in prange((m + 15) // 16):
+        j0 = b * 16
+        w = min(16, m - j0)
+        total = np.zeros(16)
+        count = np.zeros(16, dtype=np.int64)
+        for i in range(n):
+            for t in range(w):
+                x = float(base[i, idx[j0 + t]])
+                if np.isfinite(x):
+                    total[t] += x
+                    count[t] += 1
+        mean = np.zeros(16)
+        for t in range(w):
+            mean[t] = total[t] / count[t] if count[t] > 0 else 0.0
+        ss = np.zeros(16)
+        p0 = np.zeros(16)
+        p1 = np.zeros(16)
+        p2 = np.zeros(16)
+        for i in range(n):
+            b0 = basis[i, 0]
+            b1 = basis[i, 1]
+            b2 = basis[i, 2]
+            for t in range(w):
+                x = float(base[i, idx[j0 + t]])
+                d = (x - mean[t]) if np.isfinite(x) else 0.0
+                ss[t] += d * d
+                p0[t] += d * b0
+                p1[t] += d * b1
+                p2[t] += d * b2
+        for t in range(w):
+            j = j0 + t
+            norm = np.sqrt(ss[t])
+            good[j] = norm > 0.0
+            if norm > 0.0:
+                proj[j, 0] = p0[t] / norm
+                proj[j, 1] = p1[t] / norm
+                proj[j, 2] = p2[t] / norm
+            else:
+                proj[j, 0] = 0.0
+                proj[j, 1] = 0.0
+                proj[j, 2] = 0.0
+
+
 def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
     """``(good, proj)``: which of the ``live`` columns have variance and the projections of their unit vectors on the three columns of ``basis``, a block of columns at a time on every core."""
     from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -447,9 +496,31 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
     n_rows = int(basis.shape[0])
     good = np.zeros(len(live), dtype=bool)
     proj = np.zeros((len(live), 3), dtype=dtype)
+    from ._fast_host_ops import _column_in_matrix
+
+    # columns that are views of a C-contiguous frame matrix of the working dtype are projected in place, one parallel pass per matrix; the rest go a transposed block at a time
+    groups: dict = {}
+    rest: list = []
+    for pos, name in enumerate(live):
+        vals = np.asarray(_column_values(X, name))
+        w = _column_in_matrix(vals) if vals.ndim == 1 and vals.dtype == dtype else None
+        if w is None:
+            rest.append(pos)
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))
+            groups[id(w[0])][1].append(pos)
+            groups[id(w[0])][2].append(w[1])
+    for base, positions, idx in groups.values():
+        g = np.zeros(len(positions), dtype=bool)
+        pr = np.zeros((len(positions), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
+        with parallel_kernel_entry():
+            _unit_projections_matrix_njit(base, np.asarray(idx, dtype=np.int64), basis, g, pr)
+        good[positions] = g
+        proj[positions] = pr
     step = max(1, min(64, _UNIT_PROJECTION_BLOCK_BYTES // max(1, n_rows * np.dtype(dtype).itemsize)))
-    for j0 in range(0, len(live), step):
-        names = live[j0 : j0 + step]
+    for r0 in range(0, len(rest), step):
+        positions = rest[r0 : r0 + step]
+        names = [live[q] for q in positions]
         # the block's rows are the columns: a strided column of a frame matrix is copied by the tiled transpose (``rows_of_columns``), not gathered one at a time (10 s of 13 at 500000 x 1000)
         from ._fast_host_ops import rows_of_columns
 
@@ -460,8 +531,8 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
         pr = np.zeros((len(names), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
         with parallel_kernel_entry():
             _unit_projections_njit(block, basis, g, pr)
-        good[j0 : j0 + len(names)] = g
-        proj[j0 : j0 + len(names)] = pr
+        good[positions] = g
+        proj[positions] = pr
     return good, proj
 
 

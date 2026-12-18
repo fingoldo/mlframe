@@ -99,8 +99,15 @@ def _n_distinct(col: Any) -> int:
 
 
 def _has_more_than_distinct(col: Any, cap: int) -> bool:
-    """``col.nunique(dropna=True) > cap`` of a Series or a column's backing array: a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among
-    the column's), only a column that does not is counted in full."""
+    """``col.nunique(dropna=True) > cap`` of a Series or a column's backing array: a numeric array is scanned until its ``cap + 1``-th distinct value (``pd.unique`` of a 4096-row head was 0.4 ms a
+    column, 4.2 s over a 10000-column frame); otherwise a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among the column's), only a
+    column that does not is counted in full."""
+    if isinstance(col, np.ndarray):
+        from mlframe.feature_selection.filters._fast_host_ops import more_distinct_than
+
+        decided = more_distinct_than(col, cap)
+        if decided is not None:
+            return decided
     head = col.iloc[:_DISTINCT_PROBE_ROWS] if hasattr(col, "iloc") else col[:_DISTINCT_PROBE_ROWS]
     if head.shape[0] < col.shape[0] and _n_distinct(head) > cap:
         return True

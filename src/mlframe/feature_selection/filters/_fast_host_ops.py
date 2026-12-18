@@ -247,6 +247,36 @@ def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
     return out
 
 
+@njit(cache=True, nogil=True)
+def _more_distinct_than_njit(a, cap):
+    """Whether the 1-D ``a`` holds more than ``cap`` distinct values, NaN not counted: a scan keeping at most ``cap + 1`` distinct values, which stops at the ``cap + 1``-th."""
+    seen = np.empty(cap + 1, dtype=a.dtype)
+    k = 0
+    for i in range(a.shape[0]):
+        v = a[i]
+        if v != v:
+            continue
+        new = True
+        for t in range(k):
+            if seen[t] == v:
+                new = False
+                break
+        if new:
+            if k == cap:
+                return True
+            seen[k] = v
+            k += 1
+    return False
+
+
+def more_distinct_than(a: np.ndarray, cap: int) -> "bool | None":
+    """``nunique(dropna=True) > cap`` of a numeric or boolean 1-D array (``-0.0`` and ``0.0`` one value, NaN none, as ``pd.unique``) without hashing the column: a continuous column is decided by its first
+    ``cap + 1`` distinct values; ``None`` for an array of another kind (the caller counts with pandas)."""
+    if not isinstance(a, np.ndarray) or a.ndim != 1 or a.dtype.kind not in "fiub" or a.dtype.itemsize < 1 or a.dtype == np.float16 or int(cap) < 0:
+        return None
+    return bool(_more_distinct_than_njit(a.view(np.uint8) if a.dtype.kind == "b" else a, int(cap)))
+
+
 def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
     """The equal-length 1-D ``columns`` as the rows of one C-contiguous ``(k, n)`` array (``np.stack(columns)``). Columns that are views of one C-contiguous ``(n, K)`` frame matrix (a frame built from
     a 2-D array, ``K * itemsize`` bytes apart) are copied by the tiled transpose, a cache line shared by 16 neighbouring columns instead of one used per element (500000 x 1000: 9 s for ``np.stack``
@@ -272,8 +302,36 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
                 out[j] = base[:, i]
             continue
         with parallel_kernel_entry():  # callers fan out over threads (the k-fold OOF MI scorer)
-            _tiled_transpose_rows_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
+            if _consecutive(idx) and _consecutive(rows):
+                _tiled_transpose_run_njit(base, int(idx[0]), out[rows[0] : rows[0] + len(rows)])
+            else:
+                _tiled_transpose_rows_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
+
+
+def _consecutive(values: list) -> bool:
+    """Whether the integers ``values`` run ``v, v + 1, v + 2, ...``."""
+    first = values[0]
+    return all(v == first + t for t, v in enumerate(values))
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_run_njit(base, c0, out):
+    """``out[j, i] = base[i, c0 + j]``: the consecutive columns ``c0 .. c0 + len(out) - 1`` of the C-contiguous ``base`` as the rows of ``out``, in ``_ROW_INNER_TILE``-row tiles of 16 columns, each
+    output row of a tile written in one run. Without the per-element column and destination lookups of ``_tiled_transpose_rows_inner`` the copy reaches the memory bandwidth: 168 columns of a
+    100000 x 10000 float32 matrix took 20.4 ms there, 11.5 ms here."""
+    n = base.shape[0]
+    k = out.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for j in range(j0, j1):
+                c = c0 + j
+                for i in range(r0, r1):
+                    out[j, i] = base[i, c]
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
