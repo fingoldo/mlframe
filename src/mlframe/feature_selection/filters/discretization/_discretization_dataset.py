@@ -368,6 +368,14 @@ def _discretize_with_binning(
             fused_codes = {}
         with fe_family_timer("stage:categorize_edges_device"):
             edges_per_col = partition_edges_device(arr, _strategy_kwargs, fused_codes)
+    if edges_per_col is None and _needs_y and _y_arr is not None and cache_dir is None and binning.edge_method == "mdlp" and arr.dtype == np.float32:
+        # the MDLP search: the columns whose root split the device screen rejects take their fallback edges (and, when the codes are made on the device, their codes) from one device sort
+        from ._mdlp_edges_gpu import mdlp_edges_device
+        from ._partition_codes_gpu import partition_codes_device_chosen
+
+        fused_codes = {} if partition_codes_device_chosen(int(arr.shape[0]) * int(arr.shape[1])) else None
+        with fe_family_timer("stage:categorize_edges_device"):
+            edges_per_col = mdlp_edges_device(arr, _y_arr, _strategy_kwargs, fused_codes)
     if edges_per_col is None:
         with fe_family_timer("stage:categorize_edges_host"):
             edges_per_col = per_feature_edges(
