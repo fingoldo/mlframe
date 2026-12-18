@@ -447,7 +447,7 @@ def _tiled_transpose_rows_inner(base, idx, dest, out):
 
 
 @numba.njit(cache=True, nogil=True)
-def tiled_transpose_serial(base, idx, out):
+def tiled_transpose_serial(base: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
     """``out[j, i] = base[i, idx[j]]`` on the calling thread, each row of a ``_ROW_INNER_TILE``-row tile read across its 16 columns before the next row: the ``_tiled_transpose_inner`` copy for a caller
     that is itself one of a pool's workers (a ``parallel=True`` kernel there nests thread pools or waits on the entry lock)."""
     n = base.shape[0]

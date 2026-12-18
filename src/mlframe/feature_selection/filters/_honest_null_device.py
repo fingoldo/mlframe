@@ -428,6 +428,44 @@ def _pair_groups(items_b: np.ndarray, items_j: np.ndarray) -> "tuple[np.ndarray,
     return np.asarray(group_j, dtype=np.int64), np.asarray(group_ptr, dtype=np.int64), bb
 
 
+@njit(cache=True, nogil=True)
+def _sorted_column_of_slot(raw_cont: np.ndarray, order: np.ndarray, nan_cont: np.ndarray, sj: int) -> "tuple[np.ndarray, np.ndarray, bool]":
+    """``(column, column in sort order, has a NaN row)`` of column slot ``sj`` of the row-major ``raw_cont``: the column gathered once, the sort order then reading it in cache instead of rows
+    scattered over the whole matrix."""
+    n = raw_cont.shape[0]
+    col = np.empty(n, dtype=raw_cont.dtype)
+    xsrt = np.empty(n, dtype=raw_cont.dtype)
+    for i in range(n):
+        col[i] = raw_cont[i, sj]
+    for i in range(n):
+        xsrt[i] = col[order[sj, i]]
+    has_nan = False
+    for i in range(n):
+        if nan_cont[i, sj]:
+            has_nan = True
+            break
+    return col, xsrt, has_nan
+
+
+@njit(cache=True, nogil=True)
+def _label_codes_at_rows(y_codes: np.ndarray, eval_rows: np.ndarray, ys: np.ndarray) -> "tuple[int, float]":
+    """Fill ``ys`` with the label codes of ``eval_rows``; return ``(code count = largest code + 1, number of codes present)``."""
+    m = eval_rows.shape[0]
+    ny = 0
+    for r in range(m):
+        v = y_codes[eval_rows[r]]
+        ys[r] = v
+        ny = max(ny, v + 1)
+    seen = np.zeros(ny, dtype=np.bool_)
+    for r in range(m):
+        seen[ys[r]] = True
+    ky = 0.0
+    for c in range(ny):
+        if seen[c]:
+            ky += 1.0
+    return ny, ky
+
+
 @njit(cache=True, parallel=True, nogil=True)
 def _redo_accepted_by_column(
     raw_cont,
@@ -464,17 +502,7 @@ def _redo_accepted_by_column(
     for g in prange(group_j.shape[0]):
         j = group_j[g]
         sj = col_slot[j]
-        xsrt = np.empty(n, dtype=raw_cont.dtype)
-        col = np.empty(n, dtype=raw_cont.dtype)
-        for i in range(n):
-            col[i] = raw_cont[i, sj]
-        for i in range(n):
-            xsrt[i] = col[order[sj, i]]  # the sort order reads the gathered column (in cache), not rows scattered over the whole matrix
-        has_nan = False
-        for i in range(n):
-            if nan_cont[i, sj]:
-                has_nan = True
-                break
+        col, xsrt, has_nan = _sorted_column_of_slot(raw_cont, order, nan_cont, sj)
         ysrt = np.empty(n, dtype=np.int64)
         xs = np.empty(m, dtype=np.int64)
         ys = np.empty(m, dtype=np.int64)
@@ -490,19 +518,7 @@ def _redo_accepted_by_column(
                 for r in range(m):
                     if nan_cont[eval_rows[r], sj]:
                         xs[r] = nb_reg
-            ny = 0
-            for r in range(m):
-                v = y_codes_perm[b, eval_rows[r]]
-                ys[r] = v
-                if v + 1 > ny:
-                    ny = v + 1
-            seen = np.zeros(ny, dtype=np.bool_)
-            for r in range(m):
-                seen[ys[r]] = True
-            ky = 0.0
-            for c in range(ny):
-                if seen[c]:
-                    ky += 1.0
+            ny, ky = _label_codes_at_rows(y_codes_perm[b], eval_rows, ys)
             mi = _mi_codes(xs, nb_reg + 1 if has_nan else nb_reg, ys, ny)
             plain[b, j] = mi
             corrected[b, j] = mi - (float(_n_unique_codes(xs)) - 1.0) * (ky - 1.0) / (2.0 * m)

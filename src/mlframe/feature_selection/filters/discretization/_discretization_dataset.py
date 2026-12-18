@@ -462,6 +462,51 @@ def _column_as(df, c, dt) -> np.ndarray:
     return df[c].to_numpy(dtype=dt, na_value=np.nan)
 
 
+def _integer_column_extremes(df: Any, c: Any, is_polars: bool) -> "tuple[Any, Any, bool] | None":
+    """``(min, max, integer dtype)`` of column ``c`` when it is an integer or a double-precision column (the columns a float32 cast can collide), else ``None``."""
+    if not is_polars:
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+
+        # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
+        _dt_c = fe_column_dtype(df, c)
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
+            return None
+    col = df[c] if not is_polars else df.get_column(c)
+    if is_polars:
+        is_int = col.dtype.is_integer()
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == pl_float64()):
+            return None
+    else:
+        is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == np.float64):
+            return None
+    return col.min(), col.max(), bool(is_int)
+
+
+def _large_integer_bounds(df: Any, c: Any, is_polars: bool) -> "tuple[int, int] | None":
+    """``(min, max)`` as integers of column ``c`` when it holds only integers and a value beyond float32's exact range (2^24), else ``None`` (the column casts exactly, or is not integer-valued)."""
+    got = _integer_column_extremes(df, c, is_polars)
+    if got is None:
+        return None
+    lo, hi, is_int = got
+    if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        return None
+    if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
+        return None
+    if not is_int:
+        # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
+        col = df[c] if not is_polars else df.get_column(c)
+        # Intentional float64: exact integer test needs full double values
+        vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
+        fin = vals[np.isfinite(vals)]
+        if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
+            return None
+    return int(lo), int(hi)
+
+
 def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     """``(df, dt)`` such that casting the integer columns of ``df`` to ``dt`` keeps every distinct value distinct.
 
@@ -472,40 +517,11 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     if np.dtype(dt).itemsize >= 8 or not numerical_cols:
         return df, dt
     shifts: dict = {}
-    if not is_polars:
-        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
     for c in numerical_cols:
-        if not is_polars:
-            # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
-            _dt_c = fe_column_dtype(df, c)
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
-                continue
-        col = df[c] if not is_polars else df.get_column(c)
-        if is_polars:
-            is_int = col.dtype.is_integer()
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == pl_float64()):
-                continue
-            lo, hi = col.min(), col.max()
-        else:
-            is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == np.float64):
-                continue
-            lo, hi = col.min(), col.max()
-        if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        bounds = _large_integer_bounds(df, c, is_polars)
+        if bounds is None:
             continue
-        if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
-            continue
-        if not is_int:
-            # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
-            # Intentional float64: exact integer test needs full double values
-            vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
-            fin = vals[np.isfinite(vals)]
-            if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
-                continue
-        lo, hi = int(lo), int(hi)
+        lo, hi = bounds
         if hi - lo > _FLOAT32_EXACT_INT:
             logger.info("categorize_dataset: integer column %r spans more than 2^24; binning the numeric block in double so its values stay distinct", c)
             return df, np.float64  # Intentional float64: the integer range does not fit float32's exact range

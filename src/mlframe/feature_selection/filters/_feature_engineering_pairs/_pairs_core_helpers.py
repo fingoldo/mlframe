@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import os
 from itertools import combinations
+from typing import Any
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -55,7 +56,7 @@ class _RowSubsample:
         return len(self.idx)
 
 
-def frame_and_rows(X):
+def frame_and_rows(X: Any) -> "tuple[Any, np.ndarray | None]":
     """``(frame, row index or None)`` of a pair-search frame: a ``_RowSubsample`` unwrapped, any other frame read whole."""
     if isinstance(X, _RowSubsample):
         return X.frame, X.idx

@@ -28,6 +28,7 @@ from ._honest_null_device import _pack_bits_cached, label_one_counts
 from ._raw_module_cache import RawModuleCache
 from typing import Any
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 logger = logging.getLogger(__name__)
 
@@ -538,12 +539,13 @@ def tied_runs(tie: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     t = np.ascontiguousarray(tie)
     if t.dtype == np.bool_:
         t = t.view(np.uint8)
-    counts = _tied_run_counts(t)
-    ptr = np.zeros(t.shape[0] + 1, dtype=np.int32)
-    np.cumsum(counts, out=ptr[1:])
-    start = np.empty(int(ptr[-1]), dtype=np.int32)
-    length = np.empty(int(ptr[-1]), dtype=np.int32)
-    _tied_run_fill(t, ptr, start, length)
+    with parallel_kernel_entry():  # the accept blocks run on a thread pool: one thread at a time inside a prange region
+        counts = _tied_run_counts(t)
+        ptr = np.zeros(t.shape[0] + 1, dtype=np.int32)
+        np.cumsum(counts, out=ptr[1:])
+        start = np.empty(int(ptr[-1]), dtype=np.int32)
+        length = np.empty(int(ptr[-1]), dtype=np.int32)
+        _tied_run_fill(t, ptr, start, length)
     return ptr, start, length
 
 
@@ -617,7 +619,8 @@ def valid_cut_bits(tie: np.ndarray, n: int, min_split: int) -> np.ndarray:
     out = np.empty((int(t.shape[0]), (int(n) + 31) // 32), dtype=np.uint32)
     lo = max(0, int(min_split) - 1)
     hi = min(int(n) - 2, int(n) - 1 - int(min_split))  # the last cut leaves min_split rows on its right, and the cut after row n - 1 does not exist
-    _valid_cut_bits_njit(t, lo, hi, out)
+    with parallel_kernel_entry():  # the accept blocks run on a thread pool: one thread at a time inside a prange region
+        _valid_cut_bits_njit(t, lo, hi, out)
     return out
 
 

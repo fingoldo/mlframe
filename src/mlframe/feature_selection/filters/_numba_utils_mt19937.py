@@ -3,7 +3,7 @@
 numba reaches its generator through a thread-local state pointer on every draw, which made a 25000-atom Fisher-Yates shuffle cost 24 ns a swap; with the state in a local array the
 compiler keeps the index in a register and the twist is the only call. The stream is numba's (``_random.c``: ``numba_rnd_init`` is ``init_genrand`` of the seed's low 32 bits,
 ``numba_rnd_shuffle`` the reference twist; ``randomimpl._randrange_impl``: the low ``bit_length(n - 1)`` bits of one tempered word, redrawn while ``>= n``, no draw for ``n == 1``), so a kernel
-switching to it makes the same swaps (``test_mt19937_njit`` compares the two). Bounds wider than 32 bits are not modelled: callers draw below the atom count of one node.
+switching to it makes the same swaps (``test_local_generator_draws_numbas_stream`` compares the two). Bounds wider than 32 bits are not modelled: callers draw below the atom count of one node.
 """
 
 from __future__ import annotations

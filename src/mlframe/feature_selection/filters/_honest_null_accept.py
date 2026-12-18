@@ -4,6 +4,7 @@ from __future__ import annotations
 
 # --- imports (managed) ---
 import logging
+from typing import Any
 
 import numpy as np
 
@@ -113,12 +114,12 @@ def _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total,
     accepted_c[:, tied] = verdicts
 
 
-def host_order(cp, order) -> np.ndarray:
+def host_order(cp: Any, order: Any) -> np.ndarray:
     """The sort order on the host: ``order`` itself, or the copy of a device order."""
     return order if isinstance(order, np.ndarray) else cp.asnumpy(order)
 
 
-def host_order_rows(cp, order, slots: np.ndarray) -> np.ndarray:
+def host_order_rows(cp: Any, order: Any, slots: np.ndarray) -> np.ndarray:
     """The sort order on the host with only the rows ``slots`` filled (the columns a host pass reads), the others left unset; ``order`` itself when it is already on the host.
 
     The host redo of the accepted pairs reads the order of the few accepted columns: copying the whole device order back was 49 MB a block of 123 columns at 100000 rows."""

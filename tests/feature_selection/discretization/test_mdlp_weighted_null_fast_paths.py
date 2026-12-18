@@ -21,7 +21,7 @@ from mlframe.feature_selection.filters._mdlp_weighted_groups import (
     _unit_permutation_null_tab_par_njit,
     log_table,
 )
-from mlframe.feature_selection.filters._mt19937_njit import MT_N, mt_seed, mt_shuffle_range
+from mlframe.feature_selection.filters._numba_utils_mt19937 import MT_N, mt_seed, mt_shuffle_range
 from mlframe.feature_selection.filters._numba_utils_mdlp_weighted import (
     _null_atoms_njit,
     _weighted_cells,

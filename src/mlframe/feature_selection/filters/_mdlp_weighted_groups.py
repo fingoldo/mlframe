@@ -18,7 +18,7 @@ import numpy as np
 from numba import njit, prange
 
 from ._analytic_mi_null import analytic_mi_null, analytic_null_applicable
-from ._mt19937_njit import MT_N, mt_seed, mt_shuffle_range
+from ._numba_utils_mt19937 import MT_N, mt_seed, mt_shuffle_range
 from ._numba_utils_split_edge import _edge_between
 
 logger = logging.getLogger(__name__)
@@ -532,7 +532,7 @@ def _unit_permutation_null_tab_njit(
 
     The split search reads ``log`` of the counts from ``log_tab`` (``build_log_table`` covering the node total; ``_grouped_best_split_tab_njit`` gives the gains of ``_grouped_best_split_njit``):
     the logs were most of a small node's null, 15 scans of up to 25000 cells with five or six ``log`` calls per candidate cut. The shuffles draw from a local copy of numba's generator
-    (``_mt19937_njit``: the same swaps, without the thread-local state lookup of every ``np.random.randint``). When every cell holds one atom (a column without ties inside a mixed cell, the
+    (``_numba_utils_mt19937``: the same swaps, without the thread-local state lookup of every ``np.random.randint``). When every cell holds one atom (a column without ties inside a mixed cell, the
     usual continuous column) a permutation is scanned from the atoms' labels directly, without building the count matrix."""
     out = np.zeros(n_permutations, dtype=np.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
     total = _null_class_totals(atom_size, atom_label, n_cls)

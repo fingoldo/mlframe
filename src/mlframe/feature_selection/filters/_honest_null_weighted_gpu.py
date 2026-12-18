@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 from typing import Any
 
 import numpy as np
@@ -31,6 +32,7 @@ DEVICE_MIN_STEPS = 1 << 26
 
 _SOURCE = r"""
 #define TILE 4
+// dtype-ok: out_gain is always a double buffer, the gain the host's double-precision p-value test reads
 extern "C" __global__ void weighted_root_scan(const int* __restrict__ order, const unsigned char* __restrict__ tie, const signed char* __restrict__ y_t,
                                               const long long* __restrict__ tab, const int* __restrict__ total, const int n, const int n_perm, const int n_cols,
                                               const int min_split, const double h_full, double* __restrict__ out_gain, int* __restrict__ out_ncand) {
@@ -108,6 +110,7 @@ extern "C" __global__ void weighted_root_scan(const int* __restrict__ order, con
 """
 
 _KERNELS: dict = {}
+_KERNELS_LOCK = threading.Lock()
 
 
 def fixed_xlogx_table(n: int) -> np.ndarray:
@@ -124,11 +127,12 @@ def fixed_xlogx_table(n: int) -> np.ndarray:
 def _kernel(cp: Any, n_classes: int) -> Any:
     """The scan compiled for ``n_classes`` label values (per-thread count arrays of that size), once per process and class count; no fused multiply-add, so the gain rounds as the host's."""
     key = (id(cp), int(n_classes))
-    entry = _KERNELS.get(key)
-    if entry is None or entry[0] is not cp:  # the module object is kept in the entry, so a new object at a freed address never gets the old kernel
-        entry = (cp, cp.RawKernel(_SOURCE, "weighted_root_scan", options=("--fmad=false", f"-DNC={int(n_classes)}")))
-        _KERNELS[key] = entry
-    return entry[1]
+    with _KERNELS_LOCK:
+        entry = _KERNELS.get(key)
+        if entry is None or entry[0] is not cp:  # the module object is kept in the entry, so a new object at a freed address never gets the old kernel
+            entry = (cp, cp.RawKernel(_SOURCE, "weighted_root_scan", options=("--fmad=false", f"-DNC={int(n_classes)}")))
+            _KERNELS[key] = entry
+        return entry[1]
 
 
 @njit(cache=True, nogil=True, parallel=True)
@@ -161,8 +165,9 @@ def weighted_root_scan_device(cp: Any, order: np.ndarray, tie: np.ndarray, y_per
     tot = cp.asarray(np.asarray(total, dtype=np.int32))
     gain = np.empty((slots.shape[0], n_perm), dtype=np.float64)  # Intentional float64: the gains go into the host's p-value test
     ncand = np.empty((slots.shape[0], n_perm), dtype=np.int32)
+    from ._twin_launch import threads_for
+
     block = pool_column_block(cp, n, bytes_per_column_row=5, min_block=1, fallback=64, what="weighted root scan", slack=2.0)
-    threads = 256
     for c0 in range(0, slots.shape[0], block):
         cols = slots[c0 : c0 + block]
         d_order = cp.asarray(np.ascontiguousarray(order[cols]))
@@ -170,6 +175,7 @@ def weighted_root_scan_device(cp: Any, order: np.ndarray, tie: np.ndarray, y_per
         d_gain = cp.empty((cols.shape[0], n_perm), dtype=cp.float64)  # Intentional float64: see above
         d_ncand = cp.empty((cols.shape[0], n_perm), dtype=cp.int32)
         work = cols.shape[0] * n_perm
+        threads = threads_for(kernel, work)
         kernel(
             ((work + threads - 1) // threads,),
             (threads,),
@@ -203,4 +209,7 @@ def weighted_root_accepts_device(
     except Exception as exc:  # no usable device: the host kernel gives the same verdicts
         logger.info("weighted root scan on the device failed (%s: %s); the host decides the tied columns", type(exc).__name__, exc)
         return None
-    return weighted_root_verdicts(gain, ncand, float(n_total), int(n_cls), float(alpha), int(analytic_min_n), float(analytic_min_cell))
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    with parallel_kernel_entry():  # reached from the accept blocks' thread pool: one thread at a time inside a prange region
+        return weighted_root_verdicts(gain, ncand, float(n_total), int(n_cls), float(alpha), int(analytic_min_n), float(analytic_min_cell))
