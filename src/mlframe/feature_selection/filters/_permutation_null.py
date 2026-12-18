@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import numba
 import numpy as np
@@ -244,7 +244,8 @@ def _resident_floor_maxes(
     # times as many: the 100000 x 10000 fit's pool of 2800 candidates was refused for 1.2 GB while its upload is 0.3 GB).
     ncand = int(offsets.shape[0]) - 1
     host_ys = y_perms_dev is None and y_perms is not None
-    nperm = int((y_perms_dev if y_perms_dev is not None else y_perms).shape[0]) if (y_perms_dev is not None or y_perms is not None) else 0
+    shuffles = y_perms_dev if y_perms_dev is not None else y_perms
+    nperm = int(shuffles.shape[0]) if shuffles is not None else 0
     cap = int(_jc.max()) if _jc.size else 0
     _per_perm = narrow_code_bytes(y_perms, cap) // max(1, nperm) if host_ys else 0
     _per_cand = narrow_code_bytes(scaled_flat, cap) // max(1, ncand)
@@ -284,7 +285,8 @@ def _resident_floor_maxes(
         for k0 in range(0, nperm, pblock):
             k1 = min(nperm, k0 + pblock)
             # the shuffles of this block go up once for all its candidate blocks
-            ys = y_perms_dev[k0:k1] if y_perms_dev is not None else cp.asarray(_narrow_codes(y_perms[k0:k1], cap))
+            # the loop runs only with shuffles (nperm > 0), so the host ones are there when the device ones are not
+            ys = y_perms_dev[k0:k1] if y_perms_dev is not None else cp.asarray(_narrow_codes(cast(np.ndarray, y_perms)[k0:k1], cap))
             best: Optional[np.ndarray] = None
             for c0 in range(0, ncand, block):
                 c1 = min(ncand, c0 + block)
