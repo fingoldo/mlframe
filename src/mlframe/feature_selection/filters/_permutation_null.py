@@ -220,32 +220,56 @@ def _resident_floor_maxes(
     # Admission before the device upload of the scaled codes and (when they are host-born) the (nperm, n) labels: a refusal is not a GPU
     # fault, so no circuit breaker is tripped; None sends the caller to the exact njit kernel.
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+    from ._permutation_null_resident import narrow_code_bytes
 
-    _upload_bytes = int(scaled_flat.nbytes) + (0 if y_perms_dev is not None or y_perms is None else int(y_perms.nbytes))
-    if not fe_gpu_has_vram_cushion(2 * _upload_bytes):
+    # The twin narrows the codes before the upload (uint8 / uint16 below the largest joint cardinality): admission counts those bytes, not the host int32 ones (four
+    # times as many: the 100000 x 10000 fit's pool of 2800 candidates was refused for 1.2 GB while its upload is 0.3 GB).
+    ncand = int(offsets.shape[0]) - 1
+    cap = int(_jc.max()) if _jc.size else 0
+    _y_bytes = 0 if y_perms_dev is not None or y_perms is None else narrow_code_bytes(y_perms, cap)
+    _per_cand = narrow_code_bytes(scaled_flat, cap) // max(1, ncand)
+    # A pool whose codes do not fit runs in candidate blocks: the per-shuffle maximum over the pool is the maximum of the blocks' maxima (exact, any order).
+    # the halving is a search for the widest block that fits: sizing=True, so a refusal of a wider block neither starts the shared OOM cooldown (which declined every
+    # narrower probe here and sent the other stages' dispatches to the CPU) nor is answered by another site's cooldown
+    block = ncand
+    while block >= 1 and not fe_gpu_has_vram_cushion(2 * (block * _per_cand + _y_bytes), sizing=True):
+        block //= 2
+    if block < 1:
         log_throttle(
             logger,
             "permnull_order1.vram_cushion",
             logging.WARNING,
-            "order-1 maxT permutation null: no VRAM cushion for %d upload bytes, using the CPU njit kernel",
-            _upload_bytes,
+            "order-1 maxT permutation null: no VRAM cushion for %d upload bytes of one candidate, using the CPU njit kernel",
+            _per_cand + _y_bytes,
         )
         return None
     try:
-        from ._permutation_null_resident import pooled_gain_floor_perms_cupy
+        from ._permutation_null_resident import _narrow_codes, pooled_gain_floor_perms_cupy
 
         # y_perms_dev (device-born, no H2D) when the GPU shuffle-gen fired; else the host matrix
         # (cp.asarray uploads it once). Either way the resident floor D2Hs only the (nperm,) maxes.
-        return pooled_gain_floor_perms_cupy(
-            scaled_flat,
-            offsets,
-            _jc,
-            _hx,
-            _mm,
-            float(h_y),
-            (y_perms_dev if y_perms_dev is not None else y_perms),
-            float(inv_n),
-        )
+        if block >= ncand:
+            return pooled_gain_floor_perms_cupy(
+                scaled_flat,
+                offsets,
+                _jc,
+                _hx,
+                _mm,
+                float(h_y),
+                (y_perms_dev if y_perms_dev is not None else y_perms),
+                float(inv_n),
+            )
+        import cupy as cp
+
+        log_throttle(logger, "permnull_order1.blocks", logging.INFO, "order-1 maxT permutation null: %d candidates in blocks of %d on the device", ncand, block)
+        ys = y_perms_dev if y_perms_dev is not None else cp.asarray(_narrow_codes(y_perms, cap))  # the shuffles go up once for every block
+        best: Optional[np.ndarray] = None
+        for c0 in range(0, ncand, block):
+            c1 = min(ncand, c0 + block)
+            lo, hi = int(offsets[c0]), int(offsets[c1])
+            part = pooled_gain_floor_perms_cupy(scaled_flat[lo:hi], offsets[c0 : c1 + 1] - lo, _jc[c0:c1], _hx[c0:c1], _mm[c0:c1], float(h_y), ys, float(inv_n))
+            best = part if best is None else np.maximum(best, part)
+        return best
     except Exception:
         # Same zero-logging/no-circuit-breaker gap as the shuffle-gen site above.
         logger.warning(
@@ -357,6 +381,19 @@ def _order1_scaled_flat_njit(factors_data, cols, nbins_y, max_nb, out, counts, l
                 out[j * n + i] = v * nbins_y
                 if 0 <= v < max_nb:
                     counts[j, v] += 1
+
+
+def _scaled_codes_dtype(factors_nbins: np.ndarray, candidate_indices: np.ndarray, y_idx: int, nbins_y: int, wide: Any) -> Any:
+    """The narrowest unsigned type that holds every scaled code ``x * nbins_y`` of the pool (each below its joint cardinality ``nbins_x * nbins_y``), else ``wide``: the
+    codes of 2800 candidates at 100000 rows were 1.1 GB as int32 and the device twin then narrowed a copy to uint8 at the host-memory peak of the 100000 x 10000 fit.
+    The values are the same integers; the kernels index their tables by them at any width."""
+    nbs = [int(factors_nbins[int(c)]) for c in candidate_indices if int(c) != int(y_idx)]
+    cap = (max(nbs) if nbs else 1) * int(nbins_y)
+    if cap <= 256:
+        return np.uint8
+    if cap <= 65536 and np.dtype(wide).itemsize > 2:
+        return np.uint16
+    return wide
 
 
 def _order1_candidate_stats_flat(
@@ -474,7 +511,8 @@ def pooled_permutation_null_gain_floor(
 
     _fdr_dt = np.int64 if _os.environ.get("MLFRAME_FDR_NULL_INT32", "") == "0" else np.int32
     scaled_flat, joint_card, h_x, mm_bias = _order1_candidate_stats_flat(
-        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction, _fdr_dt
+        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction,
+        _scaled_codes_dtype(factors_nbins, candidate_indices, y_idx, nbins_y, _fdr_dt),
     )
 
     n_cand = len(joint_card)

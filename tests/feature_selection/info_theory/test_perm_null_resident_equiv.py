@@ -134,3 +134,29 @@ def test_codes_cross_the_bus_in_the_narrowest_unsigned_type_and_the_floor_is_unc
     assert R._narrow_codes(np.arange(300, dtype=np.int32), 300).dtype == np.uint16
     assert R._narrow_codes(np.arange(70000, dtype=np.int64), 70000).dtype == np.int64
     assert R._narrow_codes(np.ones(5, dtype=np.float32), 10).dtype == np.float32
+
+
+def test_resident_floor_in_candidate_blocks_equals_the_one_pass_floor(monkeypatch):
+    """A pool whose codes do not fit the cushion runs on the device in candidate blocks (the shuffles uploaded once): the per-shuffle maxima equal the njit kernel's,
+    the admission counts the narrowed upload bytes, not the host int32 ones, and every probe is a sizing probe (the 100000 x 10000 fit's first refusal started the
+    shared OOM cooldown, which declined every narrower block and ran the floor on the CPU for 60 s)."""
+    pytest.importorskip("cupy")
+    import mlframe.feature_selection.filters._fe_gpu_vram as V
+    from mlframe.feature_selection.filters import _permutation_null as P
+
+    args = _make_inputs(6000, 20, 30)
+    scaled_flat, offsets, joint_card, h_x, mm_bias, h_y, y_perms, inv_n = args
+    per_cand_narrow = 6000  # uint8: 16 x 10 joint cells
+    asked = []
+
+    def cushion(nbytes, *a, **k):
+        """Admit at most five candidates' narrowed codes plus the shuffles, twice over."""
+        assert k.get("sizing") is True  # a search for the widest block: a refusal must not start the shared OOM cooldown
+        asked.append(int(nbytes))
+        return nbytes <= 2 * (5 * per_cand_narrow + y_perms.size)
+
+    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", cushion)
+    got = P._resident_floor_maxes(scaled_flat, offsets, joint_card, h_x, mm_bias, h_y, None, y_perms, inv_n)
+    assert got is not None
+    assert asked[0] == 2 * (20 * per_cand_narrow + y_perms.size)
+    assert np.max(np.abs(got - _pooled_gain_floor_perms_njit(*args))) < 1e-12

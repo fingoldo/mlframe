@@ -16,7 +16,7 @@ def _data(dtype, n=3000, seed=0):
 
 
 @pytest.mark.parametrize("dtype", [np.int8, np.int16, np.int32])
-@pytest.mark.parametrize("out_dt", [np.int32, np.int64])
+@pytest.mark.parametrize("out_dt", [np.uint16, np.int32, np.int64])
 @pytest.mark.parametrize("bias", [True, False])
 def test_flat_equals_per_candidate(dtype, out_dt, bias):
     """Every output equals ``_order1_candidate_stats`` with its codes concatenated and cast."""
@@ -41,3 +41,24 @@ def test_out_of_range_code_raises_the_same_error():
     with pytest.raises(ValueError) as b:
         P._order1_candidate_stats_flat(*args, np.int32)
     assert str(a.value) == str(b.value)
+
+
+def test_scaled_codes_take_the_narrowest_type_that_holds_them():
+    """uint8 while every joint cardinality is at most 256, uint16 to 65536, else the wide type; the target column does not count."""
+    nbins = np.array([300, 16, 8], dtype=np.int64)
+    assert P._scaled_codes_dtype(nbins, np.array([0, 1, 2]), 0, 16, np.int32) is np.uint8
+    assert P._scaled_codes_dtype(nbins, np.array([0, 1, 2]), 0, 17, np.int32) is np.uint16
+    assert P._scaled_codes_dtype(nbins, np.array([0, 1, 2]), 1, 300, np.int32) is np.int32
+    assert P._scaled_codes_dtype(nbins, np.array([0, 1, 2]), 1, 300, np.int16) is np.int16
+
+
+def test_gain_floor_is_the_same_with_the_narrow_codes(monkeypatch):
+    """The pooled floor over uint8 scaled codes equals the floor over int32 ones exactly (same integers into the same tables)."""
+    data, nbins = _data(np.int8, n=4000, seed=3)
+    data[:, 5] = np.minimum(data[:, 5], 30)
+    kw = dict(n_permutations=40, random_seed=7)
+    monkeypatch.setenv("MLFRAME_DISABLE_GPU", "1")
+    narrow = P.pooled_permutation_null_gain_floor(data, nbins, np.arange(1, 7), 0, **kw)
+    monkeypatch.setattr(P, "_scaled_codes_dtype", lambda *a: np.int32)
+    wide = P.pooled_permutation_null_gain_floor(data, nbins, np.arange(1, 7), 0, **kw)
+    assert narrow == wide
