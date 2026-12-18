@@ -101,3 +101,88 @@ def test_double_precision_and_host_verdict_take_the_host(monkeypatch):
     assert D.dense_abs_corr_device(X, list(X.columns), np.float64, 0.7) is None
     monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "0")
     assert D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7) is None
+
+
+def test_near_threshold_block_takes_the_blocked_build_past_the_memory_bound(monkeypatch):
+    """Past the memory bound the exact values of the columns near the threshold come from the blocked |corr| build: the same matrix as the stacked one to rounding."""
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_scoring_memo as M
+
+    monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "1")
+    X = _frame(n=8000, seed=2)
+    monkeypatch.setattr(M, "_corr_needs_blocks", lambda k, n: False)
+    ref = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    calls: list = []
+    real = M._blocked_abs_corrcoef
+    monkeypatch.setattr(M, "_corr_needs_blocks", lambda k, n: True)
+    monkeypatch.setattr(M, "_blocked_abs_corrcoef", lambda rows: (calls.append(len(rows)), real(rows))[1])
+    got = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    assert ref is not None and got is not None and calls
+    assert got[0] == ref[0]
+    np.testing.assert_allclose(got[1], ref[1], rtol=0, atol=1e-15)
+
+
+def test_a_frame_the_store_does_not_hold_streams_its_rows_with_the_host_values(monkeypatch):
+    """Without the frame on the card the host-filled columns go up in row chunks (several here) and the matrix still equals the host build where the callers read it."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "1")
+    monkeypatch.setattr(store, "frame_matrix", lambda *a, **k: None)
+    monkeypatch.setattr(D, "_STREAM_CHUNK_BYTES", 4 * 120 * 3000)  # 3000-row chunks of 20000 rows: six full ones and a short tail
+    X = _frame(seed=2)
+    calls: list = []
+    real = D._streamed_unit_corr
+    monkeypatch.setattr(D, "_streamed_unit_corr", lambda *a, **k: (calls.append(real(*a, **k)), calls[-1])[1])
+    got = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    assert calls and got is not None, "the streamed route did not run"
+    gram = calls[0][0]
+    assert np.array_equal(gram, gram.T), "the streamed matrix is mirrored from one triangle"
+    hn, hc = _host(X)
+    dn, dc = got
+    assert dn == hn
+    near = np.flatnonzero((np.where(np.eye(len(hn), dtype=bool), 0.0, hc) >= 0.7 - D._MARGIN).any(axis=0))
+    assert near.size > 0
+    np.testing.assert_allclose(dc[np.ix_(near, near)], hc[np.ix_(near, near)], rtol=0, atol=1e-12)
+    assert float(np.abs(dc - hc).max()) < 1e-4
+
+
+def test_the_streamed_route_declines_without_room(monkeypatch):
+    """No room on the card for the Gram and a chunk: None, and the host build decides."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+    from mlframe.feature_selection.filters import _fe_gpu_vram as vram
+
+    monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "1")
+    monkeypatch.setattr(store, "frame_matrix", lambda *a, **k: None)
+    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda *a, **k: False)
+    assert D.dense_abs_corr_device(_frame(n=2000, seed=3), [f"c{i}" for i in range(120)], np.float32, 0.7) is None
+
+
+def test_no_room_for_the_whole_matrix_or_a_failed_store_pass_streams_the_rows(monkeypatch):
+    """A card without room for the store route's whole-matrix pass, or a store pass that fails (an out-of-memory on the Gram), streams the row chunks instead of
+    handing the matrix to the host; the names and the values the callers read are the host's."""
+    from mlframe.feature_selection.filters import _fe_gpu_vram as vram
+    from mlframe.feature_selection.filters import _mrmr_degenerate as deg
+
+    monkeypatch.setenv("MLFRAME_GRAM_DEVICE", "1")
+    X = _frame(seed=4)
+    hn, hc = _host(X)
+    near = np.flatnonzero((np.where(np.eye(len(hn), dtype=bool), 0.0, hc) >= 0.7 - D._MARGIN).any(axis=0))
+    real_streamed, real_cushion = D._streamed_unit_corr, vram.fe_gpu_has_vram_cushion
+    calls: list = []
+    monkeypatch.setattr(D, "_streamed_unit_corr", lambda *a, **k: (calls.append(1), real_streamed(*a, **k))[1])
+    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", lambda b=0, **k: False if k.get("sizing") else real_cushion(b, **k))
+    got = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    assert calls == [1] and got is not None and got[0] == hn
+    np.testing.assert_allclose(got[1][np.ix_(near, near)], hc[np.ix_(near, near)], rtol=0, atol=1e-12)
+    monkeypatch.setattr(vram, "fe_gpu_has_vram_cushion", real_cushion)
+
+    booms: list = []
+
+    def boom(*a, **k):
+        """The Gram allocation of the store pass runs out of memory."""
+        booms.append(1)
+        raise cp.cuda.memory.OutOfMemoryError(400_000_000, 0, 0)
+
+    monkeypatch.setattr(deg, "_gram_of_finite_device_matrix", boom)
+    got = D.dense_abs_corr_device(X, list(X.columns), np.float32, 0.7)
+    assert booms == [1] and calls == [1, 1] and got is not None and got[0] == hn
+    np.testing.assert_allclose(got[1][np.ix_(near, near)], hc[np.ix_(near, near)], rtol=0, atol=1e-12)
