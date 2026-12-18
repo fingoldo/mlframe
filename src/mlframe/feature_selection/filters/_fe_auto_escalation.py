@@ -279,6 +279,15 @@ def _skip_for_nominal_target(self, info: dict) -> bool:
     return True
 
 
+def _operand_columns(X: Any, names: "Sequence[str]") -> Any:
+    """The columns ``names`` of the frame ``X`` that it holds (each once, in first-seen order), as a frame of the same kind; ``X`` itself when it is not a named frame."""
+    if not hasattr(X, "columns"):
+        return X
+    present = set(X.columns)
+    keep = [n for n in dict.fromkeys(names) if n in present]
+    return X.select(keep) if hasattr(X, "select") and not hasattr(X, "iloc") else X[keep]
+
+
 def _subsample_decision_inputs(self: Any, X: Any, classes_y: Any, capture_vals: dict | None, admitted_pool: dict, n_rows: int, seed: int, nbins: int) -> tuple:
     """Optionally row-subsample the decision inputs and build the supervised fit target; returns ``(X, classes_y, capture_vals, admitted_pool, n_rows, y_f, y_dense, subsampled)``."""
     # SUBSAMPLED DECISION. The escalation proposers (orth-poly ALS warp fit + adaptive Fourier/chirp periodogram DETECTION) are the dominant active orth-FE CPU cost
@@ -524,11 +533,14 @@ def run_fe_auto_escalation(
     nbins = int(self.quantization_nbins)
 
     _X_full = X
-    X, classes_y, capture_vals, admitted_pool, n_rows, y_f, y_dense, _esc_do_sub = _subsample_decision_inputs(
-        self, X, classes_y, capture_vals, admitted_pool, n_rows, seed, nbins,
-    )
-
     _rescue, eligible = _select_eligible_pairs(failed_pairs, cols, raw_names, rescue_pairs, max_pairs, info, marginal_mi)
+    if not eligible:
+        return []
+    # the decision reads only the operands of the eligible pairs (``_resolve_operand`` by name): subsampling the whole frame copied 30000 rows of every column, 1.2 GB at
+    # 100000 x 10000 next to the fit's peak, for the few columns the proposers read
+    X, classes_y, capture_vals, admitted_pool, n_rows, y_f, y_dense, _esc_do_sub = _subsample_decision_inputs(
+        self, _operand_columns(X, [n for _, _, na, nb in eligible for n in (na, nb)]), classes_y, capture_vals, admitted_pool, n_rows, seed, nbins,
+    )
     eligible = _drop_duplicate_operand_pairs(eligible, X, eng_cont, info)
     if not eligible:
         return []
