@@ -180,11 +180,13 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
             # When EVERY column is finite (the production nan-filled path), the ``X[:, dense_cols]`` fancy-index is a full (n, p) gather COPY that reproduces X verbatim -
             # skip it and hand the (already-contiguous) frame straight to the batch kernel. On a 40k x 200 all-finite frame this setup dropped 3109ms -> 212ms (~14.6x) across
             # 23 calls; the gather copy was the entire self-time. Partial-NaN columns still take the real gather below.
+            _path = _mi_path_for(_n, int(dense_cols.size), _dt, rank_binning)
+            # the streamed and column-block paths take the matrix one column block at a time, in any layout: a column-major matrix is not first copied whole into
+            # row-major order (1.2 GB at 100000 rows x 3000 columns of float32); the batch paths below still get a row-major copy
             if dense_cols.size == p:
-                X_dense = np.ascontiguousarray(X)
+                X_dense = X if _path in ("streamed", "cpu_blocks") else np.ascontiguousarray(X)
             else:
                 X_dense = np.ascontiguousarray(X[:, dense_cols])
-            _path = _mi_path_for(_n, int(dense_cols.size), _dt, rank_binning)
             _routed = False
             if _path == "streamed":
                 _streamed = _streamed_block_mi(X_dense, y_i64, nbins, _dt)
@@ -194,6 +196,7 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
             elif _path == "cpu_blocks":
                 _routed = _cpu_column_blocks_mi(X_dense, y_i64, nbins, mis, dense_cols)
             if not _routed:
+                X_dense = np.ascontiguousarray(X_dense)
                 try:
                     if (not rank_binning) and _orth_mi_gpu_enabled(n=int(_n), p=int(dense_cols.size)):
                         # Full-residency GPU path -> the FE batcher: VRAM-budget column-chunked, CP-SAT-packed across heterogeneous GPUs (multi_gpu_fe_batch_mi collapses to one device on

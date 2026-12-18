@@ -99,9 +99,18 @@ def cached_raw_mi_baseline(
     missing_idx: list[int] = []
     missing_cols: list[str] = []
     keys: dict[str, tuple] = {}
+    from ._orth_mi_backends import _column_signatures
+
+    # each column's signature read from the matrix in place (dtype, length and its content hash): a contiguous copy of every column only to hash it took a strided pass per
+    # column, 10000 of them in a 100000 x 10000 fit
+    sigs = _column_signatures(np.asarray(raw_mat)) if np.ndim(raw_mat) == 2 else None
     for j, c in enumerate(cols):
-        col_arr = np.ascontiguousarray(raw_mat[:, j])
-        key = ("raw_mi_col", c, col_arr.shape, str(col_arr.dtype), _content_hash(col_arr), y_hash, int(nbins))
+        key: tuple
+        if sigs is not None:
+            key = ("raw_mi_col", c, sigs[j], y_hash, int(nbins))
+        else:
+            col_arr = np.ascontiguousarray(raw_mat[:, j])
+            key = ("raw_mi_col", c, col_arr.shape, str(col_arr.dtype), _content_hash(col_arr), y_hash, int(nbins))
         keys[c] = key
         hit = _memo.get(key)
         if hit is None:
@@ -110,13 +119,29 @@ def cached_raw_mi_baseline(
         else:
             result[c] = hit
     if missing_idx:
-        sub = np.ascontiguousarray(raw_mat[:, missing_idx])
-        mi = _mi_classif_batch(sub, y_int, nbins=nbins)
+        raw = np.asarray(raw_mat)
+        # a matrix of which nothing is known yet goes to the scorer in its own layout (the scorer copies only the column blocks it needs); the unknown columns of a
+        # partly known one are gathered and scored a block at a time (a column's MI does not depend on its batch), not copied out all at once (1.1 GB at 100000 x 3000)
+        mi = _mi_classif_batch(raw, y_int, nbins=nbins) if len(missing_idx) == len(cols) else _missing_columns_mi(raw, missing_idx, y_int, nbins)
         for c, v in zip(missing_cols, mi.tolist()):
             fv = float(v)
             result[c] = fv
             _memo[keys[c]] = fv
     return result
+
+
+_MISSING_BLOCK_BYTES = 256 << 20  # the gathered copy of the unknown columns scored per call
+
+
+def _missing_columns_mi(raw: np.ndarray, missing_idx: Sequence[int], y_int: np.ndarray, nbins: int) -> np.ndarray:
+    """MI of the columns ``missing_idx`` of ``raw``, gathered and scored in blocks of at most ``_MISSING_BLOCK_BYTES``."""
+    from .._fast_host_ops import take_columns
+    from ._orth_mi_backends import _mi_classif_batch
+
+    idx = np.asarray(missing_idx, dtype=np.int64)
+    step = max(1, _MISSING_BLOCK_BYTES // max(1, int(raw.shape[0]) * raw.dtype.itemsize))
+    parts = [np.asarray(_mi_classif_batch(take_columns(raw, idx[a : a + step]), y_int, nbins=nbins)).ravel() for a in range(0, idx.size, step)]
+    return np.concatenate(parts)
 
 
 def shared_raw_mi_baseline(cols: Sequence[str], raw_mat: np.ndarray, y_int: np.ndarray, *, nbins: int) -> dict[str, float]:
@@ -343,6 +368,48 @@ def cached_column_values(X: np.ndarray, y: np.ndarray, *, scorer: str, params: t
     return out
 
 
+_CORR_BLOCK_ROWS = 1000
+"""Columns standardised together by the blocked |corr| build: 240 MB of double at 30000 rows."""
+
+
+def _corr_needs_blocks(k: int, n: int) -> bool:
+    """Whether ``np.corrcoef`` over ``k`` columns of ``n`` rows (its double copy of the stacked block, the stack itself and the ``k x k`` result) exceeds a quarter of the
+    free memory: 10000 columns of a 30000-row subsample asked 4.5 GB and the 100000 x 10000 fit ran out of host memory there."""
+    from .._feature_engineering_mem_budget import host_share_bytes
+
+    need = k * n * (8 + 4) + 2 * k * k * 8
+    return need > host_share_bytes(1 << 40, 0.25)
+
+
+def _blocked_abs_corrcoef(rows: "Sequence[np.ndarray]") -> np.ndarray:
+    """``np.abs(np.corrcoef(np.vstack(rows)))`` without the stacked double copy: the rows are centred in double ``_CORR_BLOCK_ROWS`` at a time and the covariance is formed block
+    against block; the operations per entry are those of ``np.corrcoef`` (mean per row, centred dot products over ``n - 1``, divided by both standard deviations, clipped
+    to [-1, 1]), only the matrix product is cut into blocks."""
+    k, n = len(rows), int(rows[0].shape[0])
+    bounds = [(i, min(k, i + _CORR_BLOCK_ROWS)) for i in range(0, k, _CORR_BLOCK_ROWS)]
+
+    def centred(i0: int, i1: int) -> np.ndarray:
+        """Rows ``i0:i1`` in double, each less its mean."""
+        blk = np.array([np.asarray(r, dtype=np.float64) for r in rows[i0:i1]])  # Intentional float64: np.corrcoef centres and multiplies in double
+        blk -= blk.mean(axis=1)[:, None]
+        return blk
+
+    fact = float(n - 1)
+    out = np.empty((k, k), dtype=np.float64)  # Intentional float64: the |corr| matrix np.corrcoef returns
+    for bi, (i0, i1) in enumerate(bounds):
+        a = centred(i0, i1)
+        for j0, j1 in bounds[bi:]:
+            b = a if j0 == i0 else centred(j0, j1)
+            out[i0:i1, j0:j1] = np.dot(a, b.T) / fact
+            if j0 != i0:
+                out[j0:j1, i0:i1] = out[i0:i1, j0:j1].T
+    std = np.sqrt(np.diagonal(out).copy())
+    out /= std[:, None]
+    out /= std[None, :]
+    np.clip(out, -1.0, 1.0, out=out)
+    return np.abs(out, out=out)
+
+
 def cached_dense_finite_corr_matrix(
     X: pd.DataFrame,
     cols: Optional[Sequence[str]],
@@ -386,6 +453,8 @@ def cached_dense_finite_corr_matrix(
             dense_names.append(c)
         if len(dense_names) < 2:
             return dense_names, np.zeros((0, 0), dtype=_crit_np_dtype())
+        if _corr_needs_blocks(len(dense_arrays), int(dense_arrays[0].shape[0])):
+            return dense_names, _blocked_abs_corrcoef(dense_arrays)
         mat = np.vstack(dense_arrays)
         corr = np.corrcoef(mat)
         if corr.ndim == 0:

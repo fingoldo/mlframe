@@ -500,8 +500,12 @@ def _dense_abs_corr(dense_rows: list) -> tuple[Optional[np.ndarray], Optional[np
         # fully-finite matrix is the degenerate case of pairwise-complete-obs correlation (every row kept), so routing it through the same bit-verified backend as the
         # partial-NaN path is correctness-neutral and picks up the cupy/njit dispatch for free.
         _backend = _resolve_pc_backend(len(dense_rows), len(dense_rows), dense_matrix.shape[1])
+        from ._orth_scoring_memo import _blocked_abs_corrcoef, _corr_needs_blocks
+
         if _backend in ("cupy", "njit"):
             abs_corr = _pairwise_complete_abs_corr(dense_matrix, dense_matrix)
+        elif _corr_needs_blocks(len(dense_rows), int(dense_matrix.shape[1])):
+            abs_corr = _blocked_abs_corrcoef(dense_rows)  # np.corrcoef's double copy of thousands of sampled columns does not fit: the same |corr| built block by block
         else:
             # Empty (0, n) matrix corrcoef raises; only call when we have rows.
             corr_matrix = np.corrcoef(dense_matrix)
