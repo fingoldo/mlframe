@@ -97,11 +97,17 @@ def _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total,
     tied = np.flatnonzero(np.asarray(tie).any(axis=1)).astype(np.int64)
     if tied.size == 0:
         return
-    log_throttle(logger, "honest_null_tied_root_on_host", logging.INFO, "honest null: %d of %d continuous columns have tied values; their root split is decided on the host weighted cells", tied.size, accepted_c.shape[1])
-    with parallel_kernel_entry():
-        verdicts = weighted_root_accepts(
-            np.ascontiguousarray(order), np.ascontiguousarray(tie), np.ascontiguousarray(y_raw_perm), tied, int(n_classes_total), int(min_split_size), float(alpha), int(analytic_min_n), float(analytic_min_cell)
-        )
+    from ._honest_null_weighted_gpu import DEVICE_MIN_STEPS, weighted_root_accepts_device
+
+    args = (np.ascontiguousarray(order), np.ascontiguousarray(tie), np.ascontiguousarray(y_raw_perm), tied, int(n_classes_total), int(min_split_size), float(alpha), int(analytic_min_n), float(analytic_min_cell))
+    verdicts = None
+    if int(tied.size) * int(y_raw_perm.shape[0]) * int(order.shape[1]) >= DEVICE_MIN_STEPS:
+        # one device thread per (permutation, column): a float32 column of 100000 normal draws has ties, so on such a frame every column comes here, and the host pass ran for minutes
+        verdicts = weighted_root_accepts_device(*args)
+    if verdicts is None:
+        log_throttle(logger, "honest_null_tied_root_on_host", logging.INFO, "honest null: %d of %d continuous columns have tied values; their root split is decided on the host weighted cells", tied.size, accepted_c.shape[1])
+        with parallel_kernel_entry():
+            verdicts = weighted_root_accepts(*args)
     accepted_c[:, tied] = verdicts
 
 
