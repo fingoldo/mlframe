@@ -100,3 +100,26 @@ def test_rows_take_the_parallel_gather(monkeypatch):
     a = np.asfortranarray(np.arange(60, dtype=np.float32).reshape(10, 6))
     got = take_columns(a, np.array([4, 1]), rows=np.array([7, 2, 9]))
     assert calls and np.array_equal(got, a[[7, 2, 9]][:, [4, 1]])
+
+
+def test_columns_at_rows_equals_the_stack_of_the_gathered_columns():
+    """``columns_at_rows``: the bytes of ``np.column_stack`` of each column cast and taken at the rows, for views of a C-ordered frame matrix (one parallel pass), contiguous columns, another dtype
+    and a mix in one call; unsorted and repeated rows; an out-of-range row raises."""
+    from mlframe.feature_selection.filters import _fast_host_ops as H
+
+    rng = np.random.default_rng(11)
+    base = rng.normal(size=(3000, 40)).astype(np.float32)  # C order: its columns are strided views, as in a frame built from a 2-D array
+    own = [np.ascontiguousarray(base[:, 3]), rng.integers(0, 9, 3000).astype(np.int8), rng.normal(size=3000)]
+    columns = [base[:, j] for j in (5, 0, 39, 17)] + own + [base[:, 2]]
+    rows = np.concatenate([rng.choice(3000, 900, replace=False), [0, 2999, 7, 7]])
+    calls = []
+    real = H._gather_rows_columns_into
+    try:
+        H._gather_rows_columns_into = lambda *a: (calls.append(1), real(*a))[1]
+        got = H.columns_at_rows(columns, rows, np.float32)
+    finally:
+        H._gather_rows_columns_into = real
+    want = np.column_stack([np.asarray(c, dtype=np.float32)[rows] for c in columns])
+    assert calls == [1] and got.flags.c_contiguous and got.dtype == np.float32 and np.array_equal(got, want)
+    with pytest.raises(IndexError):
+        H.columns_at_rows([base[:, 0], base[:, 1]], np.array([0, 3000]), np.float32)

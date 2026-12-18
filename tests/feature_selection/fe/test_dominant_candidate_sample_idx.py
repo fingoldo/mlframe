@@ -35,3 +35,22 @@ def test_too_small_a_sample_falls_back_to_the_evenly_spaced_rows():
     """A sample below the minimum is not used: the screen still names the dominant column."""
     X, y = _frame(seed=4)
     assert D.dominant_candidate(X, y, sample_idx=np.arange(1000)) == "c3"
+
+
+def test_sample_rows_are_scored_as_on_a_row_subsampled_frame():
+    """``_column_mis`` at sample rows gathers them from the frame's columns; the MIs equal those of the row-subsampled frame it used to build (a frame from a C-ordered matrix, an int8 column, a
+    column with a NaN)."""
+    from mlframe.feature_selection.filters._fe_frame_ops import fe_stack_columns, fe_subsample_to_pandas
+    from mlframe.feature_selection.filters._hermite_fe_mi import plugin_mi_classif_batch_dispatch
+
+    X, y = _frame(n=60_000, k=10, seed=6)
+    X["i8"] = np.random.default_rng(7).integers(0, 5, len(X)).astype(np.int8)
+    X.loc[5, "c7"] = np.nan
+    names = list(X.columns)
+    rows = np.sort(np.random.default_rng(8).choice(len(y), 25_000, replace=False))
+    codes = np.asarray(y)[rows].astype(np.int64)
+    sub = fe_subsample_to_pandas(X[names], rows)
+    mat = fe_stack_columns([np.asarray(sub[c]) for c in names], np.float32)
+    mat = np.where(np.isfinite(mat), mat, np.float32(0.0))
+    want = np.asarray(plugin_mi_classif_batch_dispatch(mat, codes, D._N_BINS), dtype=np.float64)
+    np.testing.assert_array_equal(D._column_mis(X, names, codes, rows), want)

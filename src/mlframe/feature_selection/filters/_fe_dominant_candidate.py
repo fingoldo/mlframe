@@ -13,7 +13,8 @@ import numpy as np
 
 from ._fe_dominant_candidate_ktc import entropy_and_bias_auto
 from ._numba_utils_fe_kernels import _code_entropy_njit
-from ._fe_frame_ops import fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
+from ._fast_host_ops import columns_at_rows
+from ._fe_frame_ops import _is_lazy_engineered, fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -70,10 +71,16 @@ def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray
     parts = []
     for start in range(0, len(names), width):
         block = names[start : start + width]
-        cols = fe_extract_columns(X, block) if rows is None else fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
-        # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
-        # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
-        mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
+        cols = fe_extract_columns(X, block)  # views of the frame's columns
+        if rows is not None and not any(_is_lazy_engineered(cols[c]) for c in block):
+            # the sample rows of the block gathered straight from the frame's columns into the matrix (a frame matrix's columns in one parallel pass): no row-subsampled frame, no second copy
+            mat = columns_at_rows([np.asarray(cols[c]) for c in block], rows, np.float32)
+        else:
+            if rows is not None:  # a lazy engineered column holds its values on the sample rows: the subsampled frame reads them without a replay
+                cols = fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
+            # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
+            # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
+            mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
         finite = np.isfinite(mat)
         if not bool(finite.all()):
             mat = np.where(finite, mat, np.float32(0.0))

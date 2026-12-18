@@ -481,6 +481,47 @@ def _gather_rows_columns_colmajor(arr: np.ndarray, rows: np.ndarray, idx: np.nda
                 out[i, j] = arr[rows[i], c]
 
 
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_into(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, dest: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, dest[j]] = arr[rows[i], idx[j]]`` for a row-major ``arr``: the picked rows of a group of its columns written into their columns of a wider ``out``, threads over blocks of rows."""
+    m = rows.shape[0]
+    k = idx.shape[0]
+    n_blocks = (m + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(m, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            r = rows[i]
+            for j in range(k):
+                out[i, dest[j]] = arr[r, idx[j]]
+
+
+def columns_at_rows(columns: "list[np.ndarray]", rows: Any, dtype: Any) -> np.ndarray:
+    """``np.column_stack([np.asarray(c, dtype=dtype)[rows] for c in columns])`` as a C-contiguous ``(len(rows), k)`` array: the rows ``rows`` of the equal-length 1-D ``columns`` as its columns.
+
+    Columns that are views of one C-contiguous ``(n, K)`` matrix of ``dtype`` (the columns of a frame built from a 2-D array) are gathered from it in one parallel pass, a picked row read across all of
+    them; the dominant-candidate screen took the 30000 sample rows of a 100000 x 10000 frame through a row-subsampled frame and a stack of its columns instead (0.43 s a block of 559 columns, 0.86 s
+    of stacking a block in the fit). The other columns are cast and gathered one by one."""
+    dt = np.dtype(dtype)
+    pick = np.ascontiguousarray(rows, dtype=np.int64)
+    out = np.empty((pick.shape[0], len(columns)), dtype=dt)
+    groups: dict = {}
+    for j, c in enumerate(columns):
+        arr = np.asarray(c)
+        w = _column_in_matrix(arr) if arr.dtype == dt and arr.ndim == 1 else None
+        if w is None:
+            out[:, j] = np.asarray(arr, dtype=dt)[pick]
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))[1].append(j)
+            groups[id(w[0])][2].append(w[1])
+    for base, dest, idx in groups.values():
+        if pick.size and (int(pick.min()) < 0 or int(pick.max()) >= base.shape[0]):
+            raise IndexError(f"row index out of range for {base.shape[0]} rows")
+        with parallel_kernel_entry():
+            _gather_rows_columns_into(base, pick, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), out)
+    return out
+
+
 #: rows of one gather block (a block of one source column is 4 KB of float32: a cache-friendly unit that still leaves many blocks per thread)
 _GATHER_ROWS = 1024
 _GATHER_DTYPES = frozenset(np.dtype(t) for t in ("float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"))  # no float16: numba has no host float16
