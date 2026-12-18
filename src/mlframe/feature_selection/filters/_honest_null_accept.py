@@ -115,7 +115,7 @@ def _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total,
 
 
 def host_order(cp: Any, order: Any) -> np.ndarray:
-    """The sort order on the host: ``order`` itself, or the copy of a device order."""
+    """The sort order (or the tie flags) on the host: ``order`` itself, or the copy of a device array."""
     return order if isinstance(order, np.ndarray) else cp.asnumpy(order)
 
 
@@ -161,7 +161,7 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         if n_classes_total == 2 and _use_bitset_accept() and _bitset_accept(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, xlogx_table(n), d_gain, d_ncand, d_idx):
             ties_weighted = True  # the labels inside every tied run were sorted before the bitset scan (sort_tied_runs): no second pass over the tied columns
         elif n_classes_total == 2:
-            order = host_order(cp, order)  # the kernels below and the tied-column verdicts read the order on the host
+            order, tie = host_order(cp, order), host_order(cp, tie)  # the kernels below and the tied-column verdicts read the order and the tie flags on the host
             ybits = _pack_bits_cached(y_raw_perm)
             root_kernel, _full_table = _root_split_kernel(cp)
             if n > FLOAT_SCAN_MAX_ROWS:

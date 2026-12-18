@@ -624,6 +624,151 @@ def valid_cut_bits(tie: np.ndarray, n: int, min_split: int) -> np.ndarray:
     return out
 
 
+#: ``valid_cut_bits`` on the device, one warp per output word: the bit of a lane is its row's verdict, the word one ballot. The device presort leaves the tie flags on the device, and copying
+#: them to the host for the host pass (a byte a cell, 12 MB a block of 123 columns at 100000 rows) and the words back was the round trip this replaces.
+_SRC_VALID_CUT_BITS = r"""
+extern "C" __global__ void valid_cut_bits_dev(const unsigned char* __restrict__ tie, unsigned int* __restrict__ out, const long long n, const int k, const int words, const long long lo, const long long hi) {
+    const int lane = threadIdx.x & 31;
+    const long long w = ((long long)blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    if (w >= words) return;  // w is the same for the whole warp: the ballot below sees every lane
+    for (int j = blockIdx.y; j < k; j += gridDim.y) {
+        const long long i = w * 32 + lane;
+        const bool ok = i >= lo && i <= hi && tie[(long long)j * n + i] == 0;  // hi <= n - 2: the load stays inside the row
+        const unsigned int v = __ballot_sync(0xffffffffu, ok);
+        if (lane == 0) out[(long long)j * words + w] = v;
+    }
+}
+"""
+_MODULE_VALID_CUT_BITS = RawModuleCache(_SRC_VALID_CUT_BITS)
+
+
+def valid_cut_bits_device(cp: Any, tie: Any, n: int, min_split: int) -> Any:
+    """``valid_cut_bits`` of a device ``tie`` (columns, n) uint8, as a device ``(columns, words)`` uint32 array with the same bits."""
+    from ._twin_launch import threads_for
+
+    k = int(tie.shape[0])
+    words = (int(n) + 31) // 32
+    out = cp.empty((k, words), dtype=cp.uint32)
+    if k == 0:
+        return out
+    lo = max(0, int(min_split) - 1)
+    hi = min(int(n) - 2, int(n) - 1 - int(min_split))
+    kernel = _MODULE_VALID_CUT_BITS.get(cp).get_function("valid_cut_bits_dev")
+    threads = max(32, threads_for(kernel, words * 32) // 32 * 32)  # whole warps: one warp writes one word
+    kernel(((words * 32 + threads - 1) // threads, min(k, 65535)), (threads,), (cp.ascontiguousarray(tie), out, np.int64(n), np.int32(k), np.int32(words), np.int64(lo), np.int64(hi)))
+    return out
+
+
+#: ``tied_runs`` on the device: one block per column counts the run starts (a set flag after a clear one), then, after the prefix sum of the counts, fills the runs in position order, every
+#: thread over ``RUN_SPAN`` consecutive positions and one block scan of its start and end counts a tile; the end is first stored in ``length`` and turned into the length once the column is done.
+#: Two ``flatnonzero`` over the flags were 10.2 ms a block of 123 columns at 100000 rows; a tile of one position a thread was 2.0 ms (26 percent synchronisation stalls), this 1.48 ms; the byte loads bound it now (packed tie bits from the presort would be the next step).
+_SRC_TIED_RUNS = r"""
+extern "C" __global__ void tied_runs_count_dev(const unsigned char* __restrict__ tie, int* __restrict__ counts, const long long n, const int k) {
+    __shared__ int part[32];
+    const int lane = threadIdx.x & 31, wid = threadIdx.x >> 5, nw = blockDim.x >> 5;
+    const long long m = n - 1;  // the flag of the last row is ignored
+    for (int j = blockIdx.x; j < k; j += gridDim.x) {
+        const unsigned char* t = tie + (long long)j * n;
+        int c = 0;
+        for (long long i = threadIdx.x; i < m; i += blockDim.x) c += (t[i] != 0) && (i == 0 || t[i - 1] == 0);
+        for (int o = 16; o; o >>= 1) c += __shfl_down_sync(0xffffffffu, c, o);
+        if (lane == 0) part[wid] = c;
+        __syncthreads();
+        if (threadIdx.x == 0) {
+            int total = 0;
+            for (int w = 0; w < nw; ++w) total += part[w];
+            counts[j] = total;
+        }
+        __syncthreads();
+    }
+}
+
+#define RUN_SPAN 16  // consecutive positions per thread: one block scan per tile of blockDim * RUN_SPAN positions instead of one per blockDim
+extern "C" __global__ void tied_runs_fill_dev(const unsigned char* __restrict__ tie, const int* __restrict__ ptr, int* __restrict__ start, int* __restrict__ length, const long long n, const int k) {
+    __shared__ int wsum[32];
+    __shared__ int base_s, base_e;
+    const int lane = threadIdx.x & 31, wid = threadIdx.x >> 5, nw = blockDim.x >> 5;
+    const long long m = n - 1;  // the flag of the last row is ignored
+    for (int j = blockIdx.x; j < k; j += gridDim.x) {
+        const unsigned char* t = tie + (long long)j * n;
+        const int p0 = ptr[j];
+        if (threadIdx.x == 0) { base_s = 0; base_e = 0; }
+        __syncthreads();
+        for (long long i0 = 0; i0 < m; i0 += (long long)blockDim.x * RUN_SPAN) {
+            const long long a = i0 + (long long)threadIdx.x * RUN_SPAN;
+            // the starts (low 16 bits) and ends (high 16 bits) of this thread's positions: at most RUN_SPAN each, at most 1024 * RUN_SPAN in a block, so the two counts share one int
+            int packed = 0;
+            bool prev = a > 0 && a <= m && t[a - 1] != 0;
+            for (int r = 0; r < RUN_SPAN; ++r) {
+                const long long i = a + r;
+                if (i >= m) break;
+                const bool cur = t[i] != 0;
+                const bool nxt = i + 1 < m && t[i + 1] != 0;
+                packed += (cur && !prev) + ((cur && !nxt) << 16);
+                prev = cur;
+            }
+            int incl = packed;  // inclusive scan inside the warp, then across the warp totals
+            for (int o = 1; o < 32; o <<= 1) {
+                const int v = __shfl_up_sync(0xffffffffu, incl, o);
+                if (lane >= o) incl += v;
+            }
+            if (lane == 31) wsum[wid] = incl;
+            __syncthreads();
+            int before = incl - packed;
+            for (int w = 0; w < wid; ++w) before += wsum[w];
+            int rs = base_s + (before & 0xFFFF), re = base_e + (before >> 16);
+            prev = a > 0 && a <= m && t[a - 1] != 0;
+            for (int r = 0; r < RUN_SPAN; ++r) {
+                const long long i = a + r;
+                if (i >= m) break;
+                const bool cur = t[i] != 0;
+                const bool nxt = i + 1 < m && t[i + 1] != 0;
+                if (cur && !prev) start[p0 + rs++] = (int)i;
+                if (cur && !nxt) length[p0 + re++] = (int)i;  // the run's last flag for now
+                prev = cur;
+            }
+            __syncthreads();
+            if (threadIdx.x == 0) {
+                int tot = 0;
+                for (int w = 0; w < nw; ++w) tot += wsum[w];
+                base_s += tot & 0xFFFF;
+                base_e += tot >> 16;
+            }
+            __syncthreads();
+        }
+        for (int r = p0 + threadIdx.x; r < ptr[j + 1]; r += blockDim.x) length[r] = length[r] - start[r] + 2;  // flags start .. end tie rows start .. end + 1
+        __syncthreads();
+    }
+}
+"""
+_MODULE_TIED_RUNS = RawModuleCache(_SRC_TIED_RUNS)
+
+
+def tied_runs_device(cp: Any, tie: Any) -> "tuple[Any, Any, Any]":
+    """``tied_runs`` of a device ``tie`` (columns, n), as device int32 arrays with the same values: a count pass, the prefix sum of the counts, and a fill pass in position order."""
+    from ._twin_launch import threads_for
+
+    k, n = int(tie.shape[0]), int(tie.shape[1])
+    ptr = cp.zeros(k + 1, dtype=cp.int32)
+    if n < 2 or k == 0:
+        return ptr, cp.empty(0, dtype=cp.int32), cp.empty(0, dtype=cp.int32)
+    t = cp.ascontiguousarray(tie)
+    module = _MODULE_TIED_RUNS.get(cp)
+    count, fill = module.get_function("tied_runs_count_dev"), module.get_function("tied_runs_fill_dev")
+    grid = (min(k, 65535),)
+    counts = cp.empty(k, dtype=cp.int32)
+    threads = min(1024, max(32, threads_for(count, k * 32) // 32 * 32))  # whole warps: the shuffle reduction and the ballots read every lane
+    count(grid, (threads,), (t, counts, np.int64(n), np.int32(k)))
+    cp.cumsum(counts, out=ptr[1:])
+    total = int(ptr[-1])
+    start = cp.empty(total, dtype=cp.int32)
+    length = cp.empty(total, dtype=cp.int32)
+    if total:
+        threads = min(1024, max(32, threads_for(fill, k * 32) // 32 * 32))
+        fill(grid, (threads,), (t, ptr, start, length, np.int64(n), np.int32(k)))
+    return ptr, start, length
+
+
 def accept_fits(n: int, y_raw_perm: np.ndarray, ones: "np.ndarray | None" = None) -> bool:
     """Whether the bitset path applies: the bitset fits the shared budget and every permutation has the same number of label-1 rows (``ones``: those counts when the caller has them)."""
     words = (int(n) + 31) // 32
@@ -767,13 +912,14 @@ def root_split_accept_gpu(
     words = (int(n) + 31) // 32
     m = int(ones[0])
     d_order = order if isinstance(order, cp.ndarray) and order.dtype == cp.int32 and order.flags.c_contiguous else cp.asarray(np.ascontiguousarray(order, dtype=np.int32))  # a device order is read in place
-    valid = cp.asarray(valid_cut_bits(tie, n, int(min_split)))
+    on_device = isinstance(tie, cp.ndarray)  # the device presort leaves the tie flags on the device: the words and the runs are made there
+    valid = valid_cut_bits_device(cp, tie, n, int(min_split)) if on_device else cp.asarray(valid_cut_bits(tie, n, int(min_split)))
     thr = cp.asarray(threshold_table(int(n), float(alpha)))
     ybits = cp.asarray(np.ascontiguousarray(_pack_bits_cached(y_raw_perm)))  # (permutations, words): the row-space labels of every permutation
     if use_pre:
         runs = None
         if weighted_ties:
-            ptr, start, length = tied_runs(tie)
+            ptr, start, length = tied_runs_device(cp, tie) if on_device else tied_runs(tie)
             if start.size:
                 runs = (cp.asarray(ptr), cp.asarray(start), cp.asarray(length))
         return _launch_pre(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx, runs)
@@ -790,4 +936,4 @@ def root_split_accept_gpu(
     return True
 
 
-__all__ = ["root_split_accept_gpu", "threshold_table", "tied_runs", "valid_cut_bits", "accept_fits", "accept_fits_global"]
+__all__ = ["root_split_accept_gpu", "threshold_table", "tied_runs", "tied_runs_device", "valid_cut_bits", "valid_cut_bits_device", "accept_fits", "accept_fits_global"]

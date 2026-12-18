@@ -83,7 +83,7 @@ def test_host_order_rows_fills_only_the_asked_rows():
 
 
 def test_presort_device_order_equals_the_host_order():
-    """The composite-key presort gives the same order on the device as on the host."""
+    """The composite-key presort gives the same order and tie flags on the device as on the host."""
     import cupy as cp
 
     from mlframe.feature_selection.filters._honest_null_presort_gpu import presort_and_ties_gpu
@@ -94,11 +94,12 @@ def test_presort_device_order_equals_the_host_order():
     o_dev, t_dev = presort_and_ties_gpu(raw, device_order=True)
     assert isinstance(o_dev, cp.ndarray) and isinstance(o_host, np.ndarray)
     np.testing.assert_array_equal(cp.asnumpy(o_dev), o_host)
-    np.testing.assert_array_equal(t_dev, t_host)
+    assert isinstance(t_dev, cp.ndarray)  # the tie flags stay on the device with the order: the acceptance makes its valid-cut words and tied runs there
+    np.testing.assert_array_equal(cp.asnumpy(t_dev), t_host)
 
 
 def test_exact_groups_device_order_equals_the_host_order():
-    """A double-precision block with float32-exact and double-only columns (the block of a frame with a median-filled column) gives the same order on the device as on the host."""
+    """A double-precision block with float32-exact and double-only columns (the block of a frame with a median-filled column) gives the same order and tie flags on the device as on the host."""
     import cupy as cp
 
     from mlframe.feature_selection.filters._honest_null_presort_gpu import presort_and_ties_gpu
@@ -111,4 +112,5 @@ def test_exact_groups_device_order_equals_the_host_order():
     o_dev, t_dev = presort_and_ties_gpu(raw, device_order=True)
     assert isinstance(o_dev, cp.ndarray)
     np.testing.assert_array_equal(cp.asnumpy(o_dev), o_host)
-    np.testing.assert_array_equal(t_dev, t_host)
+    assert isinstance(t_dev, cp.ndarray)  # the tie flags stay on the device with the order: the acceptance makes its valid-cut words and tied runs there
+    np.testing.assert_array_equal(cp.asnumpy(t_dev), t_host)
