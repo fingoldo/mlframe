@@ -20,6 +20,7 @@ import functools
 import logging
 
 import numpy as np
+from numba import njit, prange
 
 from ._kernel_arch_macros import ARCH_THREADS_HEADER
 from ._kernel_types import render
@@ -490,18 +491,55 @@ extern "C" __global__ void sort_tied_runs(unsigned int* __restrict__ pre, const 
 _MODULE_SORT_TIED_RUNS = RawModuleCache(_SRC_SORT_TIED_RUNS)
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _tied_run_counts(tie: np.ndarray) -> np.ndarray:
+    """Runs of two or more equal sorted rows of every column of ``tie`` (a run starts where a row equals the next and not the previous)."""
+    k, n = tie.shape
+    out = np.zeros(k, dtype=np.int64)
+    for j in prange(k):
+        c = 0
+        prev = False
+        for i in range(n - 1):
+            t = tie[j, i] != 0
+            if t and not prev:
+                c += 1
+            prev = t
+        out[j] = c
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _tied_run_fill(tie: np.ndarray, ptr: np.ndarray, start: np.ndarray, length: np.ndarray) -> None:
+    """Write the start and the row count of every run of each column at its slots ``ptr[j] ..``."""
+    k, n = tie.shape
+    for j in prange(k):
+        r = ptr[j]
+        i = 0
+        while i < n - 1:
+            if tie[j, i] != 0:
+                s = i
+                while i < n - 1 and tie[j, i] != 0:
+                    i += 1
+                start[r] = s
+                length[r] = i - s + 1
+                r += 1
+            i += 1
+
+
 def tied_runs(tie: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(run_ptr (columns + 1), run_start, run_len)`` int32: the runs of two or more equal sorted rows of every column of ``tie`` (``tie[j, i]`` set when sorted rows ``i`` and ``i + 1`` of column
-    ``j`` are equal), column by column in position order; the runs of column ``j`` are ``run_ptr[j] .. run_ptr[j + 1] - 1``."""
-    t = np.asarray(tie).astype(bool)
-    t[:, -1] = False  # the last row has no next row
-    prev = np.zeros_like(t)
-    prev[:, 1:] = t[:, :-1]
-    sj, si = np.nonzero(t & ~prev)  # first row of a run: equal to the next, not to the previous
-    _, ei = np.nonzero(~t & prev)  # last row of a run: equal to the previous, not to the next (same count and order as the starts)
+    ``j`` are equal; the flag of the last row is ignored), column by column in position order; the runs of column ``j`` are ``run_ptr[j] .. run_ptr[j + 1] - 1``. Two parallel passes over the flags
+    (the numpy form, two ``nonzero`` over the whole matrix, was 8.6 s of the screen of a 100000 x 10000 fit)."""
+    t = np.ascontiguousarray(tie)
+    if t.dtype == np.bool_:
+        t = t.view(np.uint8)
+    counts = _tied_run_counts(t)
     ptr = np.zeros(t.shape[0] + 1, dtype=np.int32)
-    np.cumsum(np.bincount(sj, minlength=t.shape[0]), out=ptr[1:])
-    return ptr, si.astype(np.int32), (ei - si + 1).astype(np.int32)
+    np.cumsum(counts, out=ptr[1:])
+    start = np.empty(int(ptr[-1]), dtype=np.int32)
+    length = np.empty(int(ptr[-1]), dtype=np.int32)
+    _tied_run_fill(t, ptr, start, length)
+    return ptr, start, length
 
 
 #: ``(n, pw)`` row-major label words from the ``(permutations, words)`` row-space bit rows, one 32 x 32 bit transpose per warp (word ``w`` of 32 permutations -> the 32 rows ``32 w .. 32 w + 31``): lane t reads
