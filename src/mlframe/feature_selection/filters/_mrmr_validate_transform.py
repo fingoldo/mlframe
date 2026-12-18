@@ -297,6 +297,22 @@ def _float_column_arrays(X) -> list:
     return _whole_float_array(X)
 
 
+def _host_inf_flags(X, items: list, map_on_edge_pool) -> list:
+    """Whether each ``(name, values)`` column of ``items`` holds +/-inf, on the host: the columns of a pandas frame matrix without a non-finite cell (``finite_frame_columns``, one parallel pass over
+    the matrix) hold none; only the others are scanned, one per edge-pool job. At 100000 x 10000 the scan of every column took 6.5 s with the card idle."""
+    clean: set = set()
+    if hasattr(X, "columns") and items and items[0][0] != "<all>":
+        from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
+
+        for dt in {a.dtype for _c, a in items}:
+            clean |= finite_frame_columns(X, [c for c, a in items if a.dtype == dt], dt)
+    todo = [i for i, (c, _a) in enumerate(items) if c not in clean]
+    flags = [False] * len(items)
+    for i, hit in zip(todo, map_on_edge_pool(lambda i: bool(np.isinf(items[i][1]).any()), todo, min_items=16)):
+        flags[i] = hit
+    return flags
+
+
 def _check_object_columns_for_inf(X) -> None:
     """Raise when an object-dtype column of the pandas frame ``X`` holds a Python float inf (such columns are outside the float scan)."""
     if not hasattr(X, "select_dtypes"):
@@ -327,7 +343,7 @@ def _check_input_columns(X):
             _dev_inf = has_inf_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
             _has_inf = None if _dev_inf is None else [bool(v) for v in _dev_inf]
         if _has_inf is None:
-            _has_inf = map_on_edge_pool(lambda _item: bool(np.isinf(_item[1]).any()), _float_col_arrays, min_items=16)
+            _has_inf = _host_inf_flags(X, _float_col_arrays, map_on_edge_pool)
         for (_col_name, _col_arr), _hit in zip(_float_col_arrays, _has_inf):
             if _hit:
                 raise ValueError(
