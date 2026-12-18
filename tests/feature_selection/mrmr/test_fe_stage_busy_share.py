@@ -14,7 +14,7 @@ GB = 1 << 30
 
 
 def test_the_store_keeps_the_busy_share_by_the_rule_of_the_ram_figure():
-    """A shared run seeds a stage without a figure; a run alone raises it at once and lowers it by the average; a share above 1 is read as 1."""
+    """A shared run seeds a stage without a figure; the first run alone replaces the seed; later runs alone raise it at once and lower it by the average; a share above 1 is read as 1."""
     st = StageDurationStore(None, persist=False)
     st.record("g:s", "cpu", 10.0, 100_000, 10_000)
     st.record_busy("g:s", "cpu", 0.64, 100_000, 10_000, alone=False)
@@ -22,11 +22,24 @@ def test_the_store_keeps_the_busy_share_by_the_rule_of_the_ram_figure():
     st.record_busy("g:s", "cpu", 0.1, 100_000, 10_000, alone=False)
     assert st.busy_share("g:s", "cpu", 100_000, 10_000) == 0.64
     st.record_busy("g:s", "cpu", 0.2, 100_000, 10_000, alone=True)
-    assert st.busy_share("g:s", "cpu", 100_000, 10_000) == pytest.approx(0.7 * 0.64 + 0.3 * 0.2)
+    assert st.busy_share("g:s", "cpu", 100_000, 10_000) == 0.2  # the seed read the other stages' kernels too
+    st.record_busy("g:s", "cpu", 0.1, 100_000, 10_000, alone=True)
+    assert st.busy_share("g:s", "cpu", 100_000, 10_000) == pytest.approx(0.7 * 0.2 + 0.3 * 0.1)
+    st.record_busy("g:s", "cpu", 0.9, 100_000, 10_000, alone=False)
+    assert st.busy_share("g:s", "cpu", 100_000, 10_000) == pytest.approx(0.7 * 0.2 + 0.3 * 0.1)  # a shared run never moves a figure measured alone
     st.record_busy("g:s", "cpu", 1.7, 100_000, 10_000, alone=True)
     assert st.busy_share("g:s", "cpu", 100_000, 10_000) == 1.0
-    assert st.busy_share("g:s", "gpu", 100_000, 10_000) is None
+    assert st.busy_share("g:other", "cpu", 100_000, 10_000) is None
     assert st.ram_frames("g:s", "cpu", 100_000, 10_000) is None  # the two figures stay apart
+
+
+def test_a_seed_of_an_older_store_is_replaced_by_the_first_run_alone():
+    """An entry written before the store marked figures measured alone holds a seed: the first run alone replaces it."""
+    st = StageDurationStore(None, persist=False)
+    st.record("g:s", "cpu", 10.0, 100_000, 10_000)
+    st._entries[st.bucket_key("g:s", "cpu", 100_000, 10_000)]["busy"] = 0.62
+    st.record_busy("g:s", "cpu", 0.22, 100_000, 10_000, alone=True)
+    assert st.busy_share("g:s", "cpu", 100_000, 10_000) == 0.22
 
 
 def _model(shares, free_vram):
@@ -101,3 +114,22 @@ def test_planned_lanes_record_the_measured_shares(monkeypatch):
     assert P.run_planned_lanes([lambda h: 1, lambda h: 2], specs, group="t", rows=100_000, cols=100, vram_rows=100_000, facts=facts, store=store, report=report) == [1, 2]
     assert all(store.busy_share(f"t:s{i}", "cpu", 100_000, 100) == 0.25 for i in range(2))
     assert all(st["busy_measured"] == 0.25 and st["busy_planned"] == 0.0 for st in report["stages"])
+
+
+def test_a_stage_planned_on_a_kind_without_a_figure_takes_its_largest_on_another():
+    """Moved from the host to the card, a stage keeps its measured RAM and busy share (the largest over the other kinds) instead of the prior; once measured on the card, its own figure wins."""
+    from mlframe.feature_selection.filters._fe_plan._durations import RAM_MARGIN, stage_ram_frames
+
+    st = StageDurationStore(None, persist=False)
+    for kind, frames, share in (("cpu", 0.42, 0.49), ("gpu1", 0.05, 0.7)):
+        st.record("hybrid:group3", kind, 36.0, 100_000, 10_000)
+        st.record_ram("hybrid:group3", kind, frames, 100_000, 10_000, alone=True)
+        st.record_busy("hybrid:group3", kind, share, 100_000, 10_000, alone=True)
+    assert st.ram_frames("hybrid:group3", "gpu", 100_000, 10_000) == 0.42
+    assert st.busy_share("hybrid:group3", "gpu", 100_000, 10_000) == 0.7
+    assert stage_ram_frames("hybrid:group3", "gpu", 100_000, 10_000, 0.8, store=st) == (0.42 * RAM_MARGIN, "store")
+    st.record("hybrid:group3", "gpu", 50.0, 100_000, 10_000)
+    st.record_ram("hybrid:group3", "gpu", 0.02, 100_000, 10_000, alone=True)
+    assert st.ram_frames("hybrid:group3", "gpu", 100_000, 10_000) == 0.02
+    assert st.busy_share("hybrid:group3", "gpu", 100_000, 10_000) == 0.7  # no busy figure on the card yet: still the largest other one
+    assert st.ram_frames("hybrid:group3<device", "gpu", 100_000, 10_000) is None  # another store key (resident inputs) shares nothing

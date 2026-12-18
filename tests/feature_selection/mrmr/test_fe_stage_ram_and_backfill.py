@@ -13,7 +13,7 @@ GB = 1 << 30
 
 
 def test_the_store_keeps_a_measured_peak_raising_at_once_and_lowering_by_the_average():
-    """A run alone raises the figure at once and lowers it by the average; a run beside others only seeds a stage without a figure."""
+    """A run beside others only seeds a stage without a figure; the first run alone replaces that seed; later runs alone raise the figure at once and lower it by the average."""
     st = StageDurationStore(None, persist=False)
     st.record_ram("g:s", "gpu", 0.3, 100_000, 10_000, alone=True)  # no wall recorded yet: nothing to attach it to
     assert st.ram_frames("g:s", "gpu", 100_000, 10_000) is None
@@ -22,8 +22,10 @@ def test_the_store_keeps_a_measured_peak_raising_at_once_and_lowering_by_the_ave
     assert st.ram_frames("g:s", "gpu", 100_000, 10_000) == 0.5
     st.record_ram("g:s", "gpu", 0.1, 100_000, 10_000, alone=False)  # beside others: their frees may hide its own use
     assert st.ram_frames("g:s", "gpu", 100_000, 10_000) == 0.5
+    st.record_ram("g:s", "gpu", 0.2, 100_000, 10_000, alone=True)
+    assert st.ram_frames("g:s", "gpu", 100_000, 10_000) == 0.2  # the seed measured the other stages too
     st.record_ram("g:s", "gpu", 0.1, 100_000, 10_000, alone=True)
-    assert abs(st.ram_frames("g:s", "gpu", 100_000, 10_000) - (0.7 * 0.5 + 0.3 * 0.1)) < 1e-12
+    assert abs(st.ram_frames("g:s", "gpu", 100_000, 10_000) - (0.7 * 0.2 + 0.3 * 0.1)) < 1e-12
     st.record_ram("g:s", "gpu", 0.9, 100_000, 10_000, alone=True)
     assert st.ram_frames("g:s", "gpu", 100_000, 10_000) == 0.9
     assert st.ram_frames("g:s", "gpu", 120_000, 9_000) == 0.9  # the same shape class
