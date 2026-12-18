@@ -133,8 +133,27 @@ def name_owners(rows: "list[tuple[int, int, str, str]]") -> "list[tuple[int, int
                         break
                 if owner != "(unnamed)":
                     break
+            if owner == "(unnamed)" and by_size.get(total):
+                owner = _describe_anonymous(by_size[total][0])
         named.append((total, n, kind, owner))
     return named
+
+
+def _describe_anonymous(cand: dict) -> str:
+    """An unnamed dict described by its first keys (a memo's keys name what it caches) and what refers to it: a module-level container one level up, a function frame, or the
+    referrer's type."""
+    labels = _module_labels()
+    keys = ", ".join(repr(k)[:60] for k in list(cand)[:3])
+    holders = []
+    for ref in gc.get_referrers(cand):
+        if isinstance(ref, dict) and id(ref) in labels:
+            slot = next((k for k, v in ref.items() if v is cand), "?")
+            holders.append(f"{labels[id(ref)]}[{slot!r}]")
+        elif type(ref).__name__ == "frame":
+            holders.append(f"frame {ref.f_code.co_filename.replace(chr(92), '/').split('/')[-1]}:{ref.f_code.co_name}")
+        elif not isinstance(ref, list):  # the gc.get_objects() list of this very scan
+            holders.append(type(ref).__name__)
+    return f"(unnamed; held by {', '.join(holders[:3]) or '?'}; keys: {keys})"
 
 
 def render(rows: "list[tuple[int, int, str, str]]") -> str:
