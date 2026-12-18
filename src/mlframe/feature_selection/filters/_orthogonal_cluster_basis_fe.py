@@ -80,6 +80,7 @@ from ._orthogonal_univariate_fe import (
     cached_raw_mi_baseline,
     cached_dense_finite_corr_matrix,
 )
+from ._orthogonal_univariate_fe._abs_corr_matrix import abs_corr_pairs, abs_corr_submatrix
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.utils.numeric_floors import SD_FLOOR
@@ -161,10 +162,8 @@ def detect_clusters_by_correlation(
     p = len(dense_names)
     # the pair filter on the upper triangle in one vectorised pass (row-major, the order of the former double loop); literal duplicates (corr 1.0) are excluded - their aggregate equals any member,
     # so He_n(aggregate) collides with He_n(member) already emitted by Layer 21 (when enabled)
-    iu, ju = np.triu_indices(p, 1)
-    c_tri = np.asarray(abs_corr, dtype=np.float64)[iu, ju]  # Intentional float64: the correlation threshold comparison of the former loop (float(abs_corr[i, j]))
-    keep = np.isfinite(c_tri) & (c_tri >= corr_threshold) & (c_tri < 1.0 - 1e-12)
-    edges: list[tuple[int, int]] = list(zip(iu[keep].tolist(), ju[keep].tolist()))
+    pi, pj, _pc = abs_corr_pairs(abs_corr, corr_threshold, 1.0 - 1e-12)  # read in blocks of rows: the index arrays of the whole triangle were 800 MB at 10000 columns
+    edges: list[tuple[int, int]] = list(zip(pi.tolist(), pj.tolist()))
     comps = _connected_components(p, edges)
     out: dict[str, list[str]] = {}
     for comp in comps:
@@ -175,11 +174,12 @@ def detect_clusters_by_correlation(
             # Rank by mean |corr| to the rest of the cluster, keep the
             # top max_cluster_size. Deterministic tie-break on name.
             comp_indices = [dense_names.index(m) for m in members]
+            sub = abs_corr_submatrix(abs_corr, comp_indices)
+            off = ~np.eye(len(comp_indices), dtype=bool)
             mean_corr = []
-            for idx in comp_indices:
-                others = [k for k in comp_indices if k != idx]
+            for r, idx in enumerate(comp_indices):
                 mean_corr.append((
-                    -float(abs_corr[idx, others].mean()),
+                    -float(sub[r, off[r]].mean()),
                     dense_names[idx],
                 ))
             mean_corr.sort()

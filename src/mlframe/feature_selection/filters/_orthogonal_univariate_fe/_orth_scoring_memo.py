@@ -426,7 +426,8 @@ def cached_dense_finite_corr_matrix(
     to the inline build either caller used to do itself.
 
     Returns ``(dense_names, abs_corr)`` where ``abs_corr`` is the ``len(dense_names) x len(dense_names)``
-    absolute-Pearson matrix (an empty ``(0, 0)`` array when fewer than 2 dense columns survive filtering).
+    absolute-Pearson matrix (an empty ``(0, 0)`` array when fewer than 2 dense columns survive filtering). Inside a scope it is a
+    :class:`._abs_corr_matrix.CompactAbsCorr`; read it with ``abs_corr_pairs`` / ``abs_corr_submatrix`` / ``abs_corr_offdiag_max``, which take either form.
 
     ``exact_above`` (the caller's correlation threshold) lets the device twin build the matrix (:mod:`.._dense_abs_corr_device`): every value at or above it, and every
     value among the columns that have one, equals the host build's; the rest is single precision and below it.
@@ -472,6 +473,12 @@ def cached_dense_finite_corr_matrix(
     hit = _memo.get(key)
     if hit is not None:
         return cast("tuple[list[str], np.ndarray]", hit)
-    result = _build()
+    from ._abs_corr_matrix import CompactAbsCorr
+
+    names, full = _build()
+    # held for the rest of the fit as single values plus the exact pairs at the threshold (400 MB instead of 800 MB at 10000 columns); the consumers read it through
+    # abs_corr_pairs / abs_corr_submatrix / abs_corr_offdiag_max
+    result = (names, CompactAbsCorr(full, exact_above))
+    del full
     _memo[key] = result
-    return result
+    return cast("tuple[list[str], np.ndarray]", result)
