@@ -62,7 +62,9 @@ def test_device_order_stays_resident_and_matches_the_host_kernel(monkeypatch):
     host = honest_null_columns_bycol(*args, np.zeros(args[0].shape, dtype=bool))
     dev = honest_null_columns_device(*args, np.zeros(args[0].shape, dtype=bool))
     assert dev is not None
-    for a, b in zip(host, dev):
+    pairs = list(zip(host, dev))
+    assert pairs
+    for a, b in pairs:
         assert np.allclose(a, b, rtol=0, atol=1e-12)
     assert ("full",) not in seen  # the bitset scan read the device order: no whole-order copy to the host
     assert seen and seen[0][0] == "rows" and seen[0][1] == "cupy" and 0 < seen[0][2] <= 7

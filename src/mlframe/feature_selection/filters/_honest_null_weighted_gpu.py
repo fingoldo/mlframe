@@ -124,9 +124,11 @@ def fixed_xlogx_table(n: int) -> np.ndarray:
 def _kernel(cp: Any, n_classes: int) -> Any:
     """The scan compiled for ``n_classes`` label values (per-thread count arrays of that size), once per process and class count; no fused multiply-add, so the gain rounds as the host's."""
     key = (id(cp), int(n_classes))
-    if key not in _KERNELS:
-        _KERNELS[key] = cp.RawKernel(_SOURCE, "weighted_root_scan", options=("--fmad=false", f"-DNC={int(n_classes)}"))
-    return _KERNELS[key]
+    entry = _KERNELS.get(key)
+    if entry is None or entry[0] is not cp:  # the module object is kept in the entry, so a new object at a freed address never gets the old kernel
+        entry = (cp, cp.RawKernel(_SOURCE, "weighted_root_scan", options=("--fmad=false", f"-DNC={int(n_classes)}")))
+        _KERNELS[key] = entry
+    return entry[1]
 
 
 @njit(cache=True, nogil=True, parallel=True)

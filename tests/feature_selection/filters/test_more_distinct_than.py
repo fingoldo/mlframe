@@ -31,7 +31,9 @@ def _cases(rng):
 @pytest.mark.parametrize("cap", [0, 1, 2, 31, 32, 33])
 def test_matches_pandas_nunique(cap):
     """For every array kind and cap, the answer is ``pd.Series(a).nunique(dropna=True) > cap``."""
-    for a in _cases(np.random.default_rng(cap)):
+    cases = list(_cases(np.random.default_rng(cap)))
+    assert cases
+    for a in cases:
         assert more_distinct_than(a, cap) == (pd.Series(a).nunique(dropna=True) > cap), (a.dtype, cap)
 
 
