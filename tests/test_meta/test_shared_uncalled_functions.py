@@ -31,6 +31,14 @@ _KEPT_KERNEL_VERSIONS = {
     "_sorted_block_packed",  # the bootstrap walk's sorted block without the per-column tie counts; superseded by _sorted_block_counted, kept as its reference
     "fused_extval_candidates",  # the external-value candidate kernel over a stacked (n_ext, n) copy; superseded by the address-table kernels, which tests compare against it
     "fused_extval_candidates_tiled",  # the row-tiled address-table variant (10.9 ms against 7.3 for the staged default at 100000 x 125 x 6); rejected, kept not default
+    # the column-at-a-time tile kernels of _fast_host_ops, superseded by their row-inner versions (100000 x 168 of a 4000-column float32 matrix: 41.6 ms -> 13.5 ms); the tests compare the new ones against them
+    "_gather_rows_of_columns_njit",
+    "_scatter_columns_to_rows_njit",
+    "_tiled_transpose_njit",
+    "_tiled_transpose_rows_njit",
+    # the honest null's per-column host kernels, superseded by the tiled fallback codes and the column-grouped redo (0.2 -> 0.09 s and 1.02 -> 0.56 s per block); kept as their references
+    "_fallback_codes",
+    "_redo_accepted",
 }
 
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
