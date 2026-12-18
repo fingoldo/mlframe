@@ -37,3 +37,28 @@ def test_parallel_gather_out_of_range_index_raises_like_numpy():
     a = np.zeros((5000, 300), dtype=np.float32)
     with pytest.raises(IndexError):
         take_columns(a, np.arange(250, 350))
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.int16, np.uint16])
+def test_narrow_integer_codes_take_the_parallel_gather(monkeypatch, order, dtype):
+    """Code matrices of one and two byte integers (the binned codes are int8) go through the parallel gather, not ``np.take``, with the bytes of the fancy index."""
+    from mlframe.feature_selection.filters import _fast_host_ops as F
+
+    ran: list = []
+    for name in ("_gather_columns_rowmajor", "_gather_columns_colmajor"):
+        real = getattr(F, name)
+        monkeypatch.setattr(F, name, lambda a, i, o, _r=real, _n=name: (ran.append(_n), _r(a, i, o))[1])
+    rng = np.random.default_rng(6)
+    a = np.asarray(rng.integers(0, 100, (5000, 300)), dtype=dtype, order=order)
+    idx = rng.choice(300, 250, replace=False).astype(np.int64)
+    got = F.take_columns(a, idx)
+    assert ran, "the parallel gather did not run"
+    assert got.flags.c_contiguous and got.dtype == a.dtype and np.array_equal(got, np.ascontiguousarray(a[:, idx]))
+
+
+def test_half_precision_keeps_the_numpy_path():
+    """float16 has no host numba type: it is gathered by numpy, with the same bytes."""
+    a = np.random.default_rng(7).normal(size=(5000, 300)).astype(np.float16)
+    idx = np.arange(0, 300, 2)
+    assert np.array_equal(take_columns(a, idx), np.ascontiguousarray(a[:, idx]))

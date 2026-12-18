@@ -46,8 +46,10 @@ def prefill_relevance_mis(feasible_candidates: list, factors_data: np.ndarray, f
 
         from ._feature_engineering_pairs._pairs_analytic_gpu import resident_observed_mi_and_bins
 
-        codes = factors_data[:, cols]
-        dev = cp.asarray(np.ascontiguousarray(codes))
+        from ._fast_host_ops import take_columns
+
+        codes = take_columns(factors_data, cols)  # the parallel gather: ``factors_data[:, cols]`` of 3000 int8 code columns at 100000 rows took 11.5 s
+        dev = cp.asarray(codes)
         observed, bins = resident_observed_mi_and_bins(dev, np.asarray(classes_y), int(freqs_y.shape[0]), int(factors_nbins[cols].max()))
         by = int(freqs_y.shape[0])
         alpha = mrmr_null_signif_alpha()

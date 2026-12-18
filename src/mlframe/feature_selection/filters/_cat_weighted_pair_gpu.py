@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from ._fast_host_ops import rows_of_columns
 from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
 
@@ -124,7 +125,7 @@ def weighted_pair_search_gpu(
         used = np.unique(np.concatenate([pairs_a[sel], pairs_b[sel]]))
         remap = np.zeros(factors_data.shape[1], dtype=np.int32)
         remap[used] = np.arange(used.shape[0], dtype=np.int32)
-        codes_d = cp.asarray(np.ascontiguousarray(factors_data[:, used].T, dtype=np.int32))
+        codes_d = cp.asarray(rows_of_columns([factors_data[:, j] for j in used.tolist()]).astype(np.int32, copy=False))
         nb_d = cp.asarray(nbins[used].astype(np.int32))
         a_d = cp.asarray(remap[pairs_a[sel]])
         b_d = cp.asarray(remap[pairs_b[sel]])
