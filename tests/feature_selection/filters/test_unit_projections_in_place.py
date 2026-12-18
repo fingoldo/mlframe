@@ -49,3 +49,22 @@ def test_mixed_live_list_keeps_positions():
     g_ref, p_ref = D._unit_projections(separate, ["x40", "x5", "x2", "x69", "x11"], basis)
     np.testing.assert_array_equal(g, g_ref)
     np.testing.assert_array_equal(p, p_ref)
+
+
+def test_task_width_does_not_change_the_bits():
+    """The in-place kernel gives the same ``good`` and ``proj`` at every task width, and the width rule stays a multiple of 16 between 16 and 256."""
+    in_place, _separate, _names, basis = _frames(seed=2)
+    base = _fast_host_ops._column_in_matrix(np.asarray(in_place["x0"].to_numpy()))[0]  # the frame's own row-major matrix
+    idx = np.arange(base.shape[1], dtype=np.int64)
+    results = []
+    for width in (16, 48, 256):
+        g = np.zeros(len(idx), dtype=bool)
+        pr = np.zeros((len(idx), 3))
+        D._unit_projections_matrix_njit(base, idx, basis, g, pr, width)
+        results.append((g, pr))
+    for g, pr in results[1:]:
+        np.testing.assert_array_equal(g, results[0][0])
+        np.testing.assert_array_equal(pr, results[0][1])
+    for m in (1, 70, 1000, 10000, 100000):
+        w = D._projection_task_width(m)
+        assert 16 <= w <= 256 and w % 16 == 0

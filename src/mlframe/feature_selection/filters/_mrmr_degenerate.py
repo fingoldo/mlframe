@@ -440,29 +440,30 @@ def _unit_projections_njit(block, basis, good, proj):
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def _unit_projections_matrix_njit(base, idx, basis, good, proj):
-    """:func:`_unit_projections_njit` of the columns ``idx`` of the row-major matrix ``base`` read in place: 16 neighbouring columns share each row's cache line, and each column's sums run over the
-    rows in order with the same operations, so ``good`` and ``proj`` (row ``t`` for column ``idx[t]``) are that kernel's bits without the transposed copy of the columns (1.9 s at 100000 x 10000)."""
+def _unit_projections_matrix_njit(base, idx, basis, good, proj, width):
+    """:func:`_unit_projections_njit` of the columns ``idx`` of the row-major matrix ``base`` read in place, ``width`` neighbouring columns per task: each column's sums run over the rows in order
+    with the same operations, so ``good`` and ``proj`` (row ``t`` for column ``idx[t]``) are that kernel's bits without the transposed copy of the columns. A task walks every row of the matrix twice,
+    and a row of a wide matrix is a page of its own, so the wider the task the fewer page walks per column: at 100000 x 2000 the transposed blocks took 0.58 s, 16 columns a task 0.67 s, 256 0.30 s."""
     n = base.shape[0]
     m = idx.shape[0]
-    for b in prange((m + 15) // 16):
-        j0 = b * 16
-        w = min(16, m - j0)
-        total = np.zeros(16)
-        count = np.zeros(16, dtype=np.int64)
+    for b in prange((m + width - 1) // width):
+        j0 = b * width
+        w = min(width, m - j0)
+        total = np.zeros(width)
+        count = np.zeros(width, dtype=np.int64)
         for i in range(n):
             for t in range(w):
                 x = float(base[i, idx[j0 + t]])
                 if np.isfinite(x):
                     total[t] += x
                     count[t] += 1
-        mean = np.zeros(16)
+        mean = np.zeros(width)
         for t in range(w):
             mean[t] = total[t] / count[t] if count[t] > 0 else 0.0
-        ss = np.zeros(16)
-        p0 = np.zeros(16)
-        p1 = np.zeros(16)
-        p2 = np.zeros(16)
+        ss = np.zeros(width)
+        p0 = np.zeros(width)
+        p1 = np.zeros(width)
+        p2 = np.zeros(width)
         for i in range(n):
             b0 = basis[i, 0]
             b1 = basis[i, 1]
@@ -486,6 +487,14 @@ def _unit_projections_matrix_njit(base, idx, basis, good, proj):
                 proj[j, 0] = 0.0
                 proj[j, 1] = 0.0
                 proj[j, 2] = 0.0
+
+
+def _projection_task_width(n_columns: int) -> int:
+    """Columns per task of :func:`_unit_projections_matrix_njit`: the widest multiple of 16 up to 256 that still gives every numba thread two tasks."""
+    import numba
+
+    per = int(n_columns) // max(1, 2 * int(numba.get_num_threads()))
+    return int(min(256, max(16, per // 16 * 16)))
 
 
 def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
@@ -514,7 +523,7 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
         g = np.zeros(len(positions), dtype=bool)
         pr = np.zeros((len(positions), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
         with parallel_kernel_entry():
-            _unit_projections_matrix_njit(base, np.asarray(idx, dtype=np.int64), basis, g, pr)
+            _unit_projections_matrix_njit(base, np.asarray(idx, dtype=np.int64), basis, g, pr, _projection_task_width(len(idx)))
         good[positions] = g
         proj[positions] = pr
     step = max(1, min(64, _UNIT_PROJECTION_BLOCK_BYTES // max(1, n_rows * np.dtype(dtype).itemsize)))
