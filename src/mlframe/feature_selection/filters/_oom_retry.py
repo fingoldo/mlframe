@@ -58,6 +58,32 @@ _LEFT: ContextVar[int] = ContextVar("mlframe_oom_retries_left", default=0)
 _ACTIVE: ContextVar[bool] = ContextVar("mlframe_oom_resilient_active", default=False)
 
 
+def is_device_oom(exc: BaseException) -> bool:
+    """Whether ``exc`` is cupy's device or pool out-of-memory error: recoverable (the context stays healthy, a later call may fit), unlike a launch fault that poisons the context and is what a GPU circuit
+    breaker is for. A breaker tripped on an out-of-memory sent every later call of its path to the host after one collision with a concurrent stage."""
+    try:
+        import cupy as cp
+
+        return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
+    except Exception as probe_exc:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind  # audit-exempt: broad_except_swallow -- the probe answers False and the caller trips its breaker as before
+        import logging
+
+        logging.getLogger(__name__).debug("out-of-memory probe failed (%s: %s); not the recoverable kind", type(probe_exc).__name__, probe_exc)
+        return False
+
+
+def release_after_oom() -> None:
+    """Free the idle blocks of the stage pool and of the default pool after an out-of-memory, so the next call starts from them; never raises."""
+    try:
+        import cupy as cp
+
+        _release_pools(cp)
+    except Exception as exc:  # best-effort cleanup, the host path runs either way  # audit-exempt: broad_except_swallow -- a failed release leaves only cached blocks behind and is logged at debug level
+        import logging
+
+        logging.getLogger(__name__).debug("freeing the device pools after an out-of-memory failed: %s", exc)
+
+
 def reraise_oom(exc: BaseException) -> None:
     """First line of a host-fallback ``except``: raises ``exc`` again when it is an out-of-memory and an enclosing :func:`oom_resilient` call still has an attempt left, so the retry sees it; otherwise returns and the
     fallback goes on to the host."""

@@ -295,7 +295,14 @@ def _resident_floor_maxes(
             maxes[k0:k1] = best
             del ys
         return maxes
-    except Exception:
+    except Exception as exc:
+        from ._oom_retry import is_device_oom, release_after_oom
+
+        if is_device_oom(exc):
+            # a short pool or card leaves the context intact: this call takes the exact njit floor and the next one tries the card again
+            release_after_oom()
+            log_throttle(logger, "permnull_order1.floor_oom", logging.WARNING, "order-1 maxT floor: the card ran short (%s); this call uses the CPU njit floor, the GPU path stays armed", exc)
+            return None
         # Same zero-logging/no-circuit-breaker gap as the shuffle-gen site above.
         logger.warning(
             "MRMR FE: resident-GPU order-1 maxT permutation-null pooled-gain-floor faulted; tripping "
@@ -321,7 +328,14 @@ def _device_target_shuffles(y_codes: np.ndarray, n: int, nperm: int, fdr_dt: typ
             from ._permutation_null_resident import gen_target_shuffles_cupy
 
             y_perms_dev = gen_target_shuffles_cupy(y_codes, nperm, fdr_dt, random_seed)
-    except Exception:
+    except Exception as exc:
+        from ._oom_retry import is_device_oom, release_after_oom
+
+        if is_device_oom(exc):
+            # a short pool or card leaves the context intact: the host generates this call's shuffles and the next call tries the card again
+            release_after_oom()
+            log_throttle(logger, "permnull_order1.shufflegen_oom", logging.WARNING, "order-1 shuffle generation: the card ran short (%s); the host generates them this call", exc)
+            return None
         # This fault path had zero logging and no circuit breaker, unlike the order-2 sibling. WARN once and trip so later calls this process skip the (likely poisoned)
         # GPU context immediately instead of re-faulting silently on every call.
         logger.warning(

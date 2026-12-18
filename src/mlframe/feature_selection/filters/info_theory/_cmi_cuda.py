@@ -858,11 +858,19 @@ def conditional_mi_batched_dispatch(
                     del Xc_g
                 return parts[0] if len(parts) == 1 else np.concatenate(parts)
         except Exception as _exc:
-            # Trip the process-level circuit breaker: a launch fault poisons the CUDA context, so every subsequent
-            # GPU CMI would fault identically (the wellbore 1515-retry cascade). Route all further CMI to CPU.
-            global _CMI_GPU_FAILED
-            _CMI_GPU_FAILED = True
-            logger.warning("cmi_cuda: GPU path failed (%s); circuit breaker tripped -> CPU for the rest of the process", _exc)
+            from .._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                release_after_oom()
+                # a short pool or card (a concurrent stage held the memory the block was sized for) leaves the context intact: this call runs on the host and the next one
+                # tries the card again. Tripping the breaker here sent every later CMI of a 100000 x 10000 fit to the host after one collision between two cascades.
+                log_throttle(logger, "cmi_cuda.oom", logging.WARNING, "cmi_cuda: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+            else:
+                # Trip the process-level circuit breaker: a launch fault poisons the CUDA context, so every subsequent
+                # GPU CMI would fault identically (the wellbore 1515-retry cascade). Route all further CMI to CPU.
+                global _CMI_GPU_FAILED
+                _CMI_GPU_FAILED = True
+                logger.warning("cmi_cuda: GPU path failed (%s); circuit breaker tripped -> CPU for the rest of the process", _exc)
 
     return _cpu_cmi_loop(factors_data, cand_indices, np.asarray([y_index]), np.asarray([z_index]), factors_nbins, dtype=dtype)
 

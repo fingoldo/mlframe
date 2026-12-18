@@ -41,7 +41,7 @@ import numpy as np
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
-from ._oom_retry import oom_resilient, reraise_oom
+from ._oom_retry import is_device_oom, oom_resilient, reraise_oom
 
 # Per-shuffle working-set budget: the largest intermediate is the (pb * n_pairs * n) int64 flat-joint-index array. We tile over perms so ``pb * n_pairs * n * 8``
 # bytes stays well inside a 4GB card. Below ~24M cells -> ~192MB per int64 buffer, comfortably under 4GB with headroom for the resident cls_x matrix and uploads.
@@ -239,15 +239,7 @@ def _device_mm_bias(cp, factors_data, pa, pb_idx, nb, n_classes_y, n, mm_bias):
     return cp.asarray(_bias)[:, None]
 
 
-def _is_cupy_out_of_memory(exc: BaseException) -> bool:
-    """Whether ``exc`` is cupy's device or pool out-of-memory error (recoverable, unlike a launch fault that poisons the context)."""
-    try:
-        import cupy as cp
-
-        return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
-    except Exception as exc:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
-        logging.getLogger(__name__).debug("out-of-memory probe failed (%s: %s); not the recoverable kind", type(exc).__name__, exc)
-        return False
+_is_cupy_out_of_memory = is_device_oom  # the predicate lives in _oom_retry, shared by every GPU circuit breaker
 
 
 def _free_device_pool() -> None:
