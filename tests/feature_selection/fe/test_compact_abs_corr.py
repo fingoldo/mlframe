@@ -99,3 +99,21 @@ def test_offdiag_max_without_a_threshold_is_the_double_maximum():
     """A matrix kept without a threshold (meta-scorer's) still reports the double maximum, not its single rounding."""
     m = np.array([[1.0, 0.9 + 1e-12, 0.1], [0.9 + 1e-12, 1.0, 0.2], [0.1, 0.2, 1.0]])
     assert A.abs_corr_offdiag_max(A.CompactAbsCorr(m, None)) == 0.9 + 1e-12
+
+
+def test_a_thresholded_matrix_without_pairs_scans_only_when_asked(monkeypatch):
+    """No pair at or above the threshold: the build reads no maximum (0.8 s at 10000 columns, read by no caller); ``offdiag_max`` reads the single values when asked."""
+    calls = []
+    real = A._dense_offdiag_max
+
+    def counted(m):
+        """The real scan, counted."""
+        calls.append(m.dtype)
+        return real(m)
+
+    monkeypatch.setattr(A, "_dense_offdiag_max", counted)
+    c = A.CompactAbsCorr(np.array([[1.0, 0.25], [0.25, 1.0]]), 0.9)
+    assert calls == [] and c.top is None
+    assert c.offdiag_max() == 0.25 and calls == [np.float32]
+    A.CompactAbsCorr(np.array([[1.0, 0.25], [0.25, 1.0]]), None)
+    assert calls == [np.float32, np.float64]  # without a threshold the double maximum is read at the build

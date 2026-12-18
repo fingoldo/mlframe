@@ -66,8 +66,9 @@ class CompactAbsCorr:
         else:
             self.exact_i, self.exact_j, self.exact_c = _dense_pairs(full, self.exact_above, np.inf)
         fin = self.exact_c[np.isfinite(self.exact_c)]
-        # the exact pairs hold every value at or above exact_above, so their largest is the matrix's; without one the double maximum is read once here
-        self.top: Optional[float] = float(fin.max()) if fin.size else _dense_offdiag_max(full)
+        # the exact pairs hold every value at or above exact_above, so their largest is the matrix's; a matrix kept without a threshold (meta-scorer's, which reads
+        # the maximum) has it read once here; a thresholded one without a pair above it (0.8 s at 10000 columns, read by no caller) gives its single-value maximum
+        self.top: Optional[float] = float(fin.max()) if fin.size else (_dense_offdiag_max(full) if self.exact_above is None else None)
         self.values = full.astype(np.float32, copy=False)
 
     @property
@@ -97,7 +98,9 @@ class CompactAbsCorr:
         return _dense_pairs(self.values, float(threshold), float(below))
 
     def offdiag_max(self) -> Optional[float]:
-        """The largest finite off-diagonal value of the double matrix (``None`` when there is none)."""
+        """The largest finite off-diagonal value of the double matrix (``None`` when there is none); below ``exact_above`` of a thresholded matrix, its single-precision value."""
+        if self.top is None and self.exact_above is not None:
+            return _dense_offdiag_max(self.values)
         return self.top
 
     def submatrix(self, idx: Sequence[int]) -> np.ndarray:
