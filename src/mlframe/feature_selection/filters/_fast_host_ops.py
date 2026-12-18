@@ -272,7 +272,7 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
                 out[j] = base[:, i]
             continue
         with parallel_kernel_entry():  # callers fan out over threads (the k-fold OOF MI scorer)
-            _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
+            _tiled_transpose_rows_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
 
 
@@ -331,7 +331,7 @@ def rows_of_columns_at(columns: "list[np.ndarray]", rows: np.ndarray, dtype: Any
         if pick.size and (int(pick.min()) < 0 or int(pick.max()) >= base.shape[0]):
             raise IndexError(f"row index out of range for {base.shape[0]} rows")
         with parallel_kernel_entry():
-            _gather_rows_of_columns_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), pick, out)
+            _gather_rows_of_columns_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), pick, out)
     return out
 
 
@@ -367,6 +367,76 @@ def _scatter_columns_to_rows_njit(base, src, dst, out):
                     out[d, i] = base[i, c]
 
 
+#: Rows per tile of the row-inner transposes: each picked row's cache line of 16 neighbouring columns is read once while the 16 output rows advance together. The column-at-a-time tile (a
+#: 2048-row walk down one column, then the next) touched a new page per row for each of the 16 columns: 100000 rows x 168 columns of a 4000-column float32 matrix took 41.6 ms, 13.5 ms row-inner.
+_ROW_INNER_TILE = 128
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_rows_inner(base, idx, dest, out):
+    """``_tiled_transpose_rows_njit`` (``out[dest[j], i] = base[i, idx[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[dest[j], i] = base[i, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_inner(base, idx, out):
+    """``_tiled_transpose_njit`` (``out[j, i] = base[i, idx[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[j, i] = base[i, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _gather_rows_of_columns_inner(base, idx, dest, rows, out):
+    """``_gather_rows_of_columns_njit`` (``out[dest[j], i] = base[rows[i], idx[j]]``) reading each picked row across its 16 columns before the next picked row."""
+    m = rows.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((m + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(m, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                r = rows[i]
+                for j in range(j0, j1):
+                    out[dest[j], i] = base[r, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _scatter_columns_to_rows_inner(base, src, dst, out):
+    """``_scatter_columns_to_rows_njit`` (``out[dst[j], i] = base[i, src[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = src.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[dst[j], i] = base[i, src[j]]
+
+
 def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
@@ -398,7 +468,7 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
     fixed: dict = {}
     for base, cols in todo:
         out = np.empty((len(cols), base.shape[0]), dtype=base.dtype)
-        _tiled_transpose_njit(base, np.array([i for _c, i in cols], dtype=np.int64), out)
+        _tiled_transpose_inner(base, np.array([i for _c, i in cols], dtype=np.int64), out)
         for j, (c, _i) in enumerate(cols):
             fixed[c] = (out, j)
     # the new frame is made of a FEW blocks: every run of neighbouring fixed columns is one ``(run, n)`` block (a frame of 400 one-column blocks is slower to read and to concatenate than the one it
@@ -494,6 +564,53 @@ def _gather_rows_columns_into(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray
             r = rows[i]
             for j in range(k):
                 out[i, dest[j]] = arr[r, idx[j]]
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_columns_into_rowmajor(arr: np.ndarray, idx: np.ndarray, dest: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, dest[j]] = arr[i, idx[j]]`` for a row-major ``arr`` and ``out`` of the same row count: blocks of rows in parallel, each row read along its picked columns and written along ``dest``."""
+    n = out.shape[0]
+    k = idx.shape[0]
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            for j in range(k):
+                out[i, dest[j]] = arr[i, idx[j]]
+
+
+#: Fewest columns of one frame matrix worth a parallel gather in ``gather_frame_columns_into`` (fewer go through the caller's own copy).
+_FRAME_GATHER_MIN_COLUMNS = 8
+
+
+def gather_frame_columns_into(columns: "list[np.ndarray]", out: np.ndarray) -> "list[int]":
+    """Fill the columns of the C-contiguous ``(n, k)`` ``out`` that are views of one C-contiguous ``(n, K)`` frame matrix of ``out``'s dtype (a frame built from a 2-D array holds its columns ``K``
+    values apart), by a parallel row-block gather per matrix; returns the positions it did not fill, for the caller to copy.
+
+    A column-by-column copy of such views reads a cache line per element and writes with a stride of ``k``: 0.44 s for 167 float32 columns of 100000 rows, done 60 times in a 100000 x 10000 fit.
+    """
+    k = len(columns)
+    if out.ndim != 2 or not out.flags.c_contiguous or out.dtype not in _GATHER_DTYPES or out.shape[1] != k:
+        return list(range(k))
+    groups: dict = {}
+    rest: "list[int]" = []
+    for j, c in enumerate(columns):
+        a = np.asarray(c)
+        w = _column_in_matrix(a) if a.dtype == out.dtype and a.ndim == 1 and a.shape[0] == out.shape[0] else None
+        if w is None:
+            rest.append(j)
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))[1].append(j)
+            groups[id(w[0])][2].append(w[1])
+    for base, dest, idx in groups.values():
+        if len(dest) < _FRAME_GATHER_MIN_COLUMNS:
+            rest.extend(dest)
+            continue
+        with parallel_kernel_entry():
+            _gather_columns_into_rowmajor(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), out)
+    rest.sort()
+    return rest
 
 
 def columns_at_rows(columns: "list[np.ndarray]", rows: Any, dtype: Any) -> np.ndarray:

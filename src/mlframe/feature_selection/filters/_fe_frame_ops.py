@@ -11,7 +11,7 @@ stays in the source framework (polars ``hstack`` / pandas ``concat``), so a 100+
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+from mlframe.feature_selection.filters._fast_host_ops import gather_frame_columns_into, stack_columns
 
 import logging
 import threading
@@ -90,9 +90,11 @@ def fe_stack_columns(columns: "list[np.ndarray]", dtype: Any, out: "np.ndarray |
     if k == 1:
         mat[:, 0] = columns[0]
         return mat
+    # columns that are views of one row-major frame matrix (a frame built from a 2-D array) go in one parallel gather per matrix: the tile loop below still read them a cache line per element
+    rest = gather_frame_columns_into(columns, mat)
     for r0 in range(0, n, _STACK_TILE_ROWS):
         r1 = min(n, r0 + _STACK_TILE_ROWS)
-        for j in range(k):
+        for j in rest:
             mat[r0:r1, j] = columns[j][r0:r1]
     return mat
 

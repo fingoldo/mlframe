@@ -165,10 +165,10 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
         _per_col_bytes = n_rows * np.dtype(dtype).itemsize
         # the codes' columns become contiguous rows by ONE tiled transpose (a strided gather per column cost a cache line per element: 0.75 s of 2.6 s at 200000 x 300), and a frame with no cached column
         # IS the codes matrix (no second (n, k) buffer and fill)
-        from .._fast_host_ops import _tiled_transpose_njit
+        from .._fast_host_ops import _tiled_transpose_inner
 
         subT = np.empty((len(uncached_cols), n_rows), dtype=sub_codes.dtype)
-        _tiled_transpose_njit(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
+        _tiled_transpose_inner(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
         if len(uncached_cols) == n_cols:
             out = sub_codes
         with _NUMERIC_CODE_CACHE_LOCK:
@@ -545,7 +545,7 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
         out_dtype = np.result_type(out_dtype, data.dtype)
     # the columns are put together as the ROWS of a (k, n) matrix (every copy contiguous; the data block's columns by the tiled transpose) and the result is made by one tiled transpose: a strided
     # write or read per column cost a cache line an element, 15 s at 500000 rows x 3000 columns
-    from .._fast_host_ops import _scatter_columns_to_rows_njit
+    from .._fast_host_ops import _scatter_columns_to_rows_inner
 
     # built in blocks of rows: each block is assembled as (k, block) and transposed into its rows of the result, so the
     # full (k, n) staging copy never exists next to the (n, k) result (both were held at 500000 x 1123 int8: 2 x 535 MB)
@@ -566,7 +566,7 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
                 part[j] = pooled[c][1][i0:i1]
         if from_data:
             assert data is not None  # checked before the loop; narrows the type here
-            _scatter_columns_to_rows_njit(data[i0:i1], src_idx, dst_idx, part)
+            _scatter_columns_to_rows_inner(data[i0:i1], src_idx, dst_idx, part)
         out[i0:i1] = part.T
     return out
 
