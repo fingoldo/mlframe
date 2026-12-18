@@ -256,14 +256,17 @@ def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins
 
         fe_stack_columns([_spec_column(spec, c, raw_dtype) for c in cont_cols], raw_dtype, out=raw_cont)  # in row tiles: the column-by-column fill was 0.5 s for 170 columns of 100000 rows
     # Rows that were NaN before the median fill: they keep the column's NaN code instead of their filled value's bin.
+    # both gathers take the block's columns out of a row-major (rows, all columns) matrix: one parallel tiled pass each instead of a strided walk per column (0.3 s of every block at 100000 rows)
+    from ._fast_host_ops import take_columns
+
     nan_cont = np.zeros((n, max(1, len(cont_cols))), dtype=np.bool_)
-    if spec.get("nan_mask") is not None:
-        for s_, c in enumerate(cont_cols):
-            nan_cont[:, s_] = spec["nan_mask"][:, c]
+    if spec.get("nan_mask") is not None and cont_cols:
+        _mask = np.asarray(spec["nan_mask"], dtype=np.bool_)
+        nan_cont = np.ascontiguousarray(take_columns(_mask.view(np.uint8), np.asarray(cont_cols, dtype=np.int64))).view(np.bool_)  # bytes: the parallel gather has no bool kernel
     code_dtype = np.min_scalar_type(int(fixed_nb.max(initial=1)))
     fixed = np.zeros((n, max(1, len(fixed_cols))), dtype=code_dtype)
-    for s_, c in enumerate(fixed_cols):
-        fixed[:, s_] = np.asarray(factors_data[:, c])
+    if fixed_cols:
+        fixed = np.ascontiguousarray(take_columns(np.asarray(factors_data), np.asarray(fixed_cols, dtype=np.int64)).astype(code_dtype, copy=False))
     col_slot = np.empty(P, dtype=np.int64)
     n_c = n_f = 0
     for j, f in enumerate(is_cont):
