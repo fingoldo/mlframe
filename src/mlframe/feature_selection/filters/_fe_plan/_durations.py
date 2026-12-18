@@ -124,30 +124,49 @@ class StageDurationStore:
 
         A run that had the host to itself raises the figure at once and lowers it by the average (a peak that grows is believed, a smaller one only slowly); a run beside other stages sees their
         memory too, and their frees, so it only seeds a stage that has no figure yet."""
-        if not (frames >= 0.0) or math.isinf(frames):
+        self._record_figure("ram_frames", stage, kind, frames, rows, cols, alone=alone)
+
+    def ram_frames(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured host-memory peak of ``stage`` on ``kind`` in frames of ``rows x cols`` single values (the entry of the shape class, else the nearest one), or ``None`` when none was measured."""
+        return self._figure("ram_frames", stage, kind, rows, cols)
+
+    def record_busy(self, stage: str, kind: str, share: float, rows: int, cols: int, *, alone: bool) -> None:
+        """Fold the measured busy share of the card in one run of ``stage`` on ``kind`` (the mean, over the run, of the card's busy fraction) into the entry the wall of that run went to.
+
+        The rule of :meth:`record_ram`: a run alone sets the figure (a larger share at once, a smaller one by the average); a run beside other stages reads their kernels too, so it only seeds a
+        stage without a figure. That seed over-states the share, so the next plan runs the stage apart and measures it alone."""
+        self._record_figure("busy", stage, kind, min(1.0, share), rows, cols, alone=alone)
+
+    def busy_share(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured busy share of the card in a run of ``stage`` on ``kind`` (the entry of the shape class, else the nearest one), or ``None`` when none was measured."""
+        return self._figure("busy", stage, kind, rows, cols)
+
+    def _record_figure(self, field: str, stage: str, kind: str, value: float, rows: int, cols: int, *, alone: bool) -> None:
+        """Fold a measured ``value`` of ``field`` into the entry of the run's wall (see :meth:`record_ram`)."""
+        if not (value >= 0.0) or math.isinf(value):
             return
         with self._lock:
             e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
             if e is None:
                 return  # the wall of the run is recorded first; without it there is no entry to hold the figure
-            old = e.get("ram_frames")
+            old = e.get(field)
             if old is None:
-                e["ram_frames"] = float(frames)
+                e[field] = float(value)
             elif alone:
-                e["ram_frames"] = float(frames) if frames > float(old) else (1.0 - self.alpha) * float(old) + self.alpha * float(frames)
+                e[field] = float(value) if value > float(old) else (1.0 - self.alpha) * float(old) + self.alpha * float(value)
             else:
                 return
             self._save()
 
-    def ram_frames(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
-        """The measured host-memory peak of ``stage`` on ``kind`` in frames of ``rows x cols`` single values (the entry of the shape class, else the nearest one), or ``None`` when none was measured."""
+    def _figure(self, field: str, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured ``field`` of ``stage`` on ``kind``: the entry of the shape class, else the nearest one that holds it, else ``None``."""
         with self._lock:
             e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
-            if e is None or "ram_frames" not in e:
+            if e is None or field not in e:
                 e = self._nearest_locked(stage, kind, rows, cols)
-        if e is None or "ram_frames" not in e:
+        if e is None or field not in e:
             return None
-        return float(e["ram_frames"])
+        return float(e[field])
 
     def estimate(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
         """The average wall per cell of ``stage`` on ``kind`` times the cells of ``rows x cols``, or ``None`` when nothing was recorded."""

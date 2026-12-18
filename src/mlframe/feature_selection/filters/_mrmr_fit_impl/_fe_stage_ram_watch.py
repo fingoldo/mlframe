@@ -1,4 +1,7 @@
-"""The host-memory peak of every planned FE stage, measured while the stages run, for the stage store (``StageDurationStore.record_ram``).
+"""The host-memory peak and the card's busy share of every planned FE stage, measured while the stages run, for the stage store (``StageDurationStore.record_ram`` and ``record_busy``).
+
+The busy share is the mean, over the stage's run, of the busiest card's busy fraction (NVML's utilization, read with the free RAM). A stage planned on the host still launches on the card when
+its families find room there, so the share is measured whatever the plan said.
 
 A stage's figure is the drop of the free host RAM (the smaller of free physical memory and free commit, ``host_memory``) from its start to the lowest free figure seen while it ran. The free RAM is read
 every ``RAM_SAMPLE_S`` seconds by one thread for the whole planned run, and at every start and end. The planner used to hold 0.8 frames of the whole fit for every stage: at 100000 x 10000 that was
@@ -28,8 +31,36 @@ def _free_bytes() -> Optional[float]:
         return None
 
 
+_NVML: "list[object]" = []  # [module, handles] once NVML answered; [None] when it cannot (no NVIDIA driver, no pynvml)
+_NVML_LOCK = threading.Lock()
+
+
+def _busy_fraction() -> Optional[float]:
+    """The busiest card's busy fraction now (0 .. 1), or ``None`` without NVML."""
+    with _NVML_LOCK:
+        if not _NVML:
+            try:
+                import pynvml
+
+                pynvml.nvmlInit()
+                _NVML.extend([pynvml, [pynvml.nvmlDeviceGetHandleByIndex(d) for d in range(pynvml.nvmlDeviceGetCount())]])
+            except Exception as exc:  # best-effort: without NVML the stages are not measured and the plan holds no busy share
+                logger.debug("stage watch: NVML unavailable (%r)", exc)
+                _NVML.append(None)
+        nv = _NVML[0]
+    if nv is None:
+        return None
+    try:
+        handles = _NVML[1]
+        return max((float(nv.nvmlDeviceGetUtilizationRates(h).gpu) / 100.0 for h in handles), default=None)  # type: ignore[attr-defined]
+    except Exception as exc:  # best-effort: an unreadable sample is skipped
+        logger.debug("stage watch: busy fraction unreadable (%r)", exc)
+        return None
+
+
 class StageRamWatch:
-    """Per-stage peaks of host-memory use: ``start(i)`` and ``stop(i)`` around stage ``i``; ``peak_bytes(i)`` and ``alone(i)`` after it stopped."""
+    """Per-stage peaks of host-memory use and busy shares of the card: ``start(i)`` and ``stop(i)`` around stage ``i``; ``peak_bytes(i)``, ``busy_share(i)`` and ``alone(i)`` after it
+    stopped."""
 
     def __init__(self, sample_s: float = RAM_SAMPLE_S) -> None:
         self._sample_s = float(sample_s)
@@ -39,6 +70,8 @@ class StageRamWatch:
         self._active: "set[int]" = set()
         self._shared: "set[int]" = set()
         self._done: "dict[int, float]" = {}
+        self._busy_sum: "dict[int, float]" = {}
+        self._busy_n: "dict[int, int]" = {}
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -63,13 +96,14 @@ class StageRamWatch:
         if self._thread is not None:
             self._thread.join(timeout=5.0)
 
-    def _observe(self, free: Optional[float]) -> None:
-        """Lower the free-RAM minimum of every running stage to ``free``. The caller holds the lock."""
-        if free is None:
-            return
+    def _observe(self, free: Optional[float], busy: Optional[float] = None) -> None:
+        """Lower the free-RAM minimum of every running stage to ``free`` and add the busy fraction ``busy`` to their sums. The caller holds the lock."""
         for i in self._active:
-            if free < self._low[i]:
+            if free is not None and free < self._low[i]:
                 self._low[i] = free
+            if busy is not None:
+                self._busy_sum[i] = self._busy_sum.get(i, 0.0) + busy
+                self._busy_n[i] = self._busy_n.get(i, 0) + 1
 
     def _run(self) -> None:
         """Read the free RAM every ``sample_s`` seconds until the watch closes."""
@@ -78,8 +112,9 @@ class StageRamWatch:
                 if not self._active:
                     continue
             free = _free_bytes()
+            busy = _busy_fraction()
             with self._lock:
-                self._observe(free)
+                self._observe(free, busy)
 
     def start(self, i: int) -> None:
         """Stage ``i`` starts: its baseline is the free RAM now."""
@@ -109,6 +144,12 @@ class StageRamWatch:
         """The measured peak of stage ``i`` in bytes, ``None`` when it was not measured."""
         with self._lock:
             return self._done.get(i)
+
+    def busy_share(self, i: int) -> Optional[float]:
+        """The mean busy fraction of the card while stage ``i`` ran, ``None`` when no sample fell in its run (NVML absent, or a stage shorter than one sample)."""
+        with self._lock:
+            n = self._busy_n.get(i, 0)
+            return self._busy_sum[i] / n if n else None
 
     def alone(self, i: int) -> bool:
         """Whether stage ``i`` ran with no other watched stage beside it (its figure is then its own)."""

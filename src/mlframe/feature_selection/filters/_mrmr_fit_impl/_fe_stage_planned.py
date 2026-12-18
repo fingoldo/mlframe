@@ -133,7 +133,11 @@ def run_planned_lanes(
             """The frames of host RAM the stage is planned to hold: its measured peak from the store, else the spec's prior."""
             return stage_ram_frames(_store_name(group, spec), kind, rows, cols, spec.ram_frames, store=st)[0]
 
-        model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds, ram_frames=ram_frames)
+        def busy_share(spec: StageSpec, kind: str) -> "float | None":
+            """The share of a card's busy time the stage holds: measured, else none."""
+            return st.busy_share(_store_name(group, spec), kind, rows, cols)
+
+        model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds, ram_frames=ram_frames, busy_share=busy_share)
         current = plan(model.instance, time_limit_s=PLAN_TIME_LIMIT_S)
     except Exception as exc:
         logger.warning("FE planner (%s): no plan (%s: %s); the earlier scheduler runs the stages", group, type(exc).__name__, exc)
@@ -180,6 +184,7 @@ def run_planned_lanes(
         outs = _run_lanes(lanes, timed, runner, planned, specs, rows, machines, budgets, order)
     cells_bytes = float(max(1, rows)) * float(max(1, cols)) * 4.0
     peaks: "dict[str, float]" = {}
+    busy: "dict[str, float]" = {}
     stages: "dict[str, dict[str, Any]]" = {}
     wave_of = {n: w for w, wave in enumerate(planned_waves) for n in wave}
     for i, n in enumerate(names):
@@ -191,6 +196,10 @@ def run_planned_lanes(
         if peak is not None:
             st.record_ram(_store_name(group, specs[i]), kind, peak / cells_bytes, rows, cols, alone=watch.alone(i))
             peaks[n] = round(peak / 2**30, 2)
+        share = watch.busy_share(i)
+        if share is not None:
+            st.record_busy(_store_name(group, specs[i]), kind, share, rows, cols, alone=watch.alone(i))
+            busy[n] = round(share, 2)
         stages[n] = {
             "stage": n,
             "machine": machines[i],
@@ -201,18 +210,30 @@ def run_planned_lanes(
             "source": sources.get(n, ""),
             "ram_demand_gb": float(demands[i].get("ram", 0.0)) / 2**30,
             "ram_peak_gb": None if peak is None else peak / 2**30,
+            "busy_planned": float(demands[i].get(next((r for r in demands[i] if r.startswith("busy")), ""), 0.0)),
+            "busy_measured": busy.get(n),
         }
         stage_ledger.record(f"fe_plan:{group}:{n}", t0, t1, device=machines[i], plan_machine=machines[i], planned_start=epoch0 + pl.start, planned_end=epoch0 + pl.end, wave=wave_of.get(n, 0))
     if report is not None:
         report.update(_plan_report(group, first, 0, stages, names, planned_waves, fx, rows, cols, vram_rows))
         report["admitted"] = [names[i] for i in dispatcher.admitted]
         report["waited"] = {names[i]: (round(sec, 2), why) for i, (sec, why) in dispatcher.waited.items()}
-    logger.info("FE planner (%s): planned waves %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s)", group, planned_waves, first.makespan, first.lower_bound, first.status)
+    logger.info(
+        "FE planner (%s): planned waves %s on %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s); room at plan time (GB): %s",
+        group,
+        planned_waves,
+        dict(zip(names, machines)),
+        first.makespan,
+        first.lower_bound,
+        first.status,
+        {k: round(float(v) / 2**30, 2) for k, v in model.instance.capacity.items() if k == "ram" or k.startswith("vram")},
+    )
     logger.info("FE planner (%s): stages held at the dispatcher (seconds, what held them): %s", group, {names[i]: (round(sec, 1), why) for i, (sec, why) in dispatcher.waited.items() if sec >= 0.5})
     logger.info(
-        "FE planner (%s): host RAM planned / measured per stage (GB): %s; admitted out of the planned order: %s",
+        "FE planner (%s): host RAM planned / measured per stage (GB): %s; card busy share planned / measured: %s; admitted out of the planned order: %s",
         group,
         {n: (round(float(demands[i].get("ram", 0.0)) / 2**30, 2), peaks.get(n)) for i, n in enumerate(names)},
+        {n: (stages[n]["busy_planned"], busy.get(n)) for n in names},
         [names[i] for i in dispatcher.backfilled],
     )
     return outs
