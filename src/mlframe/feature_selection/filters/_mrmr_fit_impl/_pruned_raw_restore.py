@@ -50,11 +50,7 @@ def _final_design(self: Any, X: Any, selected_vars: Any, cols: Any, engineered_r
 
 def restore_pruned_raws(self: Any, X: Any, selected_vars: Any, cols: Any, engineered_recipes: Any, verbose: Any) -> bool:
     """Put back the raws the rescue pruned that still give the finished design a significant private linear term; True when the selection changed."""
-    pruned = []
-    if getattr(self, "fe_residual_rescue_enable", False) and getattr(self, "redundancy_policy", "emit_both") == "drop":
-        pruned = [n for n in (getattr(self, "_residual_rescue_pruned_raw_", None) or []) if n]
-    orphans = orphaned_redundancy_drops(self, {str(f) for f in (self._engineered_features_ or [])})
-    pruned += [n for n in orphans if n not in pruned]
+    pruned, orphans = _restore_pool(self)
     if not pruned:
         return False
     y_cont = getattr(self, "_fe_prewarp_y_continuous_", None)
@@ -98,13 +94,27 @@ def restore_pruned_raws(self: Any, X: Any, selected_vars: Any, cols: Any, engine
         logger.warning("MRMR pruned-raw restoration failed; the selection is left as it was.", exc_info=True)
         return False
     if restored:
-        self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - set(restored)
-        self._redundancy_emptied_raw_ = False
+        _apply_restored(self, restored, selected_vars, col_index, verbose)
+    return bool(restored)
+
+
+def _restore_pool(self: Any) -> "tuple[list, list]":
+    """``(pool, orphans)``: the raws the rescue pruned (under the drop policy only) plus the raw-redundancy drops whose subsumers are all gone, and those orphans alone."""
+    pruned = []
+    if getattr(self, "fe_residual_rescue_enable", False) and getattr(self, "redundancy_policy", "emit_both") == "drop":
+        pruned = [n for n in (getattr(self, "_residual_rescue_pruned_raw_", None) or []) if n]
+    orphans = orphaned_redundancy_drops(self, {str(f) for f in (self._engineered_features_ or [])})
+    pruned += [n for n in orphans if n not in pruned]
+    return pruned, orphans
+
+
+def _apply_restored(self: Any, restored: list, selected_vars: Any, col_index: dict, verbose: Any) -> None:
+    """Append the restored raws to ``selected_vars`` in place and to the support, and take them out of the raw-drop record."""
+    self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - set(restored)
+    self._redundancy_emptied_raw_ = False
     for name in restored:
         selected_vars.append(col_index[name])
         if verbose:
             logger.info("MRMR pruned-raw restoration: %r gives the finished selection a significant private linear term.", name)
-    if restored:
-        self.support_ = np.array(selected_vars, dtype=np.int64)
-        self.n_features_ = len(selected_vars) + len(self._engineered_recipes_)
-    return bool(restored)
+    self.support_ = np.array(selected_vars, dtype=np.int64)
+    self.n_features_ = len(selected_vars) + len(self._engineered_recipes_)

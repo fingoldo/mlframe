@@ -469,6 +469,37 @@ def _recover_support_from_engineered_operands(self, selected_vars, cols, data, c
     return selected_vars
 
 
+def _best_stand_in(self, _eligible_idxs, target_indices, nbins, _ne_mi, data) -> "tuple[int, float]":
+    """``(index, relevance)`` of the eligible column of highest relevance on the screen's scale that clears the relevance floor; index -1 when none does."""
+    _tgt_ne = np.asarray(target_indices, dtype=np.int64)
+    _fn_ne = np.asarray(nbins, dtype=np.int64)
+    _best_idx_ne, _best_rel_ne = -1, float("-inf")
+    from mlframe.feature_selection.filters._fallback_probe import call_or_default
+    from mlframe.feature_selection.filters.evaluation import _su_normalize_relevance
+
+    # The stand-in clears the relevance floor the screen applied, on the screen's scale (symmetric uncertainty under ``mi_normalization='su'``): ranked by raw
+    # MI alone, an 80-level column whose SU is a quarter of the floor became the stand-in over the floor-clearing signal, under the normalization meant to stop it.
+    _floor_ne = float(getattr(self, "_effective_min_relevance_gain_", 0.0) or 0.0)
+    for _oi in sorted(_eligible_idxs):
+        # -inf, not 0.0: a failed probe must be excluded, not tie at MI's floor where iteration order would pick the winner.
+        def _rel_probe(_oi: int = _oi) -> float:
+            """Marginal MI of candidate column ``_oi`` against the target."""
+            return float(_ne_mi(data, np.array([int(_oi)], dtype=np.int64), _tgt_ne, _fn_ne))
+
+        _rel_ne = float(call_or_default(
+            _rel_probe,
+            float("-inf"), key="mrmr_never_empty_relevance_failed",
+            message="mrmr: relevance probe failed for a never-empty raw stand-in candidate; it is excluded",
+        ))
+        if np.isfinite(_rel_ne):
+            _rel_ne = float(_su_normalize_relevance(_rel_ne, np.array([int(_oi)], dtype=np.int64), _tgt_ne, data, _fn_ne, np.int32))
+            if _rel_ne < _floor_ne:
+                continue
+        if _rel_ne > _best_rel_ne:
+            _best_rel_ne, _best_idx_ne = _rel_ne, int(_oi)
+    return _best_idx_ne, _best_rel_ne
+
+
 def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_mi, data, cols, verbose, _operand_idxs, _subsumed_operand_names, selected_vars, _operand_owners=None):
     """Gate the eligible engineered features on their incremental information."""
     if _eligible_idxs and _operand_owners and getattr(self, "fe_drop_redundant_raw_operands", True):
@@ -514,32 +545,7 @@ def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_m
             return selected_vars
         _eligible_idxs = _informative
     if _eligible_idxs:
-        _tgt_ne = np.asarray(target_indices, dtype=np.int64)
-        _fn_ne = np.asarray(nbins, dtype=np.int64)
-        _best_idx_ne, _best_rel_ne = -1, float("-inf")
-        from mlframe.feature_selection.filters._fallback_probe import call_or_default
-        from mlframe.feature_selection.filters.evaluation import _su_normalize_relevance
-
-        # The stand-in clears the relevance floor the screen applied, on the screen's scale (symmetric uncertainty under ``mi_normalization='su'``): ranked by raw
-        # MI alone, an 80-level column whose SU is a quarter of the floor became the stand-in over the floor-clearing signal, under the normalization meant to stop it.
-        _floor_ne = float(getattr(self, "_effective_min_relevance_gain_", 0.0) or 0.0)
-        for _oi in sorted(_eligible_idxs):
-            # -inf, not 0.0: a failed probe must be excluded, not tie at MI's floor where iteration order would pick the winner.
-            def _rel_probe(_oi: int = _oi) -> float:
-                """Marginal MI of candidate column ``_oi`` against the target."""
-                return float(_ne_mi(data, np.array([int(_oi)], dtype=np.int64), _tgt_ne, _fn_ne))
-
-            _rel_ne = float(call_or_default(
-                _rel_probe,
-                float("-inf"), key="mrmr_never_empty_relevance_failed",
-                message="mrmr: relevance probe failed for a never-empty raw stand-in candidate; it is excluded",
-            ))
-            if np.isfinite(_rel_ne):
-                _rel_ne = float(_su_normalize_relevance(_rel_ne, np.array([int(_oi)], dtype=np.int64), _tgt_ne, data, _fn_ne, np.int32))
-                if _rel_ne < _floor_ne:
-                    continue
-            if _rel_ne > _best_rel_ne:
-                _best_rel_ne, _best_idx_ne = _rel_ne, int(_oi)
+        _best_idx_ne, _best_rel_ne = _best_stand_in(self, _eligible_idxs, target_indices, nbins, _ne_mi, data)
         if _best_idx_ne >= 0:
             # ``_best_idx_ne`` is a COLS-space index (the augmented, categorize_dataset-reordered matrix that carries the injected target +
             # engineered columns). ``support_`` must index ``feature_names_in_`` (raw user columns only), so remap the chosen operand by NAME -

@@ -215,16 +215,7 @@ def run_final_subsumption_prune(
         raw_set = frozenset(raw_names)
         store = getattr(self, "_engineered_continuous_", None) or {}
         recipes = list(self._engineered_recipes_ or [])
-        eng_values = {}
-        for recipe in recipes:
-            name = str(getattr(recipe, "name", ""))
-            if name in store:
-                eng_values[name] = np.asarray(store[name], dtype=_crit_np_dtype()).ravel()
-            else:
-                # Not kept at fit time: replay the column on the raw columns, continuous (quantisation stripped), as its parents are replayed.
-                replayed = _replay_continuous(recipe, X)
-                if replayed is not None:
-                    eng_values[name] = replayed
+        eng_values = _engineered_values(recipes, store, X)
         raw_selected = [raw_names[int(v)] for v in selected_vars if 0 <= int(v) < len(raw_names)]
         candidates = {}
         # ``fe_drop_redundant_raw_operands`` off keeps every raw column, as in the other drop sweeps of the tail: only engineered columns are candidates then
@@ -268,42 +259,69 @@ def run_final_subsumption_prune(
         dropped = _without_linearly_useful(self, dropped, candidates, anchors, y_for_gain, standing)
         restored = _restored_raws(self, X, dropped, candidates, anchors, standing, raw_set, raw_selected, y_for_gain)
         if restored:
-            selected_vars = list(selected_vars) + [raw_names.index(n) for n in restored]
-            self.support_ = np.array(selected_vars, dtype=np.int64)
-            self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - set(restored)
-            self._redundancy_emptied_raw_ = False
-            if verbose:
-                logger.info("MRMR final subsumption pass: restored raw column(s) whose engineered subsumers it dropped: %s", restored)
+            selected_vars = _apply_restored(self, restored, selected_vars, raw_names, verbose)
         if not dropped:
             return bool(restored), selected_vars
-        dropped_set = set(dropped)
-        dropped_raw = dropped_set & set(raw_selected)
-        dropped_eng = dropped_set - dropped_raw
-        if dropped_raw:
-            selected_vars = [v for v in selected_vars if not (0 <= int(v) < len(raw_names) and raw_names[int(v)] in dropped_raw)]
-            self.support_ = np.array(selected_vars, dtype=np.int64)  # the pruned raw columns leave the support the transform reads, not only the local list
-            self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) | dropped_raw
-            if not selected_vars and any(str(getattr(r, "name", "")) not in dropped_eng for r in recipes):
-                self._redundancy_emptied_raw_ = (
-                    True  # every raw column is subsumed by a surviving compound: the engineered-only support is complete, no stand-in is re-attached
-                )
-        if dropped_eng:
-            self._engineered_recipes_ = [r for r in recipes if str(getattr(r, "name", "")) not in dropped_eng]
-            self._engineered_features_ = [f for f in (self._engineered_features_ or []) if str(f) not in dropped_eng]
-        from .._fe_rejection_ledger import record_fe_rejection
-
-        for dropped_name in sorted(dropped):
-            record_fe_rejection(
-                self,
-                gate="final_subsumption",
-                candidate=dropped_name,
-                operator="raw" if dropped_name in dropped_raw else "engineered",
-                reason="no information beyond the compounds",
-            )
-        if verbose:
-            logger.info("MRMR final subsumption pass: dropped %d column(s) carrying no information beyond the compounds: %s", len(dropped), sorted(dropped))
-        self._final_subsumption_dropped_ = sorted(dropped)
+        selected_vars = _apply_drops(self, dropped, selected_vars, raw_names, raw_selected, recipes, verbose)
         return True, selected_vars
     except Exception:
         logger.warning("MRMR final subsumption pass failed; the selection is left as it was.", exc_info=True)
         return False, selected_vars
+
+
+def _engineered_values(recipes: list, store: dict, X: Any) -> dict:
+    """The continuous values of every engineered column: the copy kept at fit time, else a continuous replay on the raw columns."""
+    eng_values = {}
+    for recipe in recipes:
+        name = str(getattr(recipe, "name", ""))
+        if name in store:
+            eng_values[name] = np.asarray(store[name], dtype=_crit_np_dtype()).ravel()
+        else:
+            # Not kept at fit time: replay the column on the raw columns, continuous (quantisation stripped), as its parents are replayed.
+            replayed = _replay_continuous(recipe, X)
+            if replayed is not None:
+                eng_values[name] = replayed
+    return eng_values
+
+
+def _apply_restored(self: "MRMR", restored: list, selected_vars: list[int], raw_names: list[str], verbose: int | bool) -> list[int]:
+    """Put the restored raw columns back into the support and out of the raw-drop record."""
+    selected_vars = list(selected_vars) + [raw_names.index(n) for n in restored]
+    self.support_ = np.array(selected_vars, dtype=np.int64)
+    self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - set(restored)
+    self._redundancy_emptied_raw_ = False
+    if verbose:
+        logger.info("MRMR final subsumption pass: restored raw column(s) whose engineered subsumers it dropped: %s", restored)
+    return selected_vars
+
+
+def _apply_drops(self: "MRMR", dropped: Any, selected_vars: list[int], raw_names: list[str], raw_selected: list[str], recipes: list, verbose: int | bool) -> list[int]:
+    """Remove the dropped raw and engineered columns from the fitted state and record each in the rejection ledger."""
+    dropped_set = set(dropped)
+    dropped_raw = dropped_set & set(raw_selected)
+    dropped_eng = dropped_set - dropped_raw
+    if dropped_raw:
+        selected_vars = [v for v in selected_vars if not (0 <= int(v) < len(raw_names) and raw_names[int(v)] in dropped_raw)]
+        self.support_ = np.array(selected_vars, dtype=np.int64)  # the pruned raw columns leave the support the transform reads, not only the local list
+        self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) | dropped_raw
+        if not selected_vars and any(str(getattr(r, "name", "")) not in dropped_eng for r in recipes):
+            self._redundancy_emptied_raw_ = (
+                True  # every raw column is subsumed by a surviving compound: the engineered-only support is complete, no stand-in is re-attached
+            )
+    if dropped_eng:
+        self._engineered_recipes_ = [r for r in recipes if str(getattr(r, "name", "")) not in dropped_eng]
+        self._engineered_features_ = [f for f in (self._engineered_features_ or []) if str(f) not in dropped_eng]
+    from .._fe_rejection_ledger import record_fe_rejection
+
+    for dropped_name in sorted(dropped):
+        record_fe_rejection(
+            self,
+            gate="final_subsumption",
+            candidate=dropped_name,
+            operator="raw" if dropped_name in dropped_raw else "engineered",
+            reason="no information beyond the compounds",
+        )
+    if verbose:
+        logger.info("MRMR final subsumption pass: dropped %d column(s) carrying no information beyond the compounds: %s", len(dropped), sorted(dropped))
+    self._final_subsumption_dropped_ = sorted(dropped)
+    return selected_vars
