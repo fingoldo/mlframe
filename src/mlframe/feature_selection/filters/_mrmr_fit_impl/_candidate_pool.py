@@ -90,6 +90,8 @@ that are new objects, so a whole-list memo misses; a column's result is keyed by
 def _prescreen(X: Any, y_codes: np.ndarray, idx: np.ndarray, names: "list[str]", n_bins: int) -> "tuple[set, dict, dict]":
     """``(unjudged, mi, p)``: the columns with non-finite values on the rows ``idx`` and, for the others, the plug-in MI and its p-value by name, in blocks of
     ``_PRESCREEN_BLOCK_BYTES`` of single precision; a column seen before (same values on the rows, same target codes) is not coded again."""
+    from .._fast_host_ops import rows_of_columns_at
+    from .._fe_frame_ops import fe_column_values
     from .._numba_utils import quantile_codes_block
     from .._quantile_codes_gpu import quantile_codes_block_auto
     from .._orthogonal_univariate_fe._orth_scoring_memo import _array_hash, _column_keys
@@ -102,7 +104,7 @@ def _prescreen(X: Any, y_codes: np.ndarray, idx: np.ndarray, names: "list[str]",
     step = max(16, _PRESCREEN_BLOCK_BYTES // max(1, 4 * len(ys)))
     for start in range(0, len(names), step):
         part = names[start : start + step]
-        block = np.stack([np.asarray(X[c].to_numpy(), dtype=np.float32)[idx] for c in part])  # (columns, rows), one copy
+        block = rows_of_columns_at([fe_column_values(X, c) for c in part], idx, np.float32)  # (columns, rows), one copy, a picked row read across the block's columns
         keys = _column_keys(block.T, tag)
         todo = []
         with _PRESCREEN_MEMO_LOCK:
