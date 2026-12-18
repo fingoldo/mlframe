@@ -747,6 +747,9 @@ def _resolve_triplets(X: pd.DataFrame, explicit_triplets: Optional[Sequence[tupl
     return triplets, seed_sources
 
 
+_SEED_CODES_BLOCK_BYTES = 256 << 20  # int64 codes of the raw columns made per block when the seed pool ranks them by I(x; y | strongest)
+
+
 def _triplet_seed_sources(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -785,10 +788,18 @@ def _triplet_seed_sources(
         # Ties break by name, so the pool is the same for any column order.
         _first = max(raw_cols_all, key=lambda c: (raw_mi_map[c], c))
         _y_codes = np.asarray(coerce_y_classif(y))
-        _codes = _codes_of_columns(X, list(raw_cols_all), nbins)
-        _first_codes = _codes[_first]
+        _first_codes = _codes_of_columns(X, [_first], nbins)[_first]
         _rest = [c for c in raw_cols_all if c != _first]
-        _cond = {c: _stratified_cmi(_codes[c], _y_codes, _first_codes) for c in _rest}
+        _cond: dict = {}
+        # the codes of a block of columns at a time: a column's I(x; y | first) reads only its own codes, and the int64 codes of every raw column held at once
+        # were 1.5 GB at 100000 x 2000
+        _step = max(1, _SEED_CODES_BLOCK_BYTES // max(1, 8 * len(X)))
+        for _a in range(0, len(_rest), _step):
+            _part = _rest[_a : _a + _step]
+            _codes = _codes_of_columns(X, _part, nbins)
+            for c in _part:
+                _cond[c] = _stratified_cmi(_codes[c], _y_codes, _first_codes)
+            del _codes
         _rest.sort(key=lambda c: (-_cond[c], c))
         seed_sources = [_first, *_rest[: max(0, int(top_triplet_seed_k) - 1)]]
     return seed_sources, explicit_triplets
