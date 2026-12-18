@@ -22,7 +22,11 @@ from ._model import Instance, Mode, Task
 
 logger = logging.getLogger(__name__)
 
-#: Device memory kept free beside the stages (the same cushion ``plan_stage_slots`` keeps).
+#: Device memory kept free beside the planned stages: a gigabyte, four times the cushion of ``plan_stage_slots`` (256 MB). On a 4 GB card mid-fit this leaves the plans no room
+#: (100000 x 10000: ``vram0: 0.0``), so the stages run as host stages on the shared default pool, which the device caches give memory back to under pressure.
+#: bench-attempt-rejected (2026-12-18): the 256 MB cushion plus the bytes the caches would give back (``device_reclaimable_bytes``) as room put every stage of the hybrid and cascade
+#: plans into a card slot with a private pool capped at its budget; the slots split the card, a 1.2 GB upload failed under a 1.09 GB slot limit, dispatches outside the slots saw 0 MB free
+#: and ran on the CPU (batched CMI, pair MI, resident candidate MI), routing took 242 s against 46 s, and the 100000 x 10000 fit was stopped by the low-memory guard at 973 s against 660 s.
 VRAM_CUSHION_BYTES = 1 << 30
 #: The smallest budget of a stage slot (``_fe_device_scheduler.MIN_STAGE_BUDGET_BYTES``).
 MIN_STAGE_BYTES = 256 << 20

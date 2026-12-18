@@ -217,13 +217,42 @@ def _own_pool_free_bytes() -> int:
 # Device caches that can give their bytes back on demand (the resident operands, the frame store): ``name -> fn(bytes_wanted) -> bytes_freed``, tried in registration order. A cache entry is a bet that a later reader
 # will find the array; when a later dispatch cannot get its cushion, the entries go before the dispatch is declined, so what a cache holds never costs a route (a refusal at the pair stage moved 3 GB through the host).
 _PRESSURE_RELEASERS: "dict[str, Callable[[int], int]]" = {}
+_PRESSURE_HELD: "dict[str, Callable[[], int]]" = {}
 _PRESSURE_LOCK = threading.Lock()
 
 
-def register_pressure_release(name: str, release: "Callable[[int], int]") -> None:
-    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed."""
+def register_pressure_release(name: str, release: "Callable[[int], int]", held: "Callable[[], int] | None" = None) -> None:
+    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed; ``held()`` gives the
+    device bytes the cache holds and could give back (its entries and its private pool's idle blocks)."""
     with _PRESSURE_LOCK:
         _PRESSURE_RELEASERS[name] = release
+        if held is not None:
+            _PRESSURE_HELD[name] = held
+
+
+def cache_held_bytes(lock: Any, counter: "list[int]", pool_holder: dict) -> int:
+    """The ``held()`` of a device cache: the bytes of its entries (``counter[0]``) and the idle blocks of its private pool (``pool_holder["pool"]``), read under its ``lock``."""
+    with lock:
+        pool = pool_holder.get("pool")
+        return int(counter[0]) + (int(pool.free_bytes()) if pool is not None else 0)
+
+
+def device_reclaimable_bytes() -> int:
+    """Device bytes the fit holds but would give a dispatch that needs them: the idle blocks of our pools and what the device caches hold (they evict under pressure, see ``_relieve_pressure``). 0 without cupy.
+
+    ``memGetInfo`` counts all of it as used. The stage planner logs it beside its room; it does not plan with it (``_fe_plan._machines.VRAM_CUSHION_BYTES`` says why)."""
+    with _PRESSURE_LOCK:
+        helds = list(_PRESSURE_HELD.items())
+    return int(_own_pool_free_bytes() + sum(_held_of(name, held) for name, held in helds))
+
+
+def _held_of(name: str, held: "Callable[[], int]") -> int:
+    """``held()`` of the cache ``name``, 0 when it cannot say (a cache that cannot report counts as holding nothing)."""
+    try:
+        return max(0, int(held()))
+    except Exception as exc:  # best-effort: the figure is a diagnostic
+        log_throttle(logger, f"pressure_held.{name}", logging.INFO, "device cache %s could not report its bytes (%s: %s)", name, type(exc).__name__, exc)
+        return 0
 
 
 _PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) was granted above the cushion in this process

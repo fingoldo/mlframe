@@ -456,10 +456,12 @@ def _release_under_pressure(bytes_wanted: int) -> int:
 
 
 def _register_pressure_release() -> None:
-    """Let the cushion check evict this cache before it declines a dispatch."""
-    from ._fe_gpu_vram import register_pressure_release
+    """Let the cushion check evict this cache before it declines a dispatch, and report what it holds (its operands and its pool's idle blocks)."""
+    from functools import partial
 
-    register_pressure_release("resident_operands", _release_under_pressure)
+    from ._fe_gpu_vram import cache_held_bytes, register_pressure_release
+
+    register_pressure_release("resident_operands", _release_under_pressure, partial(cache_held_bytes, _FE_RESIDENT_OPERANDS_LOCK, _RESIDENT_BYTES, _CACHE_POOL))
 
 
 _register_pressure_release()
