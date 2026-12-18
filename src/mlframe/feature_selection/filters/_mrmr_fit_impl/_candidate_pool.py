@@ -150,8 +150,28 @@ def _remember_prescreen(fresh: dict) -> None:
 
 
 def _numeric_names(X: Any, columns: Optional[Sequence[str]]) -> "list[str]":
-    """The numeric columns of ``X`` (among ``columns`` when given), in the given order."""
-    return [c for c in (columns if columns is not None else X.columns) if c in X.columns and np.issubdtype(np.asarray(X[c].iloc[:1]).dtype, np.number)]
+    """The numeric columns of ``X`` (among ``columns`` when given), in the given order.
+
+    A column with a numpy dtype is judged by that dtype, read once for the frame; ``X[c].iloc[:1]`` built a Series per column (0.9% of the GPU-idle samples of the
+    100000 x 10000 fit, every pool request walking 10000 columns). An extension dtype (nullable, categorical) or a duplicated name keeps the one-row read."""
+    kinds: dict = {}
+    dup: set = set()
+    for c, dt in zip(X.columns, X.dtypes):
+        if c in kinds:
+            dup.add(c)
+        kinds[c] = dt
+    out = []
+    for c in columns if columns is not None else X.columns:
+        dt = kinds.get(c)
+        if dt is None:
+            continue
+        if isinstance(dt, np.dtype) and c not in dup:
+            numeric = bool(np.issubdtype(dt, np.number))
+        else:
+            numeric = bool(np.issubdtype(np.asarray(X[c].iloc[:1]).dtype, np.number))
+        if numeric:
+            out.append(c)
+    return out
 
 
 def _pool_and_mi(X: Any, y_codes: np.ndarray, idx: np.ndarray, names: "list[str]", n_bins: int, p_loose: float, top_k: int) -> "tuple[list[str], dict]":

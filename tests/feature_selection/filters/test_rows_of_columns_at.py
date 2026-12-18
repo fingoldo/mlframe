@@ -53,3 +53,29 @@ def test_the_prescreen_results_are_unchanged():
     assert [mi[c] for c in judged] == pytest.approx(ref_mi.tolist(), abs=1e-12)
     assert [p[c] for c in judged] == pytest.approx(ref_p.tolist(), abs=1e-12)
     C._PRESCREEN_MEMO.clear()
+
+
+def test_numeric_names_read_the_dtypes_once_and_keep_the_one_row_rule():
+    """Numpy-dtype columns are judged by their dtype, extension dtypes by the one-row read, absent names skipped, the given order kept."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._candidate_pool import _numeric_names
+
+    X = pd.DataFrame(
+        {
+            "f": np.arange(4, dtype=np.float32),
+            "b": [True, False, True, False],
+            "s": list("abcd"),
+            "i": pd.array([1, 2, 3, 4], dtype="Int64"),
+            "na": pd.array([None, 2, 3, 4], dtype="Int64"),
+            "cat": pd.Categorical([1, 2, 1, 2]),
+            "u": np.arange(4, dtype=np.uint8),
+        }
+    )
+
+    def ref(columns):
+        """The former one-row rule."""
+        return [c for c in (columns if columns is not None else X.columns) if c in X.columns and np.issubdtype(np.asarray(X[c].iloc[:1]).dtype, np.number)]
+
+    assert _numeric_names(X, None) == ref(None)
+    order = ["u", "missing", "cat", "na", "f", "s", "i", "b"]
+    assert _numeric_names(X, order) == ref(order)
+    assert "f" in _numeric_names(X, None) and "s" not in _numeric_names(X, None)
