@@ -735,7 +735,7 @@ def root_split_accept_gpu(
         return False
     words = (int(n) + 31) // 32
     m = int(ones[0])
-    d_order = cp.asarray(np.ascontiguousarray(order, dtype=np.int32))
+    d_order = order if isinstance(order, cp.ndarray) and order.dtype == cp.int32 and order.flags.c_contiguous else cp.asarray(np.ascontiguousarray(order, dtype=np.int32))  # a device order is read in place
     valid = cp.asarray(valid_cut_bits(tie, n, int(min_split)))
     thr = cp.asarray(threshold_table(int(n), float(alpha)))
     ybits = cp.asarray(np.ascontiguousarray(_pack_bits_cached(y_raw_perm)))  # (permutations, words): the row-space labels of every permutation

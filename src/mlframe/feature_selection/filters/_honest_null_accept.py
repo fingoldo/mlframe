@@ -75,12 +75,13 @@ def _root_split_kernel(cp):
     return get_kernel_k5(cp), False
 
 
-def _order_and_ties(raw_cont):
-    """``(order, tie)`` of the continuous columns: the stable sort order and the tie flags of the sorted rows, on the device for large finite blocks (the same permutation as the host's stable sort, ties included), else on the host."""
+def _order_and_ties(raw_cont, device_order: bool = False):
+    """``(order, tie)`` of the continuous columns: the stable sort order and the tie flags of the sorted rows, on the device for large finite blocks (the same permutation as the host's stable sort, ties included), else on the host.
+    ``device_order``: the order may stay on the device (a cupy array) when the device sorted it."""
     from mlframe.feature_selection.filters._honest_null_presort_gpu import presort_and_ties_gpu, use_device_presort
 
     if use_device_presort(int(raw_cont.shape[0]), int(raw_cont.shape[1])):
-        got = presort_and_ties_gpu(raw_cont)
+        got = presort_and_ties_gpu(raw_cont, device_order=device_order)
         if got is not None:
             return got
     with parallel_kernel_entry():  # the sort and the tie flags are prange kernels, reached from the column-block pool
@@ -112,6 +113,24 @@ def _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total,
     accepted_c[:, tied] = verdicts
 
 
+def host_order(cp, order) -> np.ndarray:
+    """The sort order on the host: ``order`` itself, or the copy of a device order."""
+    return order if isinstance(order, np.ndarray) else cp.asnumpy(order)
+
+
+def host_order_rows(cp, order, slots: np.ndarray) -> np.ndarray:
+    """The sort order on the host with only the rows ``slots`` filled (the columns a host pass reads), the others left unset; ``order`` itself when it is already on the host.
+
+    The host redo of the accepted pairs reads the order of the few accepted columns: copying the whole device order back was 49 MB a block of 123 columns at 100000 rows."""
+    if isinstance(order, np.ndarray):
+        return order
+    out = np.empty(tuple(order.shape), dtype=np.int32)
+    slots = np.unique(np.asarray(slots, dtype=np.int64))
+    if slots.size:
+        out[slots] = cp.asnumpy(order[cp.asarray(slots)])
+    return out
+
+
 def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx_table, cp, n_perm, min_split_size, alpha, accepted_c, order, tie, overlap_host_work=None, analytic_min_n=0, analytic_min_cell=0.0):
     """Stage of ``honest_null_columns_device``. ``overlap_host_work``: a host callable run once the accept kernels are launched and before the blocking read of their results, so the host prepares the
     next device pass while the device scans (the launches are asynchronous; the read is the wait). It runs exactly once, here or, with no continuous column, not at all (the caller then runs it).
@@ -125,7 +144,7 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
 
             with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pack_bits") as pool:
                 packing = pool.submit(_pack_bits_cached, y_raw_perm)
-                order, tie = _order_and_ties(raw_cont)
+                order, tie = _order_and_ties(raw_cont, device_order=_use_bitset_accept())  # the bitset scan reads the order on the device: it stays there
                 packing.result()
         else:
             order, tie = _order_and_ties(raw_cont)
@@ -141,6 +160,7 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         if n_classes_total == 2 and _use_bitset_accept() and _bitset_accept(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, xlogx_table(n), d_gain, d_ncand, d_idx):
             ties_weighted = True  # the labels inside every tied run were sorted before the bitset scan (sort_tied_runs): no second pass over the tied columns
         elif n_classes_total == 2:
+            order = host_order(cp, order)  # the kernels below and the tied-column verdicts read the order on the host
             ybits = _pack_bits_cached(y_raw_perm)
             root_kernel, _full_table = _root_split_kernel(cp)
             if n > FLOAT_SCAN_MAX_ROWS:

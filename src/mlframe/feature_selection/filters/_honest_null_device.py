@@ -770,9 +770,11 @@ def honest_null_columns_device(
         accepted[:, cont_cols] = accepted_c[:, col_slot[cont_cols]]
         items_b, items_j = np.nonzero(accepted)
         if items_b.size:
+            from ._honest_null_accept import host_order_rows
             from ._mdlp_weighted_groups import log_table
 
             group_j, group_ptr, group_b = _pair_groups(items_b, items_j)
+            order = host_order_rows(cp, order, col_slot[group_j])  # the redo reads only the accepted columns' rows of a device order
             _redo_accepted_by_column(
                 raw_cont,
                 order,
