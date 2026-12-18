@@ -211,3 +211,7 @@ mem_size  # test_oof_warp_device_scan.py -- cupy memory hook malloc_postprocess 
 mem_ptr
 pmem_id
 omp_loads  # test_numba_layer_pinned_before_pynndescent.py -- skip-if-omp-cannot-load fixture
+clean_gc  # tests/feature_selection/mrmr/test_fit_gc_scope.py -- fixture that restores the GC freeze/threshold state around each test
+elements  # tests/feature_selection/fe/test_quantile_codes_gpu.py -- lambda replacing use_device_quantile_codes, signature only
+sub_preds  # tests/test_raw_power_sum_variance_sites.py -- scripted stand-in for the fit solver, signature only
+n_restarts
