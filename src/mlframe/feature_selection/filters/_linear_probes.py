@@ -123,10 +123,20 @@ class ScaledLogistic:
     def fit(self, X: np.ndarray, y: np.ndarray) -> "ScaledLogistic":
         """Fit on the rows of ``X``; returns ``self``."""
         self.mean_, self.scale_ = _standardise_fit(X)
-        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        A = (np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_
         self.classes_, codes = np.unique(np.asarray(y).ravel(), return_inverse=True)
         k = self.classes_.size
+        n, p = np.shape(X)[0], int(np.prod(np.shape(X)[1:]))
+        if k == 2 and float(n) * float(p) ** 2 >= _LBFGS_MIN_WORK:
+            from . import _logistic_lbfgs_device as _lbfgs_device, _logistic_lbfgs_ktc as _lbfgs_ktc
+
+            # the design standardised and held on the device, the minimiser unchanged (the cache picks the side per shape; a design the device cannot hold stays on the host)
+            if _lbfgs_ktc.device_chosen(n, p):
+                got = _lbfgs_device.minimise_binary_device(np.asarray(X), self.mean_, self.scale_, codes, self.C, self._lbfgs_options())
+                if got is not None:
+                    self.coef_, self.intercept_ = got
+                    return self
+        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
+        A = (np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_
         if k == 2 and float(A.shape[0]) * float(A.shape[1]) ** 2 < _LBFGS_MIN_WORK:
             from ._fe_accuracy_gate_newton_ktc import fit_logistic_ridge_newton_auto as fit_logistic_ridge_newton
 
@@ -140,12 +150,16 @@ class ScaledLogistic:
         self.coef_, self.intercept_ = self._minimise(A, codes, k)
         return self
 
+    def _lbfgs_options(self) -> dict:
+        """The L-BFGS-B options of the fit: ``50 * max_iter`` iterations at most, a 1e-8 projected-gradient tolerance."""
+        return {"maxiter": self.max_iter * 50, "gtol": 1e-8}
+
     def _minimise(self, A: np.ndarray, codes: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray]":
         """Minimise the penalised log loss ``sum_i -log p(y_i | A_i) + ||W||^2 / (2 C)`` (intercepts unpenalised) with L-BFGS: the one-column sigmoid form for two classes, the softmax for more."""
         from scipy.optimize import minimize
 
         n, p = A.shape
-        options = {"maxiter": self.max_iter * 50, "gtol": 1e-8}
+        options = self._lbfgs_options()
         if k == 2:
             from ._linear_probes_ktc import logistic_loss_and_residual_auto
 
