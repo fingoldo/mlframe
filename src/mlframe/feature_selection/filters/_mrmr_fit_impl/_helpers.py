@@ -154,8 +154,15 @@ def _dispatch_default_scorer(
     )
 
 
+#: Element types that never carry array bytes: skipped before the attribute lookup, whose miss raises and catches an AttributeError inside ``getattr`` (the ~500000 rejection-ledger
+#: tuples of a 100000 x 1000 fit made the walk 0.95 s for two calls).
+_NO_NBYTES_TYPES = (tuple, str, int, float, bool, type(None))
+
+
 def _ndarray_nbytes(value: Any) -> int:
     """``.nbytes`` of ``value`` if it exposes one as a plain ``int``, else 0. Never raises."""
+    if isinstance(value, _NO_NBYTES_TYPES):
+        return 0
     _nb = getattr(value, "nbytes", None)
     return _nb if isinstance(_nb, int) else 0
 
