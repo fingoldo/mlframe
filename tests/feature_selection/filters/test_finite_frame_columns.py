@@ -26,10 +26,33 @@ def test_the_finite_columns_of_the_frame_matrix_are_found_in_one_pass():
     assert got == {f"c{j}" for j in range(30)} - {"c3", "c11", "c29"}
 
 
-def test_a_column_major_frame_is_left_to_the_loop():
-    """A copied frame (contiguous columns, no C-ordered matrix under them) gives the empty set: the caller's loop reads each column in one contiguous pass."""
+def test_a_column_major_frame_is_found_in_one_pass_too():
+    """A copied frame (pandas' own column-major block) and a frame over an F-ordered array (the 100000 x 10000 benchmark's) give the same set as the row-major one."""
+    want = {f"c{j}" for j in range(30)} - {"c3", "c11", "c29"}
     X = _frame(copy=True)
-    assert finite_frame_columns(X, list(X.columns), np.float32) == set()
+    assert finite_frame_columns(X, list(X.columns), np.float32) == want
+    A = np.asfortranarray(_frame()[[f"c{j}" for j in range(30)]].to_numpy())
+    F = pd.DataFrame(A, columns=[f"c{j}" for j in range(30)], copy=False)
+    assert F["c4"].to_numpy().base is A or F["c4"].to_numpy().base.base is A  # the layout under test: columns are views of the F-ordered array
+    assert finite_frame_columns(F, list(F.columns), np.float32) == want
+
+
+def test_a_column_major_frame_never_reaches_the_per_column_loop_when_finite(monkeypatch):
+    """The prelude on a finite column-major frame hands no column to the per-column loop."""
+    from mlframe.feature_selection.filters import _edge_pool
+    from mlframe.feature_selection.filters import _fit_entry_finite_device as F
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._prelude import _record_fit_entry_nan_mask
+
+    monkeypatch.setattr(F, "nonfinite_masks_device", lambda *a, **k: None)
+    seen: list = []
+    real = _edge_pool.map_on_edge_pool
+    monkeypatch.setattr(_edge_pool, "map_on_edge_pool", lambda fn, items, **k: (seen.extend(items), real(fn, items, **k))[1])
+    A = np.asfortranarray(np.random.default_rng(1).standard_normal((3000, 40)).astype(np.float32))
+    X = pd.DataFrame(A, columns=[f"c{j}" for j in range(40)], copy=False)
+    cols: set = set()
+    masks: dict = {}
+    _record_fit_entry_nan_mask(X, True, False, cols, masks)
+    assert not seen and not cols and not masks
 
 
 def test_the_recorded_masks_equal_the_per_column_loop(monkeypatch):
