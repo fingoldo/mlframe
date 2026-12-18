@@ -348,6 +348,7 @@
     "_fe_stage_concurrency": "orchestration of the independent stage cascades on threads and the merge of the estimator state in stage order: no numeric kernel",
     "_fe_stage_dispatch": "the thread dispatcher that starts planned FE stages as their resources fit: locks and conditions over a few dozen stages, no array work over the data and no device work; the stages it starts carry their own kernels and profiles",
     "_fe_stage_merge": "orchestration of stages and budgets: no numeric kernel",
+    "_fe_stage_ram_watch": "one thread that reads the free host RAM every 0.1 s while planned FE stages run and keeps each stage's peak for the planner's store: no array work over the data and no device work",
     "_fe_stage_mid_b_projections": "orchestration of stages and budgets: no numeric kernel",
     "_fe_stage_offset_product": "orchestration of stages and budgets: no numeric kernel",
     "_fe_stage_oof_warp": "orchestration of stages and budgets: no numeric kernel",

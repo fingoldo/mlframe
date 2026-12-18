@@ -160,7 +160,7 @@ def test_the_dispatcher_reports_the_reason_that_held_a_stage_longest(monkeypatch
 
         def wait(self, timeout=None):
             """Report the reason of this wait, then wait."""
-            (behind_resource if d._order[d._next] == 2 else behind_order).set()
+            (behind_resource if d._pending[0] == 2 else behind_order).set()
             return super().wait(timeout)
 
     d._cond = _Watched()

@@ -215,11 +215,13 @@ def build_stage_model(
     vram_rows: int,
     seconds: "Callable[[StageSpec, str], tuple[float, str]]",
     scale: "Optional[Sequence[float]]" = None,
+    ram_frames: "Optional[Callable[[StageSpec, str], float]]" = None,
 ) -> StageModel:
     """The instance of the independent stages ``specs`` on ``facts``.
 
     ``seconds(spec, kind)`` gives a stage's wall on a machine of kind ``"gpu"`` or ``"cpu"`` and its source; a card runs it in ``wall * (most SMs / its SMs)``. ``scale`` multiplies the durations (the
-    correction of a rolling re-plan). ``vram_rows`` are the decision rows."""
+    correction of a rolling re-plan). ``vram_rows`` are the decision rows. ``ram_frames(spec, kind)`` gives the frames of host RAM the stage holds on a machine of that kind (the measured peak
+    the store keeps); without it every stage holds its ``spec.ram_frames``."""
     cells_bytes = float(max(1, rows)) * float(max(1, cols)) * 4.0
     capacity: "dict[str, float]" = {"cores": float(max(1, facts.cores)), "gil": 1.0, "ram": max(0.0, float(facts.ram_free))}
     for g in facts.gpus:
@@ -230,9 +232,14 @@ def build_stage_model(
     for i, spec in enumerate(specs):
         factor = float(scale[i]) if scale is not None else 1.0
         cores = max(1.0, min(capacity["cores"], float(math.floor(capacity["cores"] * spec.share + 1e-9))))
-        # a single stage always fits the RAM (it runs alone in the sequential order too); the demand decides what may overlap
-        ram = min(capacity["ram"], spec.ram_frames * cells_bytes) if capacity["ram"] > 0 else 0.0
-        base = {"cores": cores, "gil": min(1.0, spec.share), "ram": ram}
+
+        def base_of(kind: str, spec: StageSpec = spec, cores: float = cores) -> "dict[str, float]":
+            """The cores, interpreter-lock share and host RAM of the stage on a machine of ``kind``: a single stage always fits the RAM (it runs alone in the sequential order too), the demand decides
+            what may overlap."""
+            frames = float(ram_frames(spec, kind)) if ram_frames is not None else float(spec.ram_frames)
+            ram = min(capacity["ram"], max(0.0, frames) * cells_bytes) if capacity["ram"] > 0 else 0.0
+            return {"cores": cores, "gil": min(1.0, spec.share), "ram": ram}
+
         vram_need = max(float(MIN_STAGE_BYTES), float(spec.vram_mb) * float(1 << 20) * max(1.0, float(vram_rows) / VRAM_MEASURED_ROWS))
         modes: list[Mode] = []
         gpu_s = None
@@ -246,7 +253,7 @@ def build_stage_model(
             gpu_s, src = seconds(spec, "gpu")
             sources[spec.name] = src
             modes.extend(
-                Mode(f"gpu{g.device_id}", gpu_s * factor * top_sms / max(1, g.sms) + moved(f"gpu{g.device_id}", src), dict(base, **{f"vram{g.device_id}": vram_need}))
+                Mode(f"gpu{g.device_id}", gpu_s * factor * top_sms / max(1, g.sms) + moved(f"gpu{g.device_id}", src), dict(base_of("gpu"), **{f"vram{g.device_id}": vram_need}))
                 for g in facts.gpus
                 if vram_need <= capacity[f"vram{g.device_id}"]
             )
@@ -255,7 +262,7 @@ def build_stage_model(
             if gpu_s is not None and src == "reference":
                 cpu_s = gpu_s * HOST_SLOWDOWN  # a card that cannot hold the stage: the host path, slower than the device estimate until measured
             sources[spec.name] = src
-            modes.append(Mode("cpu", cpu_s * factor + moved("cpu", src), base))
+            modes.append(Mode("cpu", cpu_s * factor + moved("cpu", src), base_of("cpu")))
         tasks.append(Task(spec.name, tuple(modes)))
     # the delay of an edge between machines: one frame of the fit crossing the link (the stages here are independent; a caller adding precedences gets the edge cost of their hand-off)
     machines = ["cpu"] + [f"gpu{g.device_id}" for g in facts.gpus]

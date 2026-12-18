@@ -20,17 +20,24 @@ _EPS = 1e-6
 class StageDispatcher:
     """Admits the stages ``0 .. n-1`` in the order ``order``, each when its ``demand`` (resource -> amount) fits the ``capacity`` left by the stages that were admitted and have not left.
 
-    A stage that does not fit even alone is admitted as soon as nothing runs (no deadlock: the plan checked every mode against the capacities)."""
+    A stage that does not fit even alone is admitted as soon as nothing runs (no deadlock: the plan checked every mode against the capacities).
 
-    def __init__(self, order: Sequence[int], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float]) -> None:
+    With the planned ``durations`` a later stage may pass a head stage that waits for resources (backfilling): it enters when it fits now and its planned wall is no longer than the
+    planned time left of the running stage that ends first, so it is expected to be done before the head could start. The head stays first in line: no stage passes a head that only waits
+    for its turn. Without ``durations`` the order is strict."""
+
+    def __init__(self, order: Sequence[int], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float], durations: "Sequence[float] | None" = None) -> None:
         self._order = list(order)
         self._demands = [dict(d) for d in demands]
         self._capacity = {k: float(v) for k, v in capacity.items()}
+        self._durations = None if durations is None else [float(x) for x in durations]
         self._used: "dict[str, float]" = {}
-        self._next = 0
+        self._pending = list(order)  # the stages not yet admitted, in the planned order; the first is the head
+        self._started: "dict[int, float]" = {}  # running stage -> perf_counter at its admission
         self._running = 0
         self._cond = threading.Condition()
         self.admitted: "list[int]" = []
+        self.backfilled: "list[int]" = []  # the stages admitted before a head that waited for resources
         self.waited: "dict[int, tuple[float, str]]" = {}  # stage -> (seconds blocked in ``enter``, what blocked it first: "order" or the resource names)
 
     def __getstate__(self) -> "dict[str, Any]":
@@ -48,16 +55,32 @@ class StageDispatcher:
             return True
         return all(self._used.get(r, 0.0) + float(a) <= self._capacity.get(r, 0.0) + _EPS for r, a in self._demands[i].items())
 
+    def _shadow_s(self) -> float:
+        """The planned seconds left of the running stage that ends first (0 when it overran its plan)."""
+        assert self._durations is not None
+        now = time.perf_counter()
+        return min((max(0.0, self._durations[j] - (now - t)) for j, t in self._started.items()), default=0.0)
+
+    def _next_to_enter(self) -> "int | None":
+        """The stage to admit now: the head when it fits, else the first later stage that may backfill, else ``None``."""
+        head = self._pending[0]
+        if self._fits(head):
+            return head
+        if self._durations is None or self._running == 0:
+            return None
+        shadow = self._shadow_s()
+        return next((j for j in self._pending[1:] if self._durations[j] <= shadow and self._fits(j)), None)
+
     def enter(self, i: int) -> None:
-        """Block until stage ``i`` is next in the order and fits, then take its demand."""
+        """Block until stage ``i`` is the one to admit (the head that fits, or a later stage that may backfill past a head waiting for resources), then take its demand."""
         with self._cond:
             t0 = time.perf_counter()
             # seconds spent behind each reason; the report names the one that held the stage longest (a stage first behind the order for an instant and then behind the
             # interpreter lock for 15 s was reported as held by the order)
             held: "dict[str, float]" = {}
             why, since = "", t0
-            while not (self._order[self._next] == i and self._fits(i)):
-                now_why = "order" if self._order[self._next] != i else ",".join(r for r, a in self._demands[i].items() if self._used.get(r, 0.0) + float(a) > self._capacity.get(r, 0.0) + _EPS)
+            while self._next_to_enter() != i:
+                now_why = "order" if self._pending[0] != i else ",".join(r for r, a in self._demands[i].items() if self._used.get(r, 0.0) + float(a) > self._capacity.get(r, 0.0) + _EPS)
                 now = time.perf_counter()
                 if why:
                     held[why] = held.get(why, 0.0) + (now - since)
@@ -69,7 +92,10 @@ class StageDispatcher:
             for r, a in self._demands[i].items():
                 self._used[r] = self._used.get(r, 0.0) + float(a)
             self._running += 1
-            self._next += 1
+            if self._pending[0] != i:
+                self.backfilled.append(i)
+            self._pending.remove(i)
+            self._started[i] = time.perf_counter()
             self.admitted.append(i)
             self._cond.notify_all()
 
@@ -79,6 +105,7 @@ class StageDispatcher:
             for r, a in self._demands[i].items():
                 self._used[r] = self._used.get(r, 0.0) - float(a)
             self._running -= 1
+            self._started.pop(i, None)
             self._cond.notify_all()
 
 
