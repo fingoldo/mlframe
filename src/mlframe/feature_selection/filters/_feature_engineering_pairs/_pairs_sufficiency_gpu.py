@@ -315,7 +315,7 @@ def _shared_rows(cp: Any, y_std: np.ndarray, folds: np.ndarray) -> "tuple[Any, A
     """Device copies of the standardised target rows and the fold ids, uploaded once per content (the pairs of a fit share them: one upload instead of one per tested pair)."""
     from xxhash import xxh3_64_intdigest
 
-    key = (int(y_std.size), xxh3_64_intdigest(np.ascontiguousarray(y_std)), xxh3_64_intdigest(np.ascontiguousarray(folds)))
+    key = (int(y_std.size), xxh3_64_intdigest(np.ascontiguousarray(y_std).data), xxh3_64_intdigest(np.ascontiguousarray(folds).data))
     with _SHARED_LOCK:
         for k, y_dev, fold_dev in _SHARED:
             if k == key:
