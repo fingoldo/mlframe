@@ -205,6 +205,24 @@ def _generate_target_shuffles(y_codes: np.ndarray, nperm: int, dtype, rng, *, ra
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
+def _floor_blocks(ncand: int, nperm: int, per_cand: int, per_perm: int, has_room: Any) -> "tuple[int, int]":
+    """``(candidates, shuffles)`` per block of the resident floor: the widest blocks whose codes (twice, for the kernel's working set) fit ``has_room(bytes, sizing=True)``; the
+    larger of the two uploads is halved first. ``(0, 0)`` when one candidate and one shuffle do not fit.
+
+    The halving is a search for the widest block that fits: ``sizing=True``, so a refusal of a wider block neither starts the shared OOM cooldown (which declined every
+    narrower probe here and sent the other stages' dispatches to the CPU) nor is answered by another site's cooldown. Splitting the shuffles keeps a long null on the card:
+    the 100000 x 10000 fit's second floor (30000 rows) was refused 574 MiB for one candidate, nearly all of it the whole label matrix, and ran 56 s on the host."""
+    block, pblock = max(1, ncand), max(1, nperm)
+    while not has_room(2 * (block * per_cand + pblock * per_perm), sizing=True):
+        if block > 1 and (block * per_cand >= pblock * per_perm or pblock <= 1):
+            block //= 2
+        elif pblock > 1:
+            pblock //= 2
+        else:
+            return 0, 0
+    return block, pblock
+
+
 def _resident_floor_maxes(
     scaled_flat: np.ndarray,
     offsets: np.ndarray,
@@ -225,22 +243,19 @@ def _resident_floor_maxes(
     # The twin narrows the codes before the upload (uint8 / uint16 below the largest joint cardinality): admission counts those bytes, not the host int32 ones (four
     # times as many: the 100000 x 10000 fit's pool of 2800 candidates was refused for 1.2 GB while its upload is 0.3 GB).
     ncand = int(offsets.shape[0]) - 1
+    host_ys = y_perms_dev is None and y_perms is not None
+    nperm = int((y_perms_dev if y_perms_dev is not None else y_perms).shape[0]) if (y_perms_dev is not None or y_perms is not None) else 0
     cap = int(_jc.max()) if _jc.size else 0
-    _y_bytes = 0 if y_perms_dev is not None or y_perms is None else narrow_code_bytes(y_perms, cap)
+    _per_perm = narrow_code_bytes(y_perms, cap) // max(1, nperm) if host_ys else 0
     _per_cand = narrow_code_bytes(scaled_flat, cap) // max(1, ncand)
-    # A pool whose codes do not fit runs in candidate blocks: the per-shuffle maximum over the pool is the maximum of the blocks' maxima (exact, any order).
-    # the halving is a search for the widest block that fits: sizing=True, so a refusal of a wider block neither starts the shared OOM cooldown (which declined every
-    # narrower probe here and sent the other stages' dispatches to the CPU) nor is answered by another site's cooldown
-    block = ncand
-    while block >= 1 and not fe_gpu_has_vram_cushion(2 * (block * _per_cand + _y_bytes), sizing=True):
-        block //= 2
+    block, pblock = _floor_blocks(ncand, nperm, _per_cand, _per_perm, fe_gpu_has_vram_cushion)
     if block < 1:
         log_throttle(
             logger,
             "permnull_order1.vram_cushion",
             logging.WARNING,
-            "order-1 maxT permutation null: no VRAM cushion for %d upload bytes of one candidate, using the CPU njit kernel",
-            _per_cand + _y_bytes,
+            "order-1 maxT permutation null: no VRAM cushion for %d upload bytes of one candidate and one shuffle, using the CPU njit kernel",
+            _per_cand + _per_perm,
         )
         return None
     try:
@@ -248,7 +263,7 @@ def _resident_floor_maxes(
 
         # y_perms_dev (device-born, no H2D) when the GPU shuffle-gen fired; else the host matrix
         # (cp.asarray uploads it once). Either way the resident floor D2Hs only the (nperm,) maxes.
-        if block >= ncand:
+        if block >= ncand and pblock >= nperm:
             return pooled_gain_floor_perms_cupy(
                 scaled_flat,
                 offsets,
@@ -261,15 +276,25 @@ def _resident_floor_maxes(
             )
         import cupy as cp
 
-        log_throttle(logger, "permnull_order1.blocks", logging.INFO, "order-1 maxT permutation null: %d candidates in blocks of %d on the device", ncand, block)
-        ys = y_perms_dev if y_perms_dev is not None else cp.asarray(_narrow_codes(y_perms, cap))  # the shuffles go up once for every block
-        best: Optional[np.ndarray] = None
-        for c0 in range(0, ncand, block):
-            c1 = min(ncand, c0 + block)
-            lo, hi = int(offsets[c0]), int(offsets[c1])
-            part = pooled_gain_floor_perms_cupy(scaled_flat[lo:hi], offsets[c0 : c1 + 1] - lo, _jc[c0:c1], _hx[c0:c1], _mm[c0:c1], float(h_y), ys, float(inv_n))
-            best = part if best is None else np.maximum(best, part)
-        return best
+        log_throttle(
+            logger, "permnull_order1.blocks", logging.INFO, "order-1 maxT permutation null: %d candidates x %d shuffles in blocks of %d x %d on the device", ncand, nperm, block, pblock
+        )
+        # a shuffle's maximum over the pool does not depend on the other shuffles, and over the pool it is the maximum of the candidate blocks' maxima: both splits are exact
+        maxes = np.empty(nperm, dtype=np.float64)  # Intentional float64: per-shuffle maxima of the corrected MI
+        for k0 in range(0, nperm, pblock):
+            k1 = min(nperm, k0 + pblock)
+            # the shuffles of this block go up once for all its candidate blocks
+            ys = y_perms_dev[k0:k1] if y_perms_dev is not None else cp.asarray(_narrow_codes(y_perms[k0:k1], cap))
+            best: Optional[np.ndarray] = None
+            for c0 in range(0, ncand, block):
+                c1 = min(ncand, c0 + block)
+                lo, hi = int(offsets[c0]), int(offsets[c1])
+                part = pooled_gain_floor_perms_cupy(scaled_flat[lo:hi], offsets[c0 : c1 + 1] - lo, _jc[c0:c1], _hx[c0:c1], _mm[c0:c1], float(h_y), ys, float(inv_n))
+                best = part if best is None else np.maximum(best, part)
+            assert best is not None
+            maxes[k0:k1] = best
+            del ys
+        return maxes
     except Exception:
         # Same zero-logging/no-circuit-breaker gap as the shuffle-gen site above.
         logger.warning(
