@@ -768,3 +768,47 @@ def finite_columns(X: Any) -> np.ndarray:
     else:
         _finite_columns_rowmajor(A, out)
     return out
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _finite_columns_rowmajor_at(base: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[j]``: every row of column ``idx[j]`` of the row-major ``base`` is finite (blocks of 64 picked columns in parallel, each walking the rows; a row's picked values share cache lines)."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    block = 64
+    for b in prange((k + block - 1) // block):
+        j0 = b * block
+        j1 = min(k, j0 + block)
+        for j in range(j0, j1):
+            out[j] = True
+        for i in range(n):
+            for j in range(j0, j1):
+                if out[j] and not np.isfinite(base[i, idx[j]]):
+                    out[j] = False
+
+
+def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
+    """``[np.isfinite(c).all() for c in columns]`` of 1-D arrays. Float columns that are views of one C-contiguous ``(n, K)`` frame matrix are checked by one row-major pass over it: a column read on its
+    own strides ``K * itemsize`` bytes per value, a cache line (and at 10000 columns a page) per element."""
+    k = len(columns)
+    out = np.empty(k, dtype=np.bool_)
+    groups: dict = {}
+    for j, c in enumerate(columns):
+        a = np.asarray(c)
+        w = _column_in_matrix(a) if a.ndim == 1 and a.dtype.kind == "f" else None
+        if w is None:
+            out[j] = finite_any_all(a)[1] if a.size else True
+        else:
+            g = groups.setdefault(id(w[0]), (w[0], [], []))
+            g[1].append(j)
+            g[2].append(w[1])
+    for base, js, idx in groups.values():
+        if len(js) < 8:
+            for j, i in zip(js, idx):
+                out[j] = finite_any_all(base[:, i])[1]
+            continue
+        res = np.empty(len(js), dtype=np.bool_)
+        with parallel_kernel_entry():
+            _finite_columns_rowmajor_at(base, np.asarray(idx, dtype=np.int64), res)
+        out[np.asarray(js, dtype=np.int64)] = res
+    return out

@@ -135,13 +135,40 @@ def _scan_columns(X: pd.DataFrame, cols: Sequence[str]) -> "list[tuple] | None":
 
     from ._adaptive_nbins import _resolve_edge_jobs
 
-    jobs = _resolve_edge_jobs(None, len(cols))
-    if jobs > 1 and len(cols) > 1:
+    clean = _clean_float32_columns(X, cols)
+
+    def _scan(j: int) -> tuple:
+        """The scan of ``cols[j]``; a float32 column the finite pass already cleared is clean without a second read."""
+        return ("clean",) if j in clean else _scan_column(X, cols[j])
+
+    jobs = _resolve_edge_jobs(None, len(cols) - len(clean))
+    if jobs > 1 and len(cols) - len(clean) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            scans = list(pool.map(lambda c: _scan_column(X, c), cols))
+            scans = list(pool.map(_scan, range(len(cols))))
     else:
-        scans = [_scan_column(X, c) for c in cols]
+        scans = [_scan(j) for j in range(len(cols))]
     return None if any(scan[0] == "unusable" for scan in scans) else scans
+
+
+def _clean_float32_columns(X: pd.DataFrame, cols: Sequence[str]) -> "set[int]":
+    """Positions in ``cols`` of the numpy float32 columns of ``X`` without a NaN or an infinity (``_scan_column`` calls them clean), found by one finite pass over the frame matrix they are views of
+    (``columns_all_finite``): read one at a time, each column of a frame built from a row-major matrix strides the whole matrix."""
+    from ._fast_host_ops import columns_all_finite
+    from ._fe_frame_ops import _pandas_column_array
+
+    picked: list = []
+    arrays: list = []
+    for j, c in enumerate(cols):
+        if c not in X.columns:
+            continue
+        arr = _pandas_column_array(X, c)
+        if type(arr) is np.ndarray and arr.dtype == np.float32 and arr.ndim == 1:
+            picked.append(j)
+            arrays.append(arr)
+    if not arrays:
+        return set()
+    ok = columns_all_finite(arrays)
+    return {j for j, f in zip(picked, ok.tolist()) if f}
 
 
 def _fold_scans(scans: "list[tuple]") -> "tuple[dict[int, np.ndarray], dict[int, np.ndarray], list[int]]":
@@ -172,9 +199,16 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
         # One sort serves the distinct count and both quantile edge sets (all three are order-invariant, and the percentile selection and the unique pass are cheap on sorted input). A column that is float32 in
         # value is sorted by the radix sort in float32 (4.4 ms against numpy's 36 ms for 500000 values) and widened after: the edges are the same numbers.
         if f32_exact[j]:
-            v = radix_sorted_f32(raw.column(j, np.float32)).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
-        else:
-            v = np.sort(raw[:, j]).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+            return _edges_of_f32(raw.column(j, np.float32))
+        v = np.sort(raw[:, j]).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+        return _edges_of_sorted(v)
+
+    def _edges_of_f32(col: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """:func:`_edges_of` of a column that is float32 in value, given as float32."""
+        return _edges_of_sorted(radix_sorted_f32(col).astype(np.float64, copy=False))  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+
+    def _edges_of_sorted(v: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a column from its sorted values."""
         if 1 + int(np.count_nonzero(v[1:] != v[:-1])) <= _LOW_CARD_CAP:
             return False, np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width
         # Both edge sets are the inner values of the same quantiles of the finite sorted column; they differ only in where the duplicates are removed (``_edges_from_quantiles`` takes the distinct values of
@@ -189,8 +223,42 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
     jobs = _resolve_edge_jobs(None, len(numeric_js))
     if jobs > 1 and len(numeric_js) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            return list(pool.map(_edges_of, numeric_js))
+            return _pooled_edge_sets(pool, raw, f32_exact, numeric_js, _edges_of, _edges_of_f32)
     return [_edges_of(j) for j in numeric_js]
+
+
+#: Bytes of one block of float32 columns copied out of the frame for the pooled edge search (the copy of the next block is made while the pool sorts the current one).
+_EDGE_BLOCK_BYTES = 64 * 1024**2
+
+
+def _pooled_edge_sets(pool: Any, raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]", edges_of: Any, edges_of_f32: Any) -> list:
+    """:func:`_column_edge_sets` on ``pool``. The float32 columns are copied in blocks into the rows of one contiguous array (``rows_of_columns``: the tiled transpose of the frame matrix the columns are
+    views of) and the pool sorts those rows: a column of a frame built from a row-major matrix strides the whole matrix, and the radix sort read it strided twice as slowly (2.4 ms against 0.1 ms of the
+    block copy and 1.0 ms of the sort, 100000 rows of a 1000-column matrix). The other columns are sorted from the frame as before."""
+    from ._fast_host_ops import rows_of_columns
+
+    f32_js = [j for j in numeric_js if f32_exact[j]]
+    other = [j for j in numeric_js if not f32_exact[j]]
+    done: dict = {}
+    futures = {j: pool.submit(edges_of, j) for j in other}
+    n = int(raw.shape[0])
+    step = max(16, _EDGE_BLOCK_BYTES // max(1, 4 * n))
+    pending: list = []
+    for b0 in range(0, len(f32_js), step):
+        chunk = f32_js[b0 : b0 + step]
+        block = rows_of_columns([raw.column(j, np.float32) for j in chunk])
+        # the futures hold their row of ``block``; the block before the previous one is released once its rows are sorted
+        pending.append([(j, pool.submit(edges_of_f32, block[r])) for r, j in enumerate(chunk)])
+        del block
+        if len(pending) > 2:
+            for j, f in pending.pop(0):
+                done[j] = f.result()
+    for group in pending:
+        for j, f in group:
+            done[j] = f.result()
+    for j, f in futures.items():
+        done[j] = f.result()
+    return [done[j] for j in numeric_js]
 
 
 def _encode_labels(y_raw: np.ndarray, max_depth: int, method: str) -> "tuple[np.ndarray, int]":
