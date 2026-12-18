@@ -57,6 +57,7 @@ from ._orthogonal_univariate_fe import (
     cached_raw_mi_baseline,
     cached_dense_finite_corr_matrix,
 )
+from ._orthogonal_univariate_fe._abs_corr_matrix import abs_corr_pairs
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -155,16 +156,11 @@ def detect_correlated_pairs(
     dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt, exact_above=corr_threshold)
     if len(dense_names) < 2 or abs_corr.size == 0:
         return []
-    p = len(dense_names)
     # one vectorised pass over the upper triangle (row-major, the order of the former double loop); ``< 1 - 1e-12`` guards against literal duplicates (corr = 1.0) where the diff is identically
     # zero, the basis_d(0) value is also a constant and would be dropped downstream
-    iu, ju = np.triu_indices(p, 1)
-    # Intentional float64: the correlation is read in double for the 1 - 1e-12 duplicate guard
-    c_tri = np.asarray(abs_corr, dtype=np.float64)[
-        iu, ju
-    ]  # Intentional float64: the correlation threshold comparison of the former loop (float(abs_corr[i, j]))
-    keep = np.isfinite(c_tri) & (c_tri >= corr_threshold) & (c_tri < 1.0 - 1e-12)
-    out: list[tuple[str, str, float]] = [(dense_names[i], dense_names[j], c) for i, j, c in zip(iu[keep].tolist(), ju[keep].tolist(), c_tri[keep].tolist())]
+    # read in blocks of rows, in double for the 1 - 1e-12 duplicate guard: the index arrays of the whole triangle and its double copy were 1.2 GB at 10000 columns
+    pi, pj, pc = abs_corr_pairs(abs_corr, corr_threshold, 1.0 - 1e-12)
+    out: list[tuple[str, str, float]] = [(dense_names[i], dense_names[j], c) for i, j, c in zip(pi.tolist(), pj.tolist(), pc.tolist())]
     out.sort(key=lambda t: t[2], reverse=True)
     if len(out) > int(max_pairs):
         out = out[: int(max_pairs)]

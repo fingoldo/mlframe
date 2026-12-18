@@ -87,11 +87,11 @@ def _raise_if_vram_insufficient(n_rows: int, k_cols: int) -> None:
 
 
 class _LazyEngMatrix:
-    """The engineered columns of a blocked build: scores were kept, the matrix was not. ``host_column(name)`` re-evaluates one winner on the device (a column's values do not depend on what else
-    is in the call: own preprocess, own recurrence) and returns it on the host."""
+    """The engineered columns of a blocked build: scores were kept, the matrix was not. ``host_column(name)`` uploads the winner's source column and re-evaluates it on the device (a column's
+    values do not depend on what else is in the call: own preprocess, own recurrence) and returns it on the host."""
 
-    def __init__(self, cp: Any, M: Any, used_bases: list, degrees: list, robust_axis: bool, meta: list, names: list) -> None:
-        self._cp, self._M, self._bases, self._degrees, self._robust = cp, M, used_bases, degrees, robust_axis
+    def __init__(self, cp: Any, sources: list, used_bases: list, degrees: list, robust_axis: bool, meta: list, names: list) -> None:
+        self._cp, self._sources, self._bases, self._degrees, self._robust = cp, sources, used_bases, degrees, robust_axis
         self._index = {nm: i for i, nm in enumerate(names)}
         self._meta = meta
 
@@ -104,47 +104,45 @@ class _LazyEngMatrix:
         from .._gpu_resident_fe import _gpu_evaluate_basis_matrix
 
         ci, b, d = self._meta[self._index[name]]
-        cand, _meta = _gpu_evaluate_basis_matrix(self._cp, self._M[:, ci : ci + 1], [b], [int(d)], robust_axis=self._robust)
+        cand, _meta = _gpu_evaluate_basis_matrix(self._cp, _upload_block(self._cp, self._sources, ci, ci + 1), [b], [int(d)], robust_axis=self._robust)
         return np.asarray(self._cp.asnumpy(cand[:, 0]))
 
 
-def _build_and_score_in_blocks(cp: Any, M: Any, used_bases: list, used_src: list, degrees: list, ra: bool, raw_mat: Any, raw_cols: list, y_gpu: Any, nbins: int, ymin: int, ncls: int, code: dict) -> tuple:
-    """``(lazy matrix, names, scores)`` of the build done over blocks of source columns: each block's candidate matrix is scored resident and dropped, so the device never holds the
-    ``rows x (columns x bases x degrees)`` matrix. Per-column MI is independent of the other columns in the call, so the scores equal the whole-matrix build's.
+def _build_and_score_in_blocks(cp: Any, sources: list, used_bases: list, used_src: list, degrees: list, ra: bool, y_gpu: Any, nbins: int, ymin: int, ncls: int, code: dict) -> tuple:
+    """``(lazy matrix, names, scores)`` of the build done over blocks of the host source columns ``sources``: each block is uploaded (the next one while this one is worked), its candidate
+    matrix is built, scored resident together with the block's raw columns (the uplift baselines), and dropped; the device never holds the whole source matrix nor the
+    ``rows x (columns x bases x degrees)`` candidate matrix. Per-column MI is independent of the other columns in the call, so the scores equal the whole-matrix build's.
     """
+    from mlframe.utils.array_shape import length_of
+
     from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_batch_cuda_resident as _plugin_mi_classif_batch_cuda_resident
 
-    from .._device_blocks import first_block, run_column_blocks
+    from .._device_blocks import first_block, run_column_blocks_ahead
     from .._gpu_resident_fe import _gpu_evaluate_basis_matrix
 
     n_used = len(used_bases)
+    crit = crit_float_dtype()
 
-    def block(lo: int, hi: int) -> "tuple[list, Any] | None":
-        """``(meta rows with global column numbers, engineered MI)`` of the source columns ``lo:hi``."""
-        eng, meta = _gpu_evaluate_basis_matrix(cp, M[:, lo:hi], used_bases[lo:hi], degrees, robust_axis=ra)
+    def block(lo: int, hi: int, blk: Any) -> "tuple[list, Any, Any] | None":
+        """``(meta rows with global column numbers, engineered MI, raw MI)`` of the uploaded source columns ``lo:hi``."""
+        eng, meta = _gpu_evaluate_basis_matrix(cp, blk, used_bases[lo:hi], degrees, robust_axis=ra)
         if eng is None:
             return None
-        mi = _plugin_mi_classif_batch_cuda_resident(eng.astype(crit_float_dtype(), copy=False), y_gpu, nbins, y_min=ymin, n_classes=ncls)
-        return [(lo + ci, b, d) for (ci, b, d) in meta], np.asarray(mi)
+        mi = np.asarray(_plugin_mi_classif_batch_cuda_resident(cp.concatenate((blk, eng.astype(crit, copy=False)), axis=1), y_gpu, nbins, y_min=ymin, n_classes=ncls))
+        return [(lo + ci, b, d) for (ci, b, d) in meta], mi[hi - lo :], mi[: hi - lo]
 
-    pieces = run_column_blocks(cp, n_used, first_block(cp, int(M.shape[0]), n_used, int(M.dtype.itemsize), len(degrees) + 4), block)
+    # a block holds its sources, the candidates (one per degree), their stacked copy with the sources for the one MI call, and scratch
+    width = first_block(cp, length_of(sources[0]), n_used, int(np.dtype(crit).itemsize), 2 * (len(degrees) + 1) + 4)
+    pieces = run_column_blocks_ahead(cp, n_used, width, lambda lo, hi: _upload_block(cp, sources, lo, hi), block)
     if any(p is None for p in pieces):
         return None, [], pd.DataFrame(columns=["engineered_col", "source_col", "baseline_mi", "engineered_mi", "uplift"])
     meta_all = [m for p in pieces for m in p[0]]
     eng_mi = np.concatenate([p[1] for p in pieces]) if pieces else np.empty(0)
-    raw_mi_map = {}
-    if raw_mat is not None:
-        raw_mi = np.concatenate(
-            run_column_blocks(
-                cp, int(raw_mat.shape[1]), first_block(cp, int(raw_mat.shape[0]), int(raw_mat.shape[1]), int(raw_mat.dtype.itemsize), 12),
-                lambda lo, hi: np.asarray(_plugin_mi_classif_batch_cuda_resident(raw_mat[:, lo:hi], y_gpu, nbins, y_min=ymin, n_classes=ncls)),
-            )
-        )
-        raw_mi_map = dict(zip(raw_cols, [float(v) for v in raw_mi]))
+    raw_mi_map = dict(zip(used_src, [float(v) for p in pieces for v in p[2]]))
     names = [f"{used_src[ci]}__{code.get(b, b)}{d}" for (ci, b, d) in meta_all]
     name_src = [used_src[ci] for (ci, _b, _d) in meta_all]
     scores = _uplift_scores_frame(names, name_src, raw_mi_map, eng_mi)
-    return _LazyEngMatrix(cp, M, used_bases, degrees, ra, meta_all, names), names, scores
+    return _LazyEngMatrix(cp, sources, used_bases, degrees, ra, meta_all, names), names, scores
 
 
 def _uplift_scores_frame(names: list, name_src: list, raw_mi_map: dict, eng_mi: Any) -> pd.DataFrame:
@@ -184,8 +182,19 @@ def _used_operand_matrix(_Mr: Any, used_idx: list, used_x: list, used_src: list,
     return M
 
 
-def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: str, y: Any, _ya: np.ndarray, degrees: Any, ra: bool, frame: Any = None) -> tuple:
-    """Opt-in GPU routing of every candidate column's basis; returns ``(gpu_routed, resident_matrix)`` (both None when routing is off, inapplicable or failed)."""
+def _upload_block(cp: Any, columns: list, lo: int, hi: int) -> Any:
+    """The host columns ``lo:hi`` as one ``(rows, hi - lo)`` device matrix in the precision-critical dtype (the values the per-column resident operands hold)."""
+    from .._fast_host_ops import stack_columns
+
+    return cp.asarray(stack_columns([np.asarray(c, dtype=crit_float_dtype()) for c in columns[lo:hi]]))
+
+
+def _gpu_route_candidate_bases(
+    cp: Any, cand_x: list, cand_cols: list, basis: str, y: Any, _ya: np.ndarray, degrees: Any, ra: bool, frame: Any = None, blocked: bool = False,
+) -> tuple:
+    """Opt-in GPU routing of every candidate column's basis; returns ``(gpu_routed, resident_matrix)`` (both None when routing is off, inapplicable or failed).
+
+    ``blocked``: the candidate matrix does not fit the device; the columns are routed block by block and no resident matrix is returned."""
     from .._fe_resident_operands import resident_operand, assemble_resident_matrix
     from . import evaluable_bases
     from .._gpu_resident_fe import fe_gpu_routing_enabled, _gpu_route_bases_batched
@@ -207,9 +216,10 @@ def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: st
                 # operands so it never crosses H2D as a whole (n, n_cand) blob: each raw column is already resident under the shared ("xbasis_op", col) role, so stacking the
                 # resident columns content-hits the cache. Column j is the raw column verbatim -> same bytes -> selection-equivalent; a name/shape mismatch or cupy fault falls
                 # back to the whole-matrix upload.
-                _Mr = assemble_resident_matrix(
-                    None, cand_cols, ("orth_Mr", tuple(cand_cols)), dtype=crit_float_dtype(), columns=cand_x, frame=frame,
-                )
+                if not blocked:
+                    _Mr = assemble_resident_matrix(
+                        None, cand_cols, ("orth_Mr", tuple(cand_cols)), dtype=crit_float_dtype(), columns=cand_x, frame=frame,
+                    )
                 # _yc is the FIT-CONSTANT routing target, re-uploaded per orth-family call (a fresh cp.asarray each time). Route through the content-keyed resident cache so it
                 # uploads ONCE per fit and every later orth call reuses the resident copy. Read-only f64 -> selection-equivalent.
                 _yc_gpu = resident_operand(_yc, "orth_route_y", dtype=crit_float_dtype())
@@ -217,17 +227,27 @@ def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: st
 
                 _bases = list(evaluable_bases())
                 _degs = tuple(degrees)
+                _n_cand = len(cand_x)
+                _per_col = len(_bases) * max(1, len(_degs)) + 4
+                if blocked:
+                    # The whole candidate matrix does not fit the device: each block of columns is uploaded (the next one while this one is routed) and dropped after routing.
+                    from .._device_blocks import run_column_blocks_ahead
+
+                    def _route_loaded(lo: int, hi: int, blk: Any) -> list:
+                        """The routed bases of the uploaded candidate columns ``lo:hi``."""
+                        return list(_gpu_route_bases_batched(cp, blk, _yc_gpu, _bases, _degs, robust_axis=ra))
+
+                    _width = first_block(cp, int(cand_x[0].size), _n_cand, int(np.dtype(crit_float_dtype()).itemsize), _per_col + 1)
+                    _gpu_routed = [b for piece in run_column_blocks_ahead(cp, _n_cand, _width, lambda lo, hi: _upload_block(cp, cand_x, lo, hi), _route_loaded) for b in piece]
+                    return _gpu_routed, None
                 assert _Mr is not None
                 _mr_res = _Mr
-                _n_cand = int(_mr_res.shape[1])
 
                 def _route_block(lo: int, hi: int) -> list:
                     """The routed bases of the candidate columns ``lo:hi`` (routing is per column, so blocks join into the one-pass answer)."""
                     return list(_gpu_route_bases_batched(cp, _mr_res[:, lo:hi], _yc_gpu, _bases, _degs, robust_axis=ra))
 
-                _gpu_routed = [
-                    b for piece in run_column_blocks(cp, _n_cand, first_block(cp, int(_mr_res.shape[0]), _n_cand, int(_mr_res.dtype.itemsize), len(_bases) * max(1, len(_degs)) + 4), _route_block) for b in piece
-                ]
+                _gpu_routed = [b for piece in run_column_blocks(cp, _n_cand, first_block(cp, int(_mr_res.shape[0]), _n_cand, int(_mr_res.dtype.itemsize), _per_col), _route_block) for b in piece]
             except Exception as e:
                 log_throttle(logger, "orth_gpu_batched_routing_failed", logging.WARNING, "GPU-resident batched basis routing failed: %s", e)
                 _gpu_routed = None
@@ -277,7 +297,7 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
     raw_cols = [c for c in cols if pd.api.types.is_numeric_dtype(X[c])]
     raw_mi_map: dict = {}
     raw_mat = None
-    if raw_cols:
+    if raw_cols and not _blocked:  # a blocked build scores each source's baseline with its block (the whole raw matrix would not fit either)
         # raw_mat is the base raw feature-column matrix, a FIT-CONSTANT re-built+re-uploaded per orth-family call over the SAME X. DEVICE-ASSEMBLE it from its per-column
         # resident operands: each raw column is already uploaded once by the basis builders, so stacking the resident columns content-hits the cache and the whole (n, k)
         # matrix never crosses H2D (vs the prior single whole-matrix upload, a distinct blob that never deduped). Column j is X[raw_cols[j]] verbatim -> same bytes ->
@@ -295,7 +315,7 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
     if not cand_x:
         return None, [], _empty
     from .._gpu_resident_fe import _gpu_evaluate_basis_matrix
-    _gpu_routed, _Mr = _gpu_route_candidate_bases(cp, cand_x, cand_cols, basis, y, _ya, degrees, ra, frame=X)
+    _gpu_routed, _Mr = _gpu_route_candidate_bases(cp, cand_x, cand_cols, basis, y, _ya, degrees, ra, frame=X, blocked=_blocked)
     used_x: list = []
     used_bases: list = []
     used_src: list = []
@@ -319,9 +339,9 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
         return None, [], _empty
     # ONE H2D of the (n, n_used) operand matrix, then ONE vectorised preprocess+Clenshaw per (basis, robust) group/degree. When GPU routing already uploaded the
     # candidate matrix, REUSE it (device slice, no second H2D) - in residency mode the operands are already on the GPU; re-uploading would be a redundant copy.
-    M = _used_operand_matrix(_Mr, used_idx, used_x, used_src, frame=X)
     if _blocked:
-        return _build_and_score_in_blocks(cp, M, used_bases, used_src, list(degrees), ra, raw_mat, raw_cols, y_gpu, nbins, _ymin, _ncls, code)
+        return _build_and_score_in_blocks(cp, used_x, used_bases, used_src, list(degrees), ra, y_gpu, nbins, _ymin, _ncls, code)
+    M = _used_operand_matrix(_Mr, used_idx, used_x, used_src, frame=X)
     eng_mat, meta = _gpu_evaluate_basis_matrix(cp, M, used_bases, list(degrees), robust_axis=ra)
     if eng_mat is None:
         return None, [], _empty

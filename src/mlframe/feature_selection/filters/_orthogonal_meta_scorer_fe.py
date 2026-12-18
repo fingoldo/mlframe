@@ -80,7 +80,7 @@ from mlframe.utils.log_throttle import log_throttle
 import importlib
 import logging
 from collections.abc import Collection
-from typing import Optional, Sequence, cast
+from typing import Any, Optional, Sequence, cast
 
 import numpy as np
 import pandas as pd
@@ -265,7 +265,7 @@ def _abs_pearson_matrix(X_num: pd.DataFrame) -> np.ndarray:
     return np.asarray(_pairwise_complete_abs_corr(q, q))
 
 
-def _shared_abs_corr(X_num: pd.DataFrame) -> Optional[np.ndarray]:
+def _shared_abs_corr(X_num: pd.DataFrame) -> Optional[Any]:
     """The ``|Pearson|`` matrix from the fit-scoped ``cached_dense_finite_corr_matrix`` (the build cluster-basis and diff-basis share, same dtype), or ``None``
     outside a fit scope, under ``MLFRAME_ORTH_SHARED_MEMO=0`` or when a value is missing (the mean-fill there is not the pairwise-complete form used here).
 
@@ -293,11 +293,10 @@ def _inter_x_max_corr(X_num: pd.DataFrame) -> float:
             corr_mat = _shared_abs_corr(X_num)
             if corr_mat is None:
                 corr_mat = _abs_pearson_matrix(X_num)
-            d = corr_mat.shape[0]
-            mask = ~np.eye(d, dtype=bool)
-            finite_off = corr_mat[mask]
-            finite_off = finite_off[np.isfinite(finite_off)]
-            inter_x_max_corr = float(np.abs(finite_off).max()) if finite_off.size else 0.0
+            from ._orthogonal_univariate_fe._abs_corr_matrix import abs_corr_offdiag_max
+
+            top = abs_corr_offdiag_max(corr_mat)  # read in blocks of rows: the off-diagonal mask and its copy were 0.9 GB at 10000 columns
+            inter_x_max_corr = 0.0 if top is None else top
         else:
             inter_x_max_corr = 0.0
     except _NUMERIC_ERRORS as exc:

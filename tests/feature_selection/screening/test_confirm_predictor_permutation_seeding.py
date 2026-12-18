@@ -187,6 +187,7 @@ def test_cpu_confirm_never_copies_the_code_matrix_and_selects_the_same(monkeypat
     copy costs more than the strided reads); with the copy turned on or off the fit confirms the same gains and selects the same columns."""
     from mlframe.feature_selection.filters import _confirm_predictor as cp
     from mlframe.feature_selection.filters.info_theory import _cmi_cuda as cc
+    from mlframe.feature_selection.filters.info_theory import shared
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     def run(forder: str):
@@ -214,12 +215,14 @@ def test_cpu_confirm_never_copies_the_code_matrix_and_selects_the_same(monkeypat
 
         monkeypatch.setattr(cp, "mi_direct", spy)
         monkeypatch.setattr(cc, "_cmi_forder_view", view_spy)
+        monkeypatch.setattr(shared, "cmi_forder_view", view_spy)  # the name the confirm imports at call time
         X, y = _multi_signal_fixture()
         est = MRMR(**_mrmr_kw(random_state=3))
         est._skip_fit_cache = True  # the second fit must not be served from the process-wide fit cache
         names = list(est.fit(X, y).get_feature_names_out())
         monkeypatch.setattr(cp, "mi_direct", real)
         monkeypatch.setattr(cc, "_cmi_forder_view", real_view)
+        monkeypatch.setattr(shared, "cmi_forder_view", real_view)
         return seen, names, made
 
     on, names_on, made_on = run("1")

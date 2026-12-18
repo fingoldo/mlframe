@@ -21,7 +21,8 @@ def _device_rows(frame: Any, names: Sequence[Any]) -> Any:
     """The ``(k, n)`` device matrix of the columns ``names`` of the pandas ``frame`` in their own dtype (stored once per fit), or ``None``."""
     if not names or not hasattr(frame, "columns") or not hasattr(frame, "iloc") or len(frame) * len(names) < _MIN_CELLS:
         return None
-    dtypes = {np.dtype(frame[c].dtype) for c in names}
+    by_name = dict(zip(frame.columns, frame.dtypes))  # the dtypes read once for the frame: frame[c] built a Series per column (10000 of them at 100000 x 10000)
+    dtypes = {np.dtype(by_name[c]) if c in by_name else np.dtype(frame[c].dtype) for c in names}
     if len(dtypes) != 1 or next(iter(dtypes)).kind not in "fiu":
         return None
     from ._fe_frame_device_store import _enabled, frame_matrix
@@ -29,6 +30,30 @@ def _device_rows(frame: Any, names: Sequence[Any]) -> Any:
     if not _enabled():
         return None
     return frame_matrix(frame, list(names), rows=True)
+
+
+def finite_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> set:
+    """The names among ``names`` whose columns are views of one C-contiguous ``(n, K)`` matrix of ``dtype`` (a frame built from a 2-D array) and hold no non-finite cell: one parallel pass
+    over each such matrix (``finite_columns``) instead of a strided pass per column. The host loop then masks only the other columns: at 100000 x 10000 it read every column a cache line
+    per element (40 KB apart) when the store declined the device route. A column of another dtype or layout is not in the set (the caller's loop decides it)."""
+    from ._fast_host_ops import _column_in_matrix, finite_columns
+    from ._fe_frame_ops import fe_column_values
+
+    target = np.dtype(dtype)
+    groups: dict = {}
+    for c in names:
+        try:
+            arr = fe_column_values(frame, c)
+        except (KeyError, ValueError, TypeError):  # best-effort: an absent or duplicated name is left to the caller's loop
+            continue
+        w = _column_in_matrix(arr) if isinstance(arr, np.ndarray) and arr.dtype == target else None
+        if w is not None:
+            groups.setdefault(id(w[0]), (w[0], []))[1].append((c, w[1]))
+    out: set = set()
+    for base, members in groups.values():
+        fin = finite_columns(base)
+        out.update(c for c, j in members if fin[j])
+    return out
 
 
 def has_inf_columns_device(frame: Any, names: Sequence[Any]) -> "np.ndarray | None":

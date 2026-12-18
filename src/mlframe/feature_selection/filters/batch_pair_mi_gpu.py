@@ -559,6 +559,31 @@ def _shared_fit_mask(pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray, 
     return fits if bool(fits.any()) and not bool(fits.all()) else None
 
 
+#: The pairs' columns are gathered when they are at most this share of the matrix's columns (a gather of most of them would copy the matrix for nothing).
+_COMPACT_MAX_SHARE = 0.25
+
+
+def _referenced_columns(
+    factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray
+) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None":
+    """``(codes, pair_a, pair_b, nbins)`` over only the columns the pairs read (gathered, the pairs renumbered, the bin counts taken), or ``None`` when they are more than
+    ``_COMPACT_MAX_SHARE`` of the columns or no device kernel is available.
+
+    A pair's MI reads its two columns only, so the result is the same. The device kernels upload the whole matrix as int32: the 100000 x 10000 fit asked for 3.74 GB to score 10 pairs
+    (refused, scored on the host); the 20 columns they read are 8 MB."""
+    if not (_CUDA_AVAIL or _CUPY_AVAIL) or np.ndim(factors_data) != 2 or int(np.size(pair_a)) == 0:
+        return None
+    used = np.unique(np.concatenate([np.asarray(pair_a, dtype=np.int64), np.asarray(pair_b, dtype=np.int64)]))
+    if used.size > _COMPACT_MAX_SHARE * int(factors_data.shape[1]):
+        return None
+    from ._fe_frame_device_store import select_columns
+
+    codes = select_columns(factors_data, used)
+    new_a = np.searchsorted(used, np.asarray(pair_a, dtype=np.int64)).astype(np.asarray(pair_a).dtype, copy=False)
+    new_b = np.searchsorted(used, np.asarray(pair_b, dtype=np.int64)).astype(np.asarray(pair_b).dtype, copy=False)
+    return codes, new_a, new_b, np.ascontiguousarray(np.asarray(nbins)[used])
+
+
 def dispatch_batch_pair_mi(
     factors_data: np.ndarray,
     pair_a: np.ndarray,
@@ -584,6 +609,9 @@ def dispatch_batch_pair_mi(
         # MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="" is the project-wide "no GPU on this run" override (see _gpu_policy.py's module docstring); it must win even over
         # an explicit force_backend="cuda"/"cupy" caller request - that is the whole point of the switch.
         return _batch_pair_mi_cols(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y), "njit"
+    compact = _referenced_columns(factors_data, pair_a, pair_b, nbins)
+    if compact is not None:
+        factors_data, pair_a, pair_b, nbins = compact
 
     if (force_backend is None or force_backend.lower() == "cuda") and _CUDA_AVAIL and _CUPY_AVAIL:
         # the all-pairs table of the FE step asks for the CUDA backend by name: the split applies to that request as well (both parts are asked for the same backend)

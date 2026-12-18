@@ -94,6 +94,21 @@ def quantile_codes_columns(X: Any, names: Sequence[Any], nbins: int) -> "dict | 
         return None
 
 
+def _uploaded_rows(cp: Any, X: Any, names: list, n: int) -> Any:
+    """The ``(len(names), n)`` single-precision rows of the columns ``names`` uploaded from the host, or ``None`` when the card has no room for them and their codes.
+
+    The frame store serves a frame only when the whole frame fits its budget: a block of 1100 columns of a 10000-column frame was declined, so the triplet
+    family coded every column on the host (a sort per column on the edge pool, 2.8% of the GPU-idle samples of the 100000 x 10000 fit)."""
+    from ._fast_host_ops import rows_of_columns
+    from ._fe_frame_ops import fe_column_values
+    from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+    if not fe_gpu_has_vram_cushion(len(names) * int(n) * (4 + 8 + 1), sizing=True):  # the rows, the int64 codes and their byte copy
+        return None
+    host = rows_of_columns([np.asarray(fe_column_values(X, c), dtype=np.float32) for c in names])
+    return cp.asarray(host)
+
+
 def _codes_on_device(X: Any, names: list, nbins: int, n: int) -> "dict | None":
     """The body of :func:`quantile_codes_columns` once the device is chosen."""
     import cupy as cp
@@ -106,6 +121,8 @@ def _codes_on_device(X: Any, names: list, nbins: int, n: int) -> "dict | None":
     from ._quantile_codes_gpu import _RADIX_MAX_RANKS, _order_statistics_f32
 
     M = frame_matrix(X, names, np.float32, rows=True)
+    if M is None:
+        M = _uploaded_rows(cp, X, names, n)
     if M is None:
         return None
     M = cp.ascontiguousarray(M)
@@ -136,7 +153,8 @@ def _codes_on_device(X: Any, names: list, nbins: int, n: int) -> "dict | None":
             table[j, : edges.size] = edges
     codes = _count_kernel(cp)(M, cp.asarray(table), cp.asarray(mode), np.int64(n), np.int32(table.shape[1]))
     del M
-    codes_h = cp.asnumpy(codes)
+    codes_h = cp.asnumpy(codes.astype(cp.int8))  # a code is below nbins <= 127: one byte a cell crosses the bus, not eight
+    del codes
     for j, c in enumerate(names):
         if c in out:
             out[c] = _quantile_codes(fe_column_values(X, c).astype(np.float32), nbins)

@@ -293,6 +293,49 @@ def _tiled_transpose_rows_njit(base, idx, dest, out):
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
+def _gather_rows_of_columns_njit(base, idx, dest, rows, out):
+    """``out[dest[j], i] = base[rows[i], idx[j]]``: the rows ``rows`` of the columns ``idx`` of the row-major ``(n, K)`` matrix as rows of ``out``, in tiles of 256 picked rows x 16 columns (one cache
+    line of a picked row of ``base`` serves 16 neighbouring columns)."""
+    m = rows.shape[0]
+    k = idx.shape[0]
+    for bt in prange((m + 255) // 256):
+        r0 = bt * 256
+        r1 = min(m, r0 + 256)
+        for j0 in range(0, k, 16):
+            for j in range(j0, min(k, j0 + 16)):
+                c = idx[j]
+                d = dest[j]
+                for i in range(r0, r1):
+                    out[d, i] = base[rows[i], c]
+
+
+def rows_of_columns_at(columns: "list[np.ndarray]", rows: np.ndarray, dtype: Any) -> np.ndarray:
+    """``np.stack([np.asarray(c, dtype=dtype)[rows] for c in columns])``: the rows ``rows`` of the equal-length 1-D ``columns`` as the rows of one C-contiguous ``(k, len(rows))`` array of ``dtype``.
+
+    Columns that are views of one C-contiguous ``(n, K)`` frame matrix of ``dtype`` (a frame built from a 2-D array) are read a picked row at a time across 16 neighbouring columns; gathering each strided
+    column on its own touched a cache line per element (the 30000 rows of each of 10000 columns, 40 KB apart, in the pre-screen of a 100000 x 10000 fit). The other columns are cast and gathered one
+    by one. Same values as the stack."""
+    dt = np.dtype(dtype)
+    pick = np.ascontiguousarray(rows, dtype=np.int64)
+    out = np.empty((len(columns), pick.shape[0]), dtype=dt)
+    groups: dict = {}
+    for j, c in enumerate(columns):
+        arr = np.asarray(c)
+        w = _column_in_matrix(arr) if arr.dtype == dt and arr.ndim == 1 else None
+        if w is None:
+            out[j] = np.asarray(arr, dtype=dt)[pick]
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))[1].append(j)
+            groups[id(w[0])][2].append(w[1])
+    for base, dest, idx in groups.values():
+        if pick.size and (int(pick.min()) < 0 or int(pick.max()) >= base.shape[0]):
+            raise IndexError(f"row index out of range for {base.shape[0]} rows")
+        with parallel_kernel_entry():
+            _gather_rows_of_columns_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), pick, out)
+    return out
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
 def _tiled_transpose_njit(base, idx, out):
     """``out[j, i] = base[i, idx[j]]``: the columns ``idx`` of the row-major ``(n, K)`` matrix as contiguous rows, copied in tiles of 2048 rows x 16 columns so each cache line is used by the neighbouring columns."""
     n = base.shape[0]

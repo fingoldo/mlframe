@@ -64,7 +64,6 @@
   "src/mlframe/feature_selection/filters/_gpu_resident_basis.py::_gpu_evaluate_basis_matrix",
   "src/mlframe/feature_selection/filters/_gpu_resident_basis.py::_gpu_route_bases_batched",
   "src/mlframe/feature_selection/filters/_gpu_resident_extval.py::_candidate_matrix",
-  "src/mlframe/feature_selection/filters/_gpu_resident_materialise.py::gpu_materialise_discretize_codes_host",
   "src/mlframe/feature_selection/filters/_gpu_resident_operand_build.py::_batched_unary_prepass",
   "src/mlframe/feature_selection/filters/_gpu_resident_operand_build.py::_build_resident_operand_table_part1",
   "src/mlframe/feature_selection/filters/_gpu_resident_operand_build.py::build_resident_operand_table",

@@ -33,6 +33,8 @@ __all__ = [
 # held-out-scale-selected in ``_wavelet_basis_fe`` and emitted here so the extra-basis path (``fe_hybrid_orth_enable`` / ``extra_bases``) can route them through
 # the same MI-uplift gate. The standalone default-on stage (``fe_wavelet_enable``) reuses the same generator + recipe builder.
 _EXTRA_BASIS_KINDS = ("spline", "fourier", "wavelet")
+RANK_BY_RELEVANCE: Any = object()
+"""Default of ``generate_extra_basis_features(adaptive_allowed=...)``: the columns allowed the adaptive detector are ranked from ``max_adaptive_cols`` in the call."""
 
 from ._orth_extra_basis_fe import (
     _ADAPTIVE_FE_RAW_USABILITY_CAP,
@@ -161,6 +163,7 @@ def generate_extra_basis_features(
     fourier_chirp_min_val_corr: float = 0.15,
     max_adaptive_cols: Optional[int] = None,
     deferred_legs: Any = None,
+    adaptive_allowed: Any = RANK_BY_RELEVANCE,
 ) -> tuple[pd.DataFrame, dict]:
     """Emit the requested extra-basis columns per source column plus the fit metadata needed to build recipes; the full documentation is attached by ``set_doc``."""
     extra_bases = tuple(b for b in extra_bases if b in _EXTRA_BASIS_KINDS)
@@ -180,7 +183,8 @@ def generate_extra_basis_features(
     _chirp_f_grid = tuple(0.5 * k for k in range(1, 49))  # 0.5 .. 24.0
     from .._fe_deadline import fe_deadline_passed
 
-    _adaptive_allowed = _adaptive_cols_by_relevance(X, cols, _y_adapt, max_adaptive_cols)
+    # a caller that scans the columns in blocks ranks them once over the whole list and passes the set (None: no restriction)
+    _adaptive_allowed = _adaptive_cols_by_relevance(X, cols, _y_adapt, max_adaptive_cols) if adaptive_allowed is RANK_BY_RELEVANCE else adaptive_allowed
     _axis_fits, _axis_rng = _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers)
     _gate_cache, _pre_freqs = _prefetch_adaptive_fourier(
         X,
@@ -756,43 +760,44 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     else:
         _Xd, _yd = X, y
     raw_X = _Xd[[c for c in (cols or _Xd.columns) if c in _Xd.columns and pd.api.types.is_numeric_dtype(_Xd[c])]]
-    # The legs are scored device-born from their metadata, so the Fourier legs built on the device stay there and only the appended winners come back.
-    from ._extra_basis_legs_batch import DeferredLegs
-
-    deferred = DeferredLegs() if _legs_scored_on_device(raw_X) else None  # a local: its device blocks go when this call returns
-    # DECISION (adaptive-frequency detection + MI ranking) on the (subsampled) fit frame.
-    engineered, meta = generate_extra_basis_features(
-        _Xd,
-        cols=cols,
+    _gen_kwargs: dict[str, Any] = dict(
         extra_bases=extra_bases,
         fourier_freqs=fourier_freqs,
         fourier_powers=fourier_powers,
         spline_knots=spline_knots,
-        y=_yd,
         fourier_adaptive=fourier_adaptive,
         fourier_adaptive_min_val_corr=fourier_adaptive_min_val_corr,
         fourier_chirp=fourier_chirp,
         fourier_chirp_min_val_corr=fourier_chirp_min_val_corr,
         max_adaptive_cols=max_adaptive_cols,
-        deferred_legs=deferred,
     )
-    if engineered.empty:
-        empty_scores = pd.DataFrame(
-            columns=[
-                "engineered_col",
-                "source_col",
-                "baseline_mi",
-                "engineered_mi",
-                "uplift",
-            ]
-        )
-        return X, empty_scores, []
-    from . import score_features_by_mi_uplift
+    from . import _orth_extra_basis_stream as _stream
 
-    # Pass the per-column fit ``meta`` so the ENGINEERED extra-basis matrix is rebuilt DEVICE-BORN from the
-    # resident raw operands (SF1c :311 collapse) instead of the host matrix uploading; None-safe host fallback.
-    fill_deferred = None if deferred is None else (lambda: deferred.fill(engineered))
-    scores = score_features_by_mi_uplift(raw_X, engineered, _yd, nbins=nbins, meta=meta, fill_deferred=fill_deferred)
+    # legs of every source column at once past half the free memory: the decision runs in blocks of source columns and keeps the scores (the 100000 x 10000 fit ran out of RAM here)
+    _block_cols = _stream.stream_block_cols(len(_Xd), raw_X.shape[1])
+    deferred = None
+    _allowed: Any = None
+    engineered: Optional[pd.DataFrame] = None
+    if _block_cols is not None:
+        scores, meta, _emitted, _allowed = _stream.decide_in_column_blocks(_Xd, _yd, raw_X, cols, _block_cols, nbins=nbins, gen_kwargs=_gen_kwargs)
+    else:
+        # The legs are scored device-born from their metadata, so the Fourier legs built on the device stay there and only the appended winners come back.
+        from ._extra_basis_legs_batch import DeferredLegs
+
+        deferred = DeferredLegs() if _legs_scored_on_device(raw_X) else None  # a local: its device blocks go when this call returns
+        # DECISION (adaptive-frequency detection + MI ranking) on the (subsampled) fit frame.
+        engineered, meta = generate_extra_basis_features(_Xd, cols=cols, y=_yd, deferred_legs=deferred, **_gen_kwargs)
+        if engineered.empty:
+            return X, pd.DataFrame(columns=["engineered_col", "source_col", "baseline_mi", "engineered_mi", "uplift"]), []
+        from . import score_features_by_mi_uplift
+
+        # Pass the per-column fit ``meta`` so the ENGINEERED extra-basis matrix is rebuilt DEVICE-BORN from the
+        # resident raw operands (SF1c :311 collapse) instead of the host matrix uploading; None-safe host fallback.
+        fill_deferred = None if deferred is None else (lambda: deferred.fill(engineered))
+        scores = score_features_by_mi_uplift(raw_X, engineered, _yd, nbins=nbins, meta=meta, fill_deferred=fill_deferred)
+        _emitted = set(engineered.columns)
+    if scores.empty:
+        return X, scores, []
     from . import _target_entropy_nats, hybrid_abs_mi_floor
 
     abs_floor = hybrid_abs_mi_floor(scores, min_abs_mi_frac, _target_entropy_nats(_yd))
@@ -807,7 +812,7 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     _adaptive_names = [nm for nm, m in meta.items() if m.get("basis") == "fourier" and m.get("adaptive", False)]
     _keep_set = set(keep)
     for nm in _adaptive_names:
-        if nm not in _keep_set and nm in engineered.columns:
+        if nm not in _keep_set and nm in _emitted:
             keep.append(nm)
             _keep_set.add(nm)
     recipes = []
@@ -833,9 +838,13 @@ def hybrid_orth_extra_basis_fe_with_recipes(
             pd.concat([X, fe_frame_from_columns(_full_cols, X.index)], axis=1) if _full_cols else X.copy(deep=False)
         )  # the replayed columns are full length: no consolidation copy
     else:
-        if deferred is not None:
-            deferred.fill(engineered, keep)
-        X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X.copy(deep=False)
+        if engineered is None:
+            _winners = _stream.winner_legs(_Xd, _yd, keep, scores, _allowed, _gen_kwargs) if keep else None
+        else:
+            if deferred is not None:
+                deferred.fill(engineered, keep)
+            _winners = engineered[keep] if keep else None
+        X_aug = pd.concat([X, _winners], axis=1) if _winners is not None else X.copy(deep=False)
     return X_aug, scores, recipes
 
 

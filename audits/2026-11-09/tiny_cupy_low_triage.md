@@ -2,7 +2,7 @@
 
 The detector's `low` hits in the current source, one row per function; the same dispositions as the high table (FALSE POSITIVE, FALLBACK, REAL, LEGACY).
 
-Rows: 71.
+Rows: 70.
 
 | file | function | line(s) | disposition |
 |---|---|---|---|
@@ -28,7 +28,6 @@ Rows: 71.
 | feature_selection/filters/_fe_probe_ridge_twin_gpu.py | fit_ridge_closed_form_dev | - | FALSE POSITIVE: a blocked loop over row blocks accumulating the normal equations, one fused launch set per block |
 | feature_selection/filters/_feature_engineering_pairs/_pairs_analytic_gpu.py | resident_observed_mi_and_bins | 342 | FALSE POSITIVE: a blocked loop (`for start in range(0, k_total, step)`), each trip one batched operation over its block |
 | feature_selection/filters/_feature_engineering_pairs/_pairs_score_steps.py | _batched_abs_corr | 181 | FALSE POSITIVE: a blocked loop (`for lo in range(0, len(buf_cols), _ABS_CORR_BLOCK)`), each trip one batched correlation over its block |
-| feature_selection/filters/_gpu_resident_materialise.py | gpu_materialise_discretize_codes_host | 698 | FALSE POSITIVE: a blocked loop (`for start in range(0, K, k_chunk)`), each trip one batched operation over its block |
 | feature_selection/filters/_gpu_resident_select.py | radix_quantiles_grouped | 434 | FALSE POSITIVE: a blocked loop (`for s in range(0, int(fr.size), int(group))`), each trip one batched operation over its block |
 | feature_selection/filters/_gpu_resident_select_kernels.py | upload_to_cm | 444 | FALSE POSITIVE: a blocked loop (`for r0 in range(0, n, rows)`), each trip one batched operation over its block (the upload of a 64 MB row chunk and one tiled transpose of it); it only runs when the block is wider than one chunk |
 | feature_selection/filters/_grouped_quantile_fe.py | _prebinned_codes | 690 | FALSE POSITIVE: a blocked loop (`for i in range(0, len(keep), step)`), each trip one batched operation over its block |

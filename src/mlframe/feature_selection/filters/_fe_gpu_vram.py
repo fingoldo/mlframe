@@ -226,11 +226,11 @@ def register_pressure_release(name: str, release: "Callable[[int], int]") -> Non
         _PRESSURE_RELEASERS[name] = release
 
 
-_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) has asked this process to keep above the cushion
+_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) was granted above the cushion in this process
 
 
 def peak_request_bytes() -> int:
-    """The largest amount a dispatch has asked for above the cushion so far: the headroom a cache should leave for the next one."""
+    """The largest amount a dispatch was granted above the cushion so far: the headroom a cache should leave for the next one."""
     return _PEAK_REQUEST[0]
 
 
@@ -293,10 +293,20 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     ``sizing=True``: the caller is only searching for the largest batch that fits (it asks again with a smaller one on ``False``). A refusal then is an answer, not a failure: no warning, no shared
     OOM cooldown (which would send the other stages' real dispatches to the CPU), and another site's cooldown does not make the answer ``False``.
 
-    Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``)."""
-    caller_supplied_probe = free_b is not None and total_b is not None
-    if not sizing and bytes_needed > _PEAK_REQUEST[0]:
+    Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``).
+
+    A dispatch that is granted (not a sizing probe) raises ``peak_request_bytes`` to its size: the headroom the resident caches leave. A refused one runs on the host and
+    keeps no room on the card (every refused 1.2 GB admission of the 100000 x 10000 fit used to stay the caches' reserve for the rest of the process, and they placed
+    nothing); a permissive answer without cupy measured nothing."""
+    ok, measured = _cushion_decision(int(bytes_needed), free_b, total_b, sizing)
+    if ok and measured and not sizing and bytes_needed > _PEAK_REQUEST[0]:
         _PEAK_REQUEST[0] = int(bytes_needed)
+    return ok
+
+
+def _cushion_decision(bytes_needed: int, free_b: "int | None", total_b: "int | None", sizing: bool) -> "tuple[bool, bool]":
+    """``(answer, measured)`` of :func:`fe_gpu_has_vram_cushion`: ``measured`` is False when no free memory figure decided it (no cupy, a cooldown, a failed probe)."""
+    caller_supplied_probe = free_b is not None and total_b is not None
     if not caller_supplied_probe:
         # GPU11-13 circuit breaker: skip the probe ENTIRELY while another call site's recent OOM/refusal is still within its cooldown - the pool cannot usefully recover
         # faster than that window, so a fresh memGetInfo here would almost certainly repeat the same decline at the same (non-trivial) per-attempt cost.
@@ -308,12 +318,12 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
                 "fe_gpu_has_vram_cushion: declining without probing - another call site noted a GPU "
                 "OOM/refusal within the last %.1fs cooldown.", _OOM_COOLDOWN_S,
             )
-            return False
+            return False, False
         try:
             import cupy as cp
         except ImportError as _exc:  # - no cupy: non-GPU host, stay permissive (caller's other gates decide)
             logger.debug("fe_gpu_has_vram_cushion fell back to its default after %s", type(_exc).__name__)
-            return True
+            return True, False
         # Lazily cap our own pool so even the first cushion probe benefits from headroom.
         ensure_fe_gpu_pool_limit()
         try:
@@ -333,14 +343,14 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
                 exc,
             )
             note_gpu_oom()
-            return False
+            return False, False
     else:
         # Caller already probed; still ensure the pool cap is installed (idempotent, no extra memGetInfo).
         ensure_fe_gpu_pool_limit()
     assert free_b is not None and total_b is not None  # guaranteed by the two branches above
     cushion_b = _cushion_bytes(total_b)
     if int(free_b) >= with_margin(bytes_needed) + cushion_b:
-        return True
+        return True, True
     # The caller supplied its OWN probe (already did its own memGetInfo, possibly for a different
     # purpose -- see the docstring's redundant-probe-avoidance rationale). Honor that value exactly:
     # the caller owns the decision to probe or not, and this function must be a pure function of the inputs it was given, not silently do a competing live re-probe
@@ -352,13 +362,13 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         pool_free = _own_pool_free_bytes()
         if pool_free > 0 and (int(free_b) + pool_free) >= with_margin(bytes_needed) + cushion_b:
             _release_own_pool()
-            return True
+            return True, True
         if not sizing:
             gained = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
             if gained > 0 and (int(free_b) + pool_free + gained) >= with_margin(bytes_needed) + cushion_b:
-                return True
+                return True, True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
-        return False
+        return False, True
     # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the pool can hold most of the card in internally-FREE blocks
     # (instantly reusable by the next cupy alloc, invisible to memGetInfo). Observed live (wellbore 100k): free=0.52GB of 4GB with the pool holding the rest, causing
     # a 0.16GB batch_pair_mi upload to be REJECTED and the whole batched pair-MI to fall off the full-resident path. Before declining, release the pool's free blocks
@@ -379,10 +389,10 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     except Exception as exc:
         logger.warning("fe_gpu_has_vram_cushion: pool free_all_blocks/re-probe failed (%s); declining", exc)
         note_gpu_oom()
-        return False
+        return False, False
     if not ok and not sizing:
         _warn_cushion_refused(free_b2, bytes_needed, total_b2)
-    return ok
+    return ok, True
 
 
 def ensure_fe_gpu_pool_limit() -> bool:

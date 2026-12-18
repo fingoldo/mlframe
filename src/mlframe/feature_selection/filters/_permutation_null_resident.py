@@ -68,6 +68,15 @@ def _narrow_codes(codes: Any, cap: int) -> Any:
     return codes
 
 
+def narrow_code_bytes(codes: Any, cap: int) -> int:
+    """Device bytes of ``codes`` once :func:`_narrow_codes` has narrowed them (what an admission must count: the host int32 codes of a 10000-column pool are four times their uint8 upload)."""
+    a = np.asarray(codes) if isinstance(codes, np.ndarray) else codes
+    item = int(a.dtype.itemsize)
+    if isinstance(a, np.ndarray) and a.dtype.kind in "iu" and cap > 0:
+        item = min(item, 1 if cap <= 256 else 2 if cap <= 65536 else item)
+    return int(a.size) * item
+
+
 _MI_MAX_KERNEL: Any = None
 
 

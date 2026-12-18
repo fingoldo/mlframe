@@ -665,6 +665,13 @@ def _mi_direct_try_gpu(
                 base_seed=base_seed,
             )
         except Exception as _exc:
+            from ._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                # a short pool or card leaves the context intact: this call runs on the CPU and the next one tries the card again
+                release_after_oom()
+                log_throttle(logger, "mi_direct.oom", logging.WARNING, "mi_direct: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+                return None
             # Promoted DEBUG -> WARNING + trips the circuit breaker: a launch fault poisons the CUDA context (see the breaker's module-level docstring), so silently retrying
             # at DEBUG on every future call was both invisible in a normal INFO-level log AND wasted a repeated failed launch. First fault routes every subsequent mi_direct
             # call straight to CPU for the rest of the process; only the FIRST fault is logged at WARNING to avoid spamming on every later call.

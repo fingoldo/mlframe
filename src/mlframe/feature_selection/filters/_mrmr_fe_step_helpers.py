@@ -407,7 +407,14 @@ def _pair_maxt_floor_cupy_twin(self, floor, data, nbins, classes_y, freqs_y, pai
                 mm_bias=_bias_vec,
                 random_seed=getattr(self, "random_seed", None),
             )
-    except Exception:
+    except Exception as exc:
+        from ._oom_retry import is_device_oom, release_after_oom
+
+        if is_device_oom(exc):
+            # a short pool or card leaves the context intact: this call takes the exact CPU floor below and the next one tries the card again
+            release_after_oom()
+            logger.warning("MRMR FE: resident-GPU order-2 maxT floor ran short of device memory (%s); this call uses the CPU njit floor, the GPU path stays armed", exc)
+            return None
         # A silent bare fallback here made a ~1h CPU floor invisible (the resident cupy path faults on WDDM-TDR / cudaErrorLaunchFailure on a 4 GB GTX 1050 Ti). WARN once
         # and TRIP the process circuit breaker so every later pair-maxT floor skips the poisoned GPU context immediately and goes straight to the exact CPU njit floor
         # below (no futile per-call re-fault).

@@ -117,6 +117,16 @@ def _host_codes_for_upload(factors_data: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.int32)
 
 
+def _narrow_on_device(cp: Any, host: np.ndarray) -> Any:
+    """Upload ``host`` and return it at its own integer width (a narrower matrix kept in the resident cache while the card has room, as :func:`_widen_on_device` does): the
+    resident copy of the whole code matrix the batched CMI gathers its candidates from, widened to the kernels' int32 one gathered block at a time."""
+    if host.dtype.itemsize < 4 and host.ndim == 2:
+        from .._fe_resident_operands import resident_if_room
+
+        return resident_if_room(host, "code_matrix", low_value=True)
+    return cp.asarray(host)
+
+
 def _widen_on_device(cp: Any, host: np.ndarray) -> Any:
     """Upload ``host`` and return it as the int32 device matrix the kernels read; a narrower matrix is kept in the resident cache as it is while the card has plenty of room, so another consumer of the same codes does not upload it again."""
     if host.dtype.itemsize < 4 and host.ndim == 2:
@@ -151,7 +161,8 @@ def _assert_codes_in_range_2d_per_column(host2d: np.ndarray, factors_nbins: np.n
 
 
 def _resident_factors_device(factors_data: np.ndarray, factors_nbins: np.ndarray) -> Any:
-    """Return the WHOLE ``factors_data`` matrix resident on-device as int32, uploaded ONCE per fit.
+    """Return the WHOLE ``factors_data`` matrix resident on-device at its own integer width (int8 / int16 / int32), uploaded ONCE per fit; the caller widens the candidate block it
+    gathers to the kernels' int32 (an int32 copy of the whole matrix was 1.2 GB at 30000 x 10049 and, beside the gathered block, left the batched CMI no room on a 4 GB card).
 
     Keyed on ``id(factors_data)`` with a weakref identity guard - mirrors ``_cmi_forder_view`` a few dozen lines above (the SAME object, already trusted with an
     id-only guard in this exact file): a recycled id (allocator reuse after the original ``factors_data`` is GC'd) fails the ``ref() is factors_data`` check and
@@ -165,7 +176,7 @@ def _resident_factors_device(factors_data: np.ndarray, factors_nbins: np.ndarray
     if not _xc_resident_enabled():
         host = _host_codes_for_upload(factors_data)
         _assert_codes_in_range_2d_per_column(host, factors_nbins)
-        return _widen_on_device(cp, host)
+        return _narrow_on_device(cp, host)
 
     # Cache-hit fast path never touches the host array at all (no ascontiguousarray/dtype check on the hot loop) - the identity key alone decides the hit, matching
     # the "gather on-device, never re-touch the host" goal this cache exists for.
@@ -180,7 +191,7 @@ def _resident_factors_device(factors_data: np.ndarray, factors_nbins: np.ndarray
             del _FACTORS_DEVICE_CACHE[k]
         host = _host_codes_for_upload(factors_data)
         _assert_codes_in_range_2d_per_column(host, factors_nbins)
-        dev = _widen_on_device(cp, host)
+        dev = _narrow_on_device(cp, host)
         _FACTORS_DEVICE_CACHE[key] = (weakref.ref(factors_data), dev)
         if len(_FACTORS_DEVICE_CACHE) > _FACTORS_DEVICE_MAX_ENTRIES:
             _FACTORS_DEVICE_CACHE.popitem(last=False)  # evict ONLY the coldest entry, never the whole table

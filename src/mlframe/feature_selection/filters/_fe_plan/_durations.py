@@ -118,6 +118,56 @@ class StageDurationStore:
             self._entries[k] = e
             self._save()
 
+    def record_ram(self, stage: str, kind: str, frames: float, rows: int, cols: int, *, alone: bool) -> None:
+        """Fold the measured host-memory peak of one run of ``stage`` on ``kind`` (``frames``: the drop of the free RAM from its start to its lowest point, in frames of ``rows x cols`` single
+        values) into the entry the wall of that run went to.
+
+        A run that had the host to itself raises the figure at once and lowers it by the average (a peak that grows is believed, a smaller one only slowly); a run beside other stages sees their
+        memory too, and their frees, so it only seeds a stage that has no figure yet."""
+        self._record_figure("ram_frames", stage, kind, frames, rows, cols, alone=alone)
+
+    def ram_frames(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured host-memory peak of ``stage`` on ``kind`` in frames of ``rows x cols`` single values (the entry of the shape class, else the nearest one), or ``None`` when none was measured."""
+        return self._figure("ram_frames", stage, kind, rows, cols)
+
+    def record_busy(self, stage: str, kind: str, share: float, rows: int, cols: int, *, alone: bool) -> None:
+        """Fold the measured busy share of the card in one run of ``stage`` on ``kind`` (the mean, over the run, of the card's busy fraction) into the entry the wall of that run went to.
+
+        The rule of :meth:`record_ram`: a run alone sets the figure (a larger share at once, a smaller one by the average); a run beside other stages reads their kernels too, so it only seeds a
+        stage without a figure. That seed over-states the share, so the next plan runs the stage apart and measures it alone."""
+        self._record_figure("busy", stage, kind, min(1.0, share), rows, cols, alone=alone)
+
+    def busy_share(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured busy share of the card in a run of ``stage`` on ``kind`` (the entry of the shape class, else the nearest one), or ``None`` when none was measured."""
+        return self._figure("busy", stage, kind, rows, cols)
+
+    def _record_figure(self, field: str, stage: str, kind: str, value: float, rows: int, cols: int, *, alone: bool) -> None:
+        """Fold a measured ``value`` of ``field`` into the entry of the run's wall (see :meth:`record_ram`)."""
+        if not (value >= 0.0) or math.isinf(value):
+            return
+        with self._lock:
+            e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
+            if e is None:
+                return  # the wall of the run is recorded first; without it there is no entry to hold the figure
+            old = e.get(field)
+            if old is None:
+                e[field] = float(value)
+            elif alone:
+                e[field] = float(value) if value > float(old) else (1.0 - self.alpha) * float(old) + self.alpha * float(value)
+            else:
+                return
+            self._save()
+
+    def _figure(self, field: str, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured ``field`` of ``stage`` on ``kind``: the entry of the shape class, else the nearest one that holds it, else ``None``."""
+        with self._lock:
+            e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
+            if e is None or field not in e:
+                e = self._nearest_locked(stage, kind, rows, cols)
+        if e is None or field not in e:
+            return None
+        return float(e[field])
+
     def estimate(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
         """The average wall per cell of ``stage`` on ``kind`` times the cells of ``rows x cols``, or ``None`` when nothing was recorded."""
         with self._lock:
@@ -210,4 +260,17 @@ def stage_seconds(
     return float(reference_s) * float(max(1, int(rows))) * float(max(1, int(cols))) / REFERENCE_CELLS, "reference"
 
 
-__all__ = ["StageDurationStore", "get_store", "ktc_prior", "set_store", "stage_seconds"]
+#: The measured peak is sampled every ``RAM_SAMPLE_S`` seconds (``_fe_stage_ram_watch``): a spike between two samples is missed, so the plan holds this much more than the measured figure.
+RAM_MARGIN = 1.25
+
+
+def stage_ram_frames(stage: str, kind: str, rows: int, cols: int, prior_frames: float, *, store: Optional[StageDurationStore] = None) -> "tuple[float, str]":
+    """The frames of host RAM ``stage`` on ``kind`` is planned to hold and their source: the measured peak with ``RAM_MARGIN`` (``"store"``), else ``prior_frames`` (``"prior"``)."""
+    s = store if store is not None else get_store()
+    got = s.ram_frames(stage, kind, rows, cols)
+    if got is not None:
+        return got * RAM_MARGIN, "store"
+    return float(prior_frames), "prior"
+
+
+__all__ = ["RAM_MARGIN", "StageDurationStore", "get_store", "ktc_prior", "set_store", "stage_ram_frames", "stage_seconds"]

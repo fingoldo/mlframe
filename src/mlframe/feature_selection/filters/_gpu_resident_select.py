@@ -403,14 +403,35 @@ def radix_order_statistics(cand_gpu: Any, ranks: Any, *, data_is_cm: bool = Fals
     return osv[cp.asarray([row[int(r)] for r in np.asarray(ranks, dtype=np.int64)], dtype=cp.int64)]
 
 
+_MEDIAN_BLOCK_BYTES = 256 << 20
+"""Bytes of the columns of a row-major matrix one radix median pass copies (a contiguous slice and its column-major transpose, each this size at most)."""
+
+
 def radix_column_medians(cand_gpu: Any) -> "Any":
     """``cp.median`` of every column of the finite ``(n, K)`` matrix, in its dtype: the two middle order statistics from the radix select and their mean as
-    ``cp.median`` forms it (``(a + b) / 2`` in the input dtype). ``None`` when the select does not apply."""
-    n = int(cand_gpu.shape[0])
-    st = radix_order_statistics(cand_gpu, [(n - 1) // 2, n // 2])
-    if st is None:
-        return None
-    return (st[0] + st[1]) / cand_gpu.dtype.type(2)
+    ``cp.median`` forms it (``(a + b) / 2`` in the input dtype). ``None`` when the select does not apply.
+
+    The select reads one row per column, so a row-major matrix is transposed for it; that is done a block of columns at a time (at most ``_MEDIAN_BLOCK_BYTES`` and what the pool
+    can hand out), where the whole transposed copy sat beside the matrix (1 GB at 100000 x 2500 in the conditional gate, the peak of the 100000 x 10000 fit). A column's
+    order statistics do not depend on the other columns, so the medians are the same."""
+    import cupy as cp
+
+    from ._fe_gpu_vram import pool_column_block
+
+    n, k = int(cand_gpu.shape[0]), int(cand_gpu.shape[1])
+    ranks = [(n - 1) // 2, n // 2]
+    item = int(cand_gpu.dtype.itemsize)
+    block = pool_column_block(
+        cp, n, bytes_per_column_row=2 * item, min_block=1, fallback=k, what="radix_column_medians", max_block=max(1, _MEDIAN_BLOCK_BYTES // max(1, n * item))
+    )
+    parts = []
+    for j0 in range(0, k, block):
+        st = radix_order_statistics(cand_gpu if block >= k else cand_gpu[:, j0 : j0 + block], ranks)
+        if st is None:
+            return None
+        parts.append((st[0] + st[1]) / cand_gpu.dtype.type(2))
+        del st
+    return parts[0] if len(parts) == 1 else cp.concatenate(parts)
 
 
 def radix_quantiles_grouped(cand_gpu: Any, q_fracs: Any, group: int = 16) -> "Any":

@@ -570,10 +570,17 @@ def ksg_mi_dispatch(x: np.ndarray, y: np.ndarray, *, k: int = 5, estimator: str 
         except ImportError as _imp:
             log_throttle(logger, "_ksg.dispatch_no_cupy", logging.WARNING, "ksg_mi_dispatch: cupy unavailable (%s); CPU mixed-KSG", _imp)
         except Exception as _exc:
-            # A real runtime/driver fault (CUDA OOM, context corruption) rather than "cupy absent" - trip the circuit breaker so every subsequent call in this process goes
-            # straight to CPU instead of re-attempting the same doomed launch, and fall back to CPU for THIS call too.
-            _KSG_GPU_FAILED = True
-            logger.warning("ksg_mi_dispatch: GPU path failed (%s: %s); circuit breaker tripped -> CPU for the rest of the process", type(_exc).__name__, _exc)
+            from ._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                release_after_oom()
+                # a short pool or card leaves the context intact: this call runs on the CPU and the next one tries the card again (a concurrent stage may hold the memory now)
+                log_throttle(logger, "_ksg.dispatch_oom", logging.WARNING, "ksg_mi_dispatch: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+            else:
+                # A runtime/driver fault (context corruption) rather than "cupy absent" or a short card - trip the circuit breaker so every subsequent call in this process goes
+                # straight to CPU instead of re-attempting the same doomed launch, and fall back to CPU for THIS call too.
+                _KSG_GPU_FAILED = True
+                logger.warning("ksg_mi_dispatch: GPU path failed (%s: %s); circuit breaker tripped -> CPU for the rest of the process", type(_exc).__name__, _exc)
     if estimator == "mixed_ksg":
         return mixed_ksg_mi(x, y, k=k)
     if estimator == "ksg_lnc":

@@ -131,6 +131,17 @@ def innermost(frame):
     return "(outside mlframe)"
 
 
+def mlframe_chain(frame, depth: int = 4) -> str:
+    """The innermost ``depth`` mlframe frames of a stack as ``file:function:line`` joined by ``<`` (the innermost first): which caller a copy belongs to."""
+    out: list = []
+    while frame is not None and len(out) < depth:
+        fn = frame.f_code.co_filename.replace("\\", "/")
+        if "/mlframe/" in fn and "rss_scale_fit" not in fn:
+            out.append(f"{fn.split('/')[-1]}:{frame.f_code.co_name}:{frame.f_lineno}")
+        frame = frame.f_back
+    return " < ".join(out) if out else "(outside mlframe)"
+
+
 def _stack_snapshot() -> "tuple[str, list[str]]":
     """Where the main thread is and where the other threads are, without keeping any stack frame alive afterwards.
 
@@ -144,12 +155,13 @@ def _stack_snapshot() -> "tuple[str, list[str]]":
     for tid, fr in frames.items():
         if tid == main_id:
             continue
-        where = innermost(fr)
+        where = mlframe_chain(fr) if _CHAIN_DEPTH > 1 else innermost(fr).split("/")[-1]
         if where != "(outside mlframe)" and "threading" not in where:
-            others.append(where.split("/")[-1])
+            others.append(where)
     return main_where, others
 
 
+_CHAIN_DEPTH = int(os.environ.get("RSS_THREAD_CHAIN_DEPTH", "4"))  # mlframe frames shown per thread in the RSS timeline (1: the innermost only, the old form)
 _avail0 = float(psutil.virtual_memory().available)
 min_avail = [_avail0]  # [lowest system-wide available RAM seen during the fit, bytes]
 

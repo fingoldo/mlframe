@@ -39,3 +39,55 @@ def test_columns_of_another_dtype_are_cast_to_the_requested_one():
     cols = [rng.standard_normal(500) for _ in range(2)]
     got = ro.assemble_resident_matrix(None, ["p", "q"], ("t", "d"), dtype=np.float32, columns=cols)
     np.testing.assert_array_equal(cp.asnumpy(got), np.column_stack(cols).astype(np.float32))
+
+
+def test_column_major_host_gives_the_same_matrix_without_a_host_copy(monkeypatch):
+    """A column-major host matrix (what ``DataFrame.to_numpy`` gives) is handed over column by column straight from its transpose: same device matrix as the
+    row-major host of the same values, and ``c_contiguous`` never copies it (two full copies of a 33000 x 10000 subsample before)."""
+    monkeypatch.setenv("MLFRAME_FE_RESIDENT_OPERANDS", "1")
+    from mlframe.feature_selection.filters import _fast_host_ops
+
+    rng = np.random.default_rng(2)
+    c_host = rng.standard_normal((2000, 5)).astype(np.float32)
+    f_host = np.asfortranarray(c_host)
+    expected = ro.assemble_resident_matrix(c_host, list("vwxyz"), ("t", "row-major"), dtype=np.float32)
+    copied = []
+    real = _fast_host_ops.c_contiguous
+
+    def spy(a, dtype=None):
+        """Record every array ``c_contiguous`` is asked for."""
+        copied.append(np.asarray(a).shape)
+        return real(a, dtype)
+
+    monkeypatch.setattr(_fast_host_ops, "c_contiguous", spy)
+    got = ro.assemble_resident_matrix(f_host, list("vwxyz"), ("t", "column-major"), dtype=np.float32)
+    assert copied == []
+    assert got.shape == (2000, 5) and got.dtype == np.float32
+    np.testing.assert_array_equal(cp.asnumpy(got), c_host)
+    np.testing.assert_array_equal(cp.asnumpy(expected), c_host)
+
+
+def test_row_major_host_is_transposed_a_block_of_columns_at_a_time(monkeypatch):
+    """A row-major host is transposed and uploaded in blocks (two columns per block here, the odd last column joined to the block before it): the same device matrix,
+    no transposed copy wider than a block, and the columns hit the cache entries the whole-matrix route made."""
+    monkeypatch.setenv("MLFRAME_FE_RESIDENT_OPERANDS", "1")
+    from mlframe.feature_selection.filters import _fast_host_ops
+
+    rng = np.random.default_rng(3)
+    host = rng.standard_normal((1500, 7)).astype(np.float32)
+    names = [f"r{j}" for j in range(7)]
+    whole = ro.assemble_resident_matrix(host, names, ("t", "whole"), dtype=np.float32)
+    copied = []
+    real = _fast_host_ops.c_contiguous
+
+    def spy(a, dtype=None):
+        """Record the shape of every array ``c_contiguous`` is asked for."""
+        copied.append(np.asarray(a).shape)
+        return real(a, dtype)
+
+    monkeypatch.setattr(_fast_host_ops, "c_contiguous", spy)
+    monkeypatch.setattr(ro, "_ASSEMBLE_BLOCK_BYTES", 2 * 1500 * 4)
+    got = ro.assemble_resident_matrix(host, names, ("t", "blocks"), dtype=np.float32)
+    assert copied == [(2, 1500), (2, 1500), (3, 1500)]
+    np.testing.assert_array_equal(cp.asnumpy(got), host)
+    assert bool((got == whole).all())

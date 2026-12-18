@@ -635,6 +635,9 @@ def with_raised_capacity(entries: int) -> "Any":
     return decorate
 
 
+_ASSEMBLE_BLOCK_BYTES = 128 << 20  # the transposed host block of a row-major matrix uploaded per resident_operands call
+
+
 def assemble_resident_matrix(
     host: "_np.ndarray | None",
     names: Sequence[str] | None,
@@ -687,13 +690,28 @@ def assemble_resident_matrix(
         host = host.astype(dtype, copy=False)
     from ._fast_host_ops import c_contiguous
 
-    host = c_contiguous(host)
     if host.ndim == 1:
         host = host[:, None]
     _n, _k = host.shape
     if columns is None and (not _disabled()) and names is not None and len(names) == _k and _k >= 1:
         try:
-            cols = resident_operands(list(c_contiguous(host.T)), dtype=dtype, frame=frame, names=names)  # one tiled transpose; each row of it is a contiguous column (a strided copy per column took 1.8 s at 100000 x 1000)
+            # Each row of the transposed matrix is one column. A column-major host (what DataFrame.to_numpy gives) already has contiguous rows there, so it is used as is:
+            # making it row-major first and then transposing that copy took two copies of the matrix (2.8 GB at 33000 x 10000 single precision) for the same columns.
+            # Any other layout takes one tiled transpose (a strided copy per column took 1.8 s at 100000 x 1000).
+            if host.flags.f_contiguous:
+                cols = resident_operands(list(host.T), dtype=dtype, frame=frame, names=names)
+            else:
+                # a row-major host is transposed and uploaded a block of columns at a time: the transposed copy of the whole matrix sat beside it (1 GB at 100000 x 2500
+                # in the gate's prune, where the fit aborted on host memory); the columns hash to the same cache entries in any block
+                cols = []
+                block = max(2, _ASSEMBLE_BLOCK_BYTES // max(1, _n * host.dtype.itemsize))
+                for j0 in range(0, _k, block):
+                    j1 = _k if _k - j0 - block <= 1 else j0 + block  # a last lone column joins this block (resident_operands keys a lone column by position)
+                    rows = c_contiguous(host[:, j0:j1].T)
+                    cols.extend(resident_operands(list(rows), dtype=dtype, frame=frame, names=list(names[j0:j1])))
+                    del rows
+                    if j1 == _k:
+                        break
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             log_throttle(
@@ -703,7 +721,7 @@ def assemble_resident_matrix(
                 "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s",
                 e,
             )
-    g = resident_operand(host, fallback_key, dtype=dtype)
+    g = resident_operand(c_contiguous(host), fallback_key, dtype=dtype)
     return g[:, None] if g.ndim == 1 else g
 
 
