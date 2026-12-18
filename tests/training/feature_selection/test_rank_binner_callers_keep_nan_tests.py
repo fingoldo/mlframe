@@ -17,6 +17,7 @@ from pathlib import Path
 
 from mlframe.feature_selection.filters import _numba_utils as nu
 from mlframe.feature_selection.filters import hermite_fe
+from tests.conftest import skip_under_numba_disabled_jit
 
 _CALLERS = (
     nu._plugin_mi_classif_njit,
@@ -27,6 +28,7 @@ _CALLERS = (
 )
 
 
+@skip_under_numba_disabled_jit
 def test_no_binner_caller_asks_for_nnan_or_ninf():
     """Every jitted caller of the rank binners compiles without the flags that fold a NaN test."""
     assert len(_CALLERS) == 5
@@ -36,6 +38,7 @@ def test_no_binner_caller_asks_for_nnan_or_ninf():
         assert not ({"nnan", "ninf", "fast"} & set(flags or ())), (disp.py_func.__name__, flags)
 
 
+@skip_under_numba_disabled_jit
 def test_compiled_classif_mi_keeps_its_nan_compares():
     """The compiled plug-in MI kernel carries the binner's unordered compares without ``nnan``/``fast`` flags."""
     nu._plugin_mi_classif_njit.compile("(float64[::1], int64[::1], int64)")
