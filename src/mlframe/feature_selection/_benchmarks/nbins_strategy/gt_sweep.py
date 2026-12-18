@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from mlframe.feature_engineering._safe_ratio import safe_div
+from mlframe.feature_selection._legacy_fe_off import LEGACY_FE_OFF
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +224,10 @@ MRMR_BINNING_METHODS: "dict[str, dict]" = {
 # Kept off/minimal so the harness measures the BINNING method's effect on selection, not FE/cluster-aggregate machinery layered on top; ``use_simple_mode=False``
 # (the MRMR default) is kept ON because disabling it skips the conditional-MI redundancy check entirely, which would make the redundant-column false-positive-rate
 # metric meaningless (everything redundant would pass through unchecked).
+# The families that turned on with MRMR's all-families default are pinned off: a random Fourier block over every column (MI 0.85 against 0.32 for each planted column at 800 rows)
+# took the whole selection, so no original column was left to score the binning method on.
 _MRMR_HARNESS_FIXED_KWARGS = dict(
+    **LEGACY_FE_OFF,
     cluster_aggregate_enable=False,
     dcd_enable=False,
     fe_unary_preset="minimal",
