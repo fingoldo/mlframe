@@ -621,23 +621,30 @@ _CMI_MIN_BLOCK = 64
 """Fewest candidates per batched launch worth the device: below it a launch does not repay its transfers."""
 
 
-def _cmi_candidate_block(n: int, p: int, joint_size: int) -> int:
-    """Candidates per batched launch: ``p`` when the whole launch's buffers (``_vram_guard_passes``'s estimate) fit the free VRAM with their margin, else the widest halving
-    of ``p`` that does; 0 when not even ``min(p, _CMI_MIN_BLOCK)`` candidates fit. A sizing search: a refusal starts no shared OOM cooldown."""
+def _cmi_candidate_block(n: int, p: int, joint_size: int, src_itemsize: int = 1) -> int:
+    """Candidates per batched launch: ``p`` when the whole launch's buffers fit the room this thread's allocations have with their margin, else the widest halving of ``p`` that does; 0 when not even
+    ``min(p, _CMI_MIN_BLOCK)`` candidates fit. A sizing search: a refusal starts no shared OOM cooldown.
+
+    A candidate holds its gathered codes (``src_itemsize`` bytes a row, the resident matrix's own type), their int32 widening (4 bytes a row; both are alive while the widening runs) and its joint
+    table. The room is what this thread's allocations can still get under its pool's limit (``room_bytes``): sized on the device's free memory alone, a 1.2 GB block was refused by a pool limited
+    to 2.6 GB at 100000 x 10000, and each refusal ran that call's candidates on the host (15 s a call)."""
     try:
         import cupy as cp
 
-        free_b, total_b = cp.cuda.runtime.memGetInfo()
+        _free_b, total_b = cp.cuda.runtime.memGetInfo()
+        from mlframe.feature_selection.filters._device_budget import room_bytes
+
+        room = int(room_bytes(cp))  # under the pool's limit, the device's free memory and the pool's idle cached blocks
     except Exception as e:
         log_throttle(logger, "_cmi_candidate_block.probe_failed", logging.WARNING, "_cmi_candidate_block: VRAM probe failed (%s: %s); the batched CMI runs on the CPU", type(e).__name__, e)
         return 0
     from mlframe.feature_selection.filters._device_budget import with_margin
     from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
 
+    per_candidate = n * (4 + max(1, int(src_itemsize))) + joint_size * 4
     block = int(p)
     while block >= 1 and (
-        with_margin(block * n * 4 + block * joint_size * 4) > free_b
-        or not fe_gpu_has_vram_cushion(block * n * 4 + block * joint_size * 4, free_b=free_b, total_b=total_b, sizing=True)
+        with_margin(block * per_candidate) > room or not fe_gpu_has_vram_cushion(block * per_candidate, free_b=room, total_b=total_b, sizing=True)
     ):
         block //= 2
     return block if block >= min(int(p), _CMI_MIN_BLOCK) else 0
@@ -849,7 +856,7 @@ def conditional_mi_batched_dispatch(
             factors_dev = _resident_factors_device(factors_data, factors_nbins)
             # Each candidate's CMI is its own (one block per candidate, the same nbins_x table width for all): a launch too wide for the free VRAM runs in candidate
             # blocks, each gathered and widened to int32 on its own, and the pieces join into the whole answer.
-            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size)
+            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize))
             if block >= 1:
                 parts = []
                 for c0 in range(0, p, block):

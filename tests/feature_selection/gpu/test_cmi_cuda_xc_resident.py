@@ -190,7 +190,7 @@ def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_nar
         return real(*a, **k)
 
     monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
-    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j: 16)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 16)
     monkeypatch.setattr(cm, "conditional_mi_batched_cuda", spy)
     blocked = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb)
     assert widths == [16, 16, 16, 2]
@@ -204,10 +204,34 @@ def test_no_block_that_fits_runs_the_cpu_loop_without_tripping_the_breaker(monke
 
     fd, cand, y_index, z_index, fnb = _matrix(seed=12, p=20)
     monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
-    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j: 0)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 0)
     got = conditional_mi_batched_dispatch(fd, cand, y_index, z_index, fnb)
     assert not cm._CMI_GPU_FAILED
     np.testing.assert_allclose(got, _cpu_ref(fd, fnb, len(cand), y_index, z_index), rtol=0, atol=1e-9)
+
+
+@_gpu_only
+def test_candidate_block_fits_under_the_pool_limit_with_the_gather_temporary():
+    """The block is sized on the room under the pool's limit, not on the device's free memory, and counts the gathered codes beside their int32 widening: a block sized on free memory
+    alone was refused by a pool limited below it, and the call ran on the CPU."""
+    import cupy as cp
+
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+    from mlframe.feature_selection.filters._device_budget import room_bytes, with_margin
+
+    pool = cp.get_default_memory_pool()
+    old_limit = pool.get_limit()
+    n, p, joint = 100000, 4096, 64
+    try:
+        pool.set_limit(size=256 << 20)
+        room = room_bytes(cp)
+        assert room <= 256 << 20
+        block = cm._cmi_candidate_block(n, p, joint, 1)
+        assert block >= 1
+        assert with_margin(block * (n * 5 + joint * 4)) <= room
+        assert cm._cmi_candidate_block(n, p, joint, 4) <= block  # a wider resident type leaves fewer candidates per launch
+    finally:
+        pool.set_limit(size=old_limit)
 
 
 if __name__ == "__main__":
