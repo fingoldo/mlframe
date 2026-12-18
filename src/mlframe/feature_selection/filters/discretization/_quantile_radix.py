@@ -523,6 +523,72 @@ def _sort_xy_pairs_f32_njit(x: np.ndarray, y: np.ndarray):
 
 
 @njit(nogil=True, cache=True)
+def _sort_xy_pairs_f32_narrow_njit(x: np.ndarray, y: np.ndarray):
+    """:func:`_sort_xy_pairs_f32_njit` (the same arrays, the labels in their own dtype) with the labels carried as one byte through the first three radix passes when every label is in ``0..255``; the last
+    pass scatters them in their own dtype. The int64 labels the MDLP encoder hands over made each pass move 12 bytes an element, and eight edge workers sorting at once overflowed the shared cache: 1.66 against
+    1.45 ms a 100000-row column on one thread. The label range is checked in the pass that builds the keys; a label outside it sorts through
+    :func:`_sort_xy_pairs_f32_njit`."""
+    n = x.shape[0]
+    u = x.view(np.uint32)
+    keys = np.empty(n, dtype=np.uint32)
+    k2 = np.empty(n, dtype=np.uint32)
+    p1 = np.empty(n, dtype=np.uint8)
+    p2 = np.empty(n, dtype=np.uint8)
+    cnt = np.zeros((4, 256), dtype=np.int64)
+    narrow = True
+    for i in range(n):
+        v = u[i]
+        if v & _KEY_SIGN:
+            k = ~v
+        else:
+            k = v | _KEY_SIGN
+        keys[i] = k
+        lab = y[i]
+        narrow &= (lab >= 0) & (lab <= 255)
+        p1[i] = np.uint8(lab & 0xFF)
+        cnt[0, k & 0xFF] += 1
+        cnt[1, (k >> 8) & 0xFF] += 1
+        cnt[2, (k >> 16) & 0xFF] += 1
+        cnt[3, (k >> 24) & 0xFF] += 1
+    if not narrow:
+        return _sort_xy_pairs_f32_njit(x, y)
+    for d in range(4):
+        s = 0
+        for b in range(256):
+            c = cnt[d, b]
+            cnt[d, b] = s
+            s += c
+    for d in range(3):
+        shift = np.uint32(8 * d)
+        for i in range(n):
+            k = keys[i]
+            b = (k >> shift) & 0xFF
+            pos = cnt[d, b]
+            k2[pos] = k
+            p2[pos] = p1[i]
+            cnt[d, b] = pos + 1
+        keys, k2 = k2, keys
+        p1, p2 = p2, p1
+    bits = k2  # the last pass writes the value bits of the sorted keys straight into the free key buffer
+    ys = np.empty(n, dtype=y.dtype)
+    for i in range(n):
+        k = keys[i]
+        b = k >> np.uint32(24)
+        pos = cnt[3, b]
+        if k & _KEY_SIGN:
+            bits[pos] = k & _KEY_LOW
+        else:
+            bits[pos] = ~k
+        ys[pos] = p1[i]
+        cnt[3, b] = pos + 1
+    f32 = bits.view(np.float32)
+    xs = np.empty(n, dtype=np.float64)  # Intentional float64: the MDLP cut search runs at the production binning width
+    for i in range(n):
+        xs[i] = f32[i]
+    return xs, ys
+
+
+@njit(nogil=True, cache=True)
 def _f64_as_f32_njit(x: np.ndarray):
     """``(True, x as float32)`` when every value of the double-precision ``x`` is exactly a float32 (a float32 column widened), else ``(False, an empty vector)``; stops at the first value that is not."""
     n = x.shape[0]
@@ -620,11 +686,20 @@ def _unsigned_zeros(x: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(x + x.dtype.type(0.0))
 
 
+def _pairs_sort(x32: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """The pair sort of a float32 column: the narrow-payload kernel (labels carried as one byte while they fit), the wide one for 64-bit unsigned labels (a byte range test on them is not typed by numba)."""
+    if y.dtype == np.uint64:
+        wide: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(x32, y)
+        return wide
+    got: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_narrow_njit(x32, y)
+    return got
+
+
 def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(x sorted ascending as double precision, y in that order)`` by the radix route for a large NaN-free float32 ``x`` with a 1-D integer ``y`` of the same length, else ``None`` (the caller sorts with numpy)."""
     if x.dtype == np.float32 and x.ndim == 1 and x.size >= _UNIQUE_COUNTS_MIN_SIZE and y.ndim == 1 and y.shape[0] == x.shape[0] and y.dtype.kind in "iu":
         if _pairs_route_enabled():
-            pairs: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
+            pairs: "tuple[np.ndarray, np.ndarray]" = _pairs_sort(_unsigned_zeros(x), np.ascontiguousarray(y))
             return pairs
         pair: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
         return pair
@@ -635,7 +710,7 @@ def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | No
                 x64
             )  # a float32 column held in double precision (the usual FE frame) sorts on 4-byte keys: the same order and the same widened values
             if exact:
-                narrow: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(x32, np.ascontiguousarray(y))
+                narrow: "tuple[np.ndarray, np.ndarray]" = _pairs_sort(x32, np.ascontiguousarray(y))
                 return narrow
         pair64: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f64_njit(x64, np.ascontiguousarray(y))
         return pair64
