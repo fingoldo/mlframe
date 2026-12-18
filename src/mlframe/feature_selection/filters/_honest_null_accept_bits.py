@@ -390,6 +390,9 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
 }
 """, real=np.float32)
 _MODULE_PRE_CO = RawModuleCache(_SRC_PRE_CO)
+# bench-attempt-rejected (same shape): nvprof 16.5 ms, occupancy 0.53, IPC 1.68, issue slots 36 percent, 55 percent of the stalls on execution dependencies (the shuffle scan and the bound of
+#   every 32-word step, run in two passes). Block widths 32 / 64 / 128 / 256 / 512 against the chosen 64: 21.84 / 16.66 / 16.45 / 19.71 / 26.63 ms against 16.32. The candidate left: the ones and
+#   valid-change counts of pass 1 written per 8-word group by sorted_label_bits8 (memory-bound, 15 percent issue slots) so the scan runs one pass.
 
 #: Builds the sorted-space label sequences of every (column, permutation) pair of a chunk from the row-major label bit matrix ``yt`` (row r: one word per 32 permutations, bit b = label of row r under
 #: permutation b): a warp owns 32 sorted positions, gathers the B-bit vector of the row at each position (one sector per position instead of one lookup per position and permutation) and transposes the
@@ -456,6 +459,8 @@ extern "C" __global__ void sorted_label_bits8(const int* __restrict__ order, con
 }
 """
 _MODULE_SORTED8 = RawModuleCache(_SRC_SORTED_BITS8)
+# bench-attempt-rejected (GTX 1050 Ti, 100000 rows x 125 columns x 128 permutations): nvprof gives 9.4 ms, occupancy 0.49 (one warp a block, 32 blocks an SM), IPC 0.71, 40 load transactions a
+#   request, L2 hit 6.7 percent. Two to sixteen warps a block (the same tile per warp) ran 9.08 to 9.30 ms against 9.20, same words: the random 16-byte row gathers, not the occupancy, bound it.
 
 #: The labels inside every tied run of a precomputed sorted-space table in ascending order (zeros, then ones). The weighted-cell search decides a boundary between two runs by the largest label of
 #: the run before it and the smallest of the run after; the scan compares the labels of the two rows beside it, which after this step are exactly those (the last row of a run holds a one when the run
