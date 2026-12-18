@@ -668,7 +668,32 @@ def _cache_put_misses(_cache: Any, _miss_cols: list, _miss_keys: list, edges_lis
                 pass
 
 
-def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presort: Any) -> list:
+#: Columns a worker of the host edge search reads at once: 16 neighbouring float32 columns of a row-major block share each cache line (see :func:`_column_block_reader`).
+_READ_BLOCK_COLUMNS = 16
+
+
+def _column_block_reader(X: np.ndarray, col_of: Any) -> Any:
+    """``read(block) -> [column j as a contiguous double vector for j in block]``, the values of ``col_of``.
+
+    A C-contiguous float matrix (the row-major column block categorize hands over) is copied with one tiled transpose per block: reading one strided column touched a cache line per row, so eight edge workers
+    each pulled the whole block through memory for every column (a 100000 x 82 float32 block: 33 MB per column) and the pool stopped scaling at about five busy threads. Other layouts read column by column.
+    """
+    if X.ndim == 2 and X.shape[1] > 1 and X.flags.c_contiguous and X.dtype in (np.float32, np.float64):  # Intentional float64: the frame dtypes the transpose copies as they are
+        from ._fast_host_ops import tiled_transpose_serial
+
+        n = int(X.shape[0])
+
+        def read(block: list) -> list:
+            """The columns ``block`` of ``X`` from one tiled copy, widened to double."""
+            rows = np.empty((len(block), n), dtype=X.dtype)
+            tiled_transpose_serial(X, np.asarray(block, dtype=np.int64), rows)
+            return [rows[t].astype(np.float64, copy=False) for t in range(len(block))]  # Intentional float64: the per-column double consumed by the statistic loop, as col_of gives it
+
+        return read
+    return lambda block: [col_of(j) for j in block]
+
+
+def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presort: Any, read_block: Any = None) -> list:
     """``(column index, edges)`` of the columns ``rest``, in blocks of a few columns taken in turn by ``workers`` pool threads: a block is sorted with its labels on the device (one block at a time, the
     other workers compute edges meanwhile) and its columns are then computed on the host from the supplied sort. A column the device does not take is computed as before.
     """
@@ -686,7 +711,7 @@ def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presor
                 block = next(cursor, None)
             if block is None:
                 return pairs
-            columns = [col_of(j) for j in block]
+            columns = read_block(block) if read_block is not None else [col_of(j) for j in block]
             for j, col, got in zip(block, columns, presort.block(columns)):
                 with supplied(col, got):
                     pairs.append((j, compute(col)[0]))
@@ -696,11 +721,31 @@ def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presor
     return [pair for f in futures for pair in f.result()]
 
 
-def _edges_of_rest(rest: list, jobs: int, col_of: Any, compute: Any, presort: Any) -> list:
-    """``(column index, edges)`` for the columns in ``rest``: in blocks whose sort the device has done when ``presort`` is given, else one strided chunk of columns per worker."""
+def _edges_of_rest(rest: list, jobs: int, col_of: Any, compute: Any, presort: Any, read_block: Any = None) -> list:
+    """``(column index, edges)`` for the columns in ``rest``: in blocks whose sort the device has done when ``presort`` is given; with ``read_block`` (:func:`_column_block_reader`) in blocks of
+    ``_READ_BLOCK_COLUMNS`` neighbouring columns the workers take in turn, each read with one copy; else one strided chunk of columns per worker."""
     workers = min(jobs, len(rest))
     if presort is not None:
-        return _edges_by_blocks(rest, workers, col_of, compute, presort)
+        return _edges_by_blocks(rest, workers, col_of, compute, presort, read_block)
+    if read_block is not None:
+        blocks = [rest[i : i + _READ_BLOCK_COLUMNS] for i in range(0, len(rest), _READ_BLOCK_COLUMNS)]
+        cursor = iter(blocks)
+        guard = threading.Lock()
+
+        def work() -> list:
+            """One worker: blocks of neighbouring columns until none is left."""
+            pairs: list = []
+            while True:
+                with guard:
+                    block = next(cursor, None)
+                if block is None:
+                    return pairs
+                for j, col in zip(block, read_block(block)):
+                    pairs.append((j, compute(col)[0]))
+
+        pool = _edge_pool(jobs)
+        futures = [pool.submit(work) for _ in range(min(workers, len(blocks)))]
+        return [pair for f in futures for pair in f.result()]
     chunks = [rest[i::workers] for i in range(workers)]
 
     def run_chunk(chunk: list) -> list:
@@ -779,7 +824,7 @@ def _per_feature_edges_no_lock_needed_hit(n_features, X, _cache, _y_key, _kw_key
         if _rest:
             # One task per worker (strided so that neighbouring, similarly expensive columns spread out) on a pool that lives as long as the process: a call that bins a dozen
             # cheap columns used to spend most of its time creating threads and waiting for a future per column.
-            for j, edges in _edges_of_rest(_rest, _resolved_jobs, _col_of, _compute_col_edges, _device_presort):
+            for j, edges in _edges_of_rest(_rest, _resolved_jobs, _col_of, _compute_col_edges, _device_presort, _column_block_reader(X, _col_of)):
                 edges_list[j] = edges
         _EDGES_WARMED = True
     else:

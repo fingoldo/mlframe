@@ -388,6 +388,22 @@ def _tiled_transpose_rows_inner(base, idx, dest, out):
                     out[dest[j], i] = base[i, idx[j]]
 
 
+@numba.njit(cache=True, nogil=True)
+def tiled_transpose_serial(base, idx, out):
+    """``out[j, i] = base[i, idx[j]]`` on the calling thread, each row of a ``_ROW_INNER_TILE``-row tile read across its 16 columns before the next row: the ``_tiled_transpose_inner`` copy for a caller
+    that is itself one of a pool's workers (a ``parallel=True`` kernel there nests thread pools or waits on the entry lock)."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for r0 in range(0, n, tile):
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[j, i] = base[i, idx[j]]
+
+
 @numba.njit(cache=True, nogil=True, parallel=True)
 def _tiled_transpose_inner(base, idx, out):
     """``_tiled_transpose_njit`` (``out[j, i] = base[i, idx[j]]``) reading each row of a tile across its 16 columns before the next row."""
@@ -641,7 +657,7 @@ def columns_at_rows(columns: "list[np.ndarray]", rows: Any, dtype: Any) -> np.nd
 
 #: rows of one gather block (a block of one source column is 4 KB of float32: a cache-friendly unit that still leaves many blocks per thread)
 _GATHER_ROWS = 1024
-_GATHER_DTYPES = frozenset(np.dtype(t) for t in ("float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"))  # no float16: numba has no host float16
+_GATHER_DTYPES = frozenset(np.dtype(t) for t in ("float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"))  # no float16: numba has no host float16. Intentional float64: the input dtypes the gather accepts, not a cast
 
 
 def _wrapped_index(index: np.ndarray, size: int) -> "np.ndarray | None":

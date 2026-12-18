@@ -14,7 +14,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _grouped_best_split_tab_njit, _unit_permutation_null_njit, _xlogx_count
+from ._mdlp_weighted_groups import _group_bounds, _grouped_best_split_njit, _grouped_best_split_tab_njit, _unit_permutation_null_njit, _unit_permutation_null_tab_njit, _unit_permutation_null_tab_par_njit, PAR_NULL_MIN_ATOMS, _xlogx_count
 from ._numba_utils_gamma import _analytic_p_value
 from ._numba_utils_split_edge import _edge_between
 
@@ -75,10 +75,35 @@ def _null_atoms_njit(counts_c: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.n
                 size[a] = 1
                 label[a] = k
                 a += 1
-    order = np.argsort(size, kind="mergesort")
-    atom_cell = cell[order]
-    atom_size = size[order]
-    atom_label = label[order]
+    max_size = 0
+    for a in range(n_atoms):
+        if size[a] > max_size:
+            max_size = size[a]
+    if max_size <= 1:
+        atom_cell = cell  # every atom one row (no single-class duplicate block): the stable order by size is the build order
+        atom_size = size
+        atom_label = label
+    elif max_size <= 4 * n_atoms + 64:
+        # a stable counting sort by size: the order of the stable mergesort without its log n passes (sizes are row counts of cells, mostly small)
+        start = np.zeros(max_size + 2, dtype=np.int64)
+        for a in range(n_atoms):
+            start[size[a] + 1] += 1
+        for v in range(1, max_size + 2):
+            start[v] += start[v - 1]
+        atom_cell = np.empty(n_atoms, dtype=np.int64)
+        atom_size = np.empty(n_atoms, dtype=np.int64)
+        atom_label = np.empty(n_atoms, dtype=np.int64)
+        for a in range(n_atoms):
+            d = start[size[a]]
+            start[size[a]] += 1
+            atom_cell[d] = cell[a]
+            atom_size[d] = size[a]
+            atom_label[d] = label[a]
+    else:
+        order = np.argsort(size, kind="mergesort")
+        atom_cell = cell[order]
+        atom_size = size[order]
+        atom_label = label[order]
     n_strata = 1 if n_atoms > 0 else 0
     for i in range(1, n_atoms):
         if atom_size[i] != atom_size[i - 1]:
@@ -195,6 +220,7 @@ def mdlp_weighted_cuts_presorted_tab(
     analytic_min_n: int,
     analytic_min_cell: float,
     log_tab: np.ndarray,
+    par_null: bool = False,
 ) -> np.ndarray:
     """``mdlp_weighted_cuts_presorted`` with the split search reading ``log`` of the counts from ``log_tab`` (``_mdlp_weighted_groups.log_table`` of at least ``xs.shape[0]``): the same cuts, bit
     for bit. A node holding every class searches a view of the cell counts instead of a compacted copy (the root's copy was 1.6 MB at 100000 rows)."""
@@ -249,9 +275,14 @@ def mdlp_weighted_cuts_presorted_tab(
             accepted = p_value < alpha
         else:
             atom_cell, atom_size, atom_label, stratum_start = _null_atoms_njit(counts_c)
-            null_gains = _unit_permutation_null_njit(
-                atom_cell, atom_size, atom_label, stratum_start, e - s, n_cls, min_split_size, n_permutations, seed + depth * 7919 + best_cell
-            )
+            if par_null and atom_label.shape[0] >= PAR_NULL_MIN_ATOMS:  # the caller is not itself a parallel loop over columns
+                null_gains = _unit_permutation_null_tab_par_njit(
+                    atom_cell, atom_size, atom_label, stratum_start, e - s, n_cls, min_split_size, n_permutations, seed + depth * 7919 + best_cell, log_tab
+                )
+            else:
+                null_gains = _unit_permutation_null_tab_njit(
+                    atom_cell, atom_size, atom_label, stratum_start, e - s, n_cls, min_split_size, n_permutations, seed + depth * 7919 + best_cell, log_tab
+                )
             null_gains.sort()
             q_idx = max(0, min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1))
             accepted = gain > null_gains[q_idx]
@@ -270,6 +301,101 @@ def mdlp_weighted_cuts_presorted_tab(
     cuts: np.ndarray = out[:n_out].copy()
     cuts.sort()
     return cuts
+
+
+@njit(cache=True, nogil=True)
+def mdlp_weighted_root_rejects_tab(
+    xs: np.ndarray, ys: np.ndarray, n_classes_total: int, min_split_size: int, max_depth: int, alpha: float, analytic_min_n: int, analytic_min_cell: float, log_tab: np.ndarray
+) -> bool:
+    """Whether ``mdlp_weighted_cuts_presorted_tab`` of this sorted column returns no cut because its root is not split, decided in one streaming pass over ``xs`` / ``ys`` (any integer label dtype).
+
+    The root's best cut is searched over the cells as they complete, with the integer counts and the ``log_tab`` arithmetic of ``_grouped_best_split_tab_njit``, so the gain and the candidate count
+    are that kernel's bits; the root is rejected the way the kernel rejects it (too few rows, one class, no admissible cut, no gain, or the analytic test). ``False`` when the root is accepted or needs
+    the permutation null: the caller then runs the full search. Most columns of a wide frame stop at an analytically rejected root, and the full search built the cell values, an ``(n_cells, classes)``
+    count matrix and the class bounds of every cell first (4 MB at 100000 rows): with eight edge workers those writes, not the arithmetic, bounded the edge stage."""
+    n = xs.shape[0]
+    if n == 0 or max_depth <= 0 or n < 2 * min_split_size:
+        return True
+    total = np.zeros(n_classes_total, dtype=np.int64)
+    for i in range(n):
+        total[ys[i]] += 1
+    n_cls = 0
+    s_full = 0.0
+    for k in range(n_classes_total):
+        if total[k] > 0:
+            n_cls += 1
+            s_full += float(total[k]) * log_tab[total[k]]
+    if n_cls <= 1:
+        return True
+    n_total = float(n)
+    h_full = log_tab[n] - s_full / n_total
+    if h_full <= 0.0:
+        return True
+    left = np.zeros(n_classes_total, dtype=np.int64)
+    cell = np.zeros(n_classes_total, dtype=np.int64)
+    n_left_i = 0
+    best_gain = -1e300
+    best_score = 1e300
+    # the rank and n_total * h_split differ by the rounding of a few operations on terms below n log n (2e-8 at 100000 rows); the margin is a thousand times that, so the cut with the best exact gain
+    # is always within it of the best rank and gets its exact gain
+    margin = 1e-11 * n_total * (log_tab[n] + 1.0)
+    n_cand = 0
+    n_cells = 0
+    hi_prev = -1
+    i = 0
+    while i < n:
+        j = i
+        lo_cur = ys[i]
+        hi_cur = ys[i]
+        while True:
+            lab = ys[j]
+            cell[lab] += 1
+            if lab < lo_cur:
+                lo_cur = lab
+            if lab > hi_cur:
+                hi_cur = lab
+            if j == n - 1 or xs[j + 1] != xs[j]:
+                break
+            j += 1
+        if n_cells > 0:
+            n_right_i = n - n_left_i
+            if n_left_i >= min_split_size and n_right_i >= min_split_size and n_left_i > 0 and n_right_i > 0 and hi_prev != lo_cur:
+                n_cand += 1
+                s_left = 0.0
+                s_right = 0.0
+                for k in range(n_classes_total):
+                    if total[k] == 0:
+                        continue
+                    c = left[k]
+                    if c > 0:
+                        s_left += float(c) * log_tab[c]
+                    r = total[k] - c
+                    if r > 0:
+                        s_right += float(r) * log_tab[r]
+                n_left = float(n_left_i)
+                n_right = float(n_right_i)
+                # n_total * h_split without its three divisions ranks the cuts; only a cut within ``margin`` of the best rank so far gets the kernel's exact gain
+                score = n_left * log_tab[n_left_i] - s_left + n_right * log_tab[n_right_i] - s_right
+                if score <= best_score + margin:
+                    if score < best_score:
+                        best_score = score
+                    h_split = (n_left * (log_tab[n_left_i] - s_left / n_left) + n_right * (log_tab[n_right_i] - s_right / n_right)) / n_total
+                    gain = h_full - h_split
+                    if gain > best_gain:
+                        best_gain = gain
+        for k in range(lo_cur, hi_cur + 1):
+            left[k] += cell[k]
+            n_left_i += cell[k]
+            cell[k] = 0
+        hi_prev = hi_cur
+        n_cells += 1
+        i = j + 1
+    if n_cells < 2 or n_cand == 0 or best_gain <= 0.0:
+        return True
+    if n >= analytic_min_n and (n_total / max(1.0, 2.0 * n_cls)) >= analytic_min_cell:
+        p_value = min(1.0, _analytic_p_value(best_gain, n, n_cls) * max(1, n_cand))
+        return not (p_value < alpha)
+    return False
 
 
 @njit(cache=True, nogil=True, inline="always")

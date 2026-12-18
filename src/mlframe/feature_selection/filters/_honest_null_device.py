@@ -482,7 +482,7 @@ def _redo_accepted_by_column(
             b = items_b[t]
             for i in range(n):
                 ysrt[i] = y_raw_perm[b, order[sj, i]]
-            cuts = mdlp_weighted_cuts_presorted_tab(xsrt, ysrt, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, log_tab)
+            cuts = mdlp_weighted_cuts_presorted_tab(xsrt, ysrt, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, log_tab, False)
             final = _supervised_edges(col, cuts, q_fallback[j, : q_fallback_len[j]], q_refine[j, : q_refine_len[j]])
             _codes_at_rows(col, eval_rows, final, xs)
             nb_reg = final.shape[0] + 1

@@ -1,6 +1,6 @@
 """Profile ONE MRMR fit with ONE FE family on (the rest off), CPU or GPU path: cProfile top tottime / cumtime, the family wall, and optionally the same fit's BASE wall for the cost.
 
-python -m mlframe.feature_selection._benchmarks.profiling.family_profile <family> [--n 100000] [--p 100] [--mode cpu|gpu] [--top 30] [--no-base] [--binning mdlp] [--dump-every SECONDS]
+python -m mlframe.feature_selection._benchmarks.profiling.family_profile <family> [--n 100000] [--p 100] [--mode cpu|gpu] [--top 30] [--no-base] [--binning default|mdlp|...] [--dump-every SECONDS]
 
 ``--dump-every`` prints every thread's stack at that interval (where a fit that does not finish is spending its time). The full profile is written to ``<profile dir>/prof_<family>_<mode>_<binning>.pstats``.
 """
@@ -21,7 +21,10 @@ from mlframe.feature_selection._benchmarks.binning_label import binning_params
 
 
 def binning_kwargs(binning: str) -> dict:
-    """MRMR arguments of one binning setup: ``none_<method>`` is the fixed-count discretiser with that quantization method, anything else is a label of ``binning_label``."""
+    """MRMR arguments of one binning setup: ``default`` is MRMR's own binning (no argument), ``none_<method>`` the fixed-count discretiser with that quantization method, anything else a label of
+    ``binning_label``."""
+    if binning == "default":
+        return {}
     if binning.startswith("none_"):
         return {"binning_scheme": "quantile", "nbins_rule": "fixed", "quantization_method": binning[5:]}
     return binning_params(binning)
@@ -37,7 +40,8 @@ def _parse() -> argparse.Namespace:
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--dump-every", type=int, default=0)
     ap.add_argument("--no-base", action="store_true")
-    ap.add_argument("--binning", default="mdlp", help="mdlp | mdlp_validated | optimal_joint | fd | sturges | none_quantile | none_uniform")
+    # the library's default binning unless asked: a profile of another scheme optimises a path most fits do not take
+    ap.add_argument("--binning", default="default", help="default (MRMR's own) | mdlp | mdlp_validated | optimal_joint | fd | sturges | none_quantile | none_uniform")
     return ap.parse_args()
 
 
