@@ -206,3 +206,68 @@ def test_the_label_word_transpose_kernel_equals_the_cupy_chain(n, nb):
     want = cp.asnumpy(A._transposed_label_bits(cp, yb, n, 4))
     got = cp.asnumpy(A._transposed_label_bits_kernel(cp, yb, n, 4))
     np.testing.assert_array_equal(got, want)
+
+
+def test_tied_runs_lists_every_run_of_equal_sorted_rows():
+    """``tied_runs`` gives each column's maximal runs of two or more equal sorted rows, as a direct walk of the tie flags does."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import tied_runs
+
+    rng = np.random.default_rng(2)
+    tie = (rng.random((5, 300)) < 0.4).astype(np.uint8)
+    tie[:, -1] = 0
+    tie[3] = 0  # a column without ties
+    tie[4, :] = 1
+    tie[4, -1] = 0  # one run over the whole column
+    ptr, start, length = tied_runs(tie)
+    for j in range(tie.shape[0]):
+        want, i = [], 0
+        while i < tie.shape[1]:
+            if tie[j, i]:
+                s = i
+                while tie[j, i]:
+                    i += 1
+                want.append((s, i - s + 1))
+            i += 1
+        got = list(zip(start[ptr[j] : ptr[j + 1]].tolist(), length[ptr[j] : ptr[j + 1]].tolist()))
+        assert got == want
+
+
+@pytest.mark.parametrize("n,kc,n_perm,p1,planted", [(20011, 24, 120, 0.4, 7), (30011, 16, 90, 0.07, 5), (64000, 8, 50, 0.3, 3)])
+def test_weighted_ties_give_the_host_weighted_cell_verdicts(n, kc, n_perm, p1, planted):
+    """``weighted_ties``: on columns with tied values the accept booleans are the host weighted-cell search's (``weighted_root_accepts``), which is what the honest null used to recompute for those
+    columns in a second pass; the candidate counts are the weighted search's too."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import root_split_accept_gpu
+    from mlframe.feature_selection.filters._honest_null_device import _accepted
+    from mlframe.feature_selection.filters._numba_utils_mdlp_weighted import weighted_root_accepts
+
+    alpha = 0.05
+    cp, order, tie, yperm, h_full, tab, _ = _setup(n, kc, n_perm, p1, True, planted, seed=n + kc)
+    g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+    assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, alpha, h_full, tab, g, c, i, weighted_ties=True)
+    g, c, i = (cp.asnumpy(a).reshape(kc, n_perm).T.copy() for a in (g, c, i))
+    got = _accepted(g, c, i, n, 2, alpha)
+    tied = np.flatnonzero(np.asarray(tie).any(axis=1)).astype(np.int64)
+    assert tied.size >= 3
+    want = weighted_root_accepts(np.ascontiguousarray(order), np.ascontiguousarray(tie), np.ascontiguousarray(yperm), tied, 2, 60, alpha, 0, 0.0)
+    np.testing.assert_array_equal(got[:, tied], want)
+    assert want.any(), "no tied pair is accepted; the comparison lost its subject"
+    g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+    assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, alpha, h_full, tab, g, c, i)
+    plain = _accepted(*(cp.asnumpy(a).reshape(kc, n_perm).T.copy() for a in (g, c, i)), n, 2, alpha)
+    assert (plain[:, tied] != want).any(), "the plain scan already gives the weighted verdicts here; the run sort is not exercised"
+
+
+def test_weighted_ties_change_nothing_on_columns_without_ties():
+    """Without a tied value the run sort has nothing to do: the outputs equal the plain scan's."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import root_split_accept_gpu
+
+    n, kc, n_perm = 20000, 12, 80
+    cp, order, tie, yperm, h_full, tab, _ = _setup(n, kc, n_perm, 0.4, False, 5, seed=4)
+    assert not np.asarray(tie).any()
+    outs = []
+    for weighted in (False, True):
+        g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+        assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, 0.05, h_full, tab, g, c, i, weighted_ties=weighted)
+        outs.append([cp.asnumpy(a) for a in (g, c, i)])
+    for a, b in zip(*outs):
+        np.testing.assert_array_equal(a, b)

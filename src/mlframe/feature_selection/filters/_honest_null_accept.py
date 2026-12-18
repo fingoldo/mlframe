@@ -46,11 +46,12 @@ FLOAT_SCAN_MAX_ROWS = 2_000_000
 
 
 def _bitset_accept(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, tab_full, d_gain, d_ncand, d_idx) -> bool:
-    """The bitset acceptance scan into the three output vectors; ``False`` (nothing written) when it does not apply or the device refuses, so the per-step kernel runs."""
+    """The bitset acceptance scan into the three output vectors, the weighted-cell outputs on columns with tied values too (``weighted_ties``); ``False`` (nothing written) when it does not apply
+    or the device refuses, so the per-step kernel runs."""
     try:
         from mlframe.feature_selection.filters._honest_null_accept_bits import root_split_accept_gpu
 
-        applied = bool(root_split_accept_gpu(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, cp.asarray(tab_full), d_gain, d_ncand, d_idx))
+        applied = bool(root_split_accept_gpu(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, cp.asarray(tab_full), d_gain, d_ncand, d_idx, weighted_ties=True))
     except Exception as exc:
         logger.warning("bitset honest-null acceptance failed (%s: %s); using the per-step kernel", type(exc).__name__, exc)
         return False
@@ -136,8 +137,9 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         d_gain = cp.empty(n_perm * kc, dtype=cp.float64)  # Intentional float64: statistic vector (best split gains, compared with the host's)
         d_ncand = cp.empty(n_perm * kc, dtype=cp.int32)
         d_idx = cp.empty(n_perm * kc, dtype=cp.int32)
+        ties_weighted = False  # set when the scan already gives the weighted-cell verdicts of the columns with tied values
         if n_classes_total == 2 and _use_bitset_accept() and _bitset_accept(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, xlogx_table(n), d_gain, d_ncand, d_idx):
-            pass
+            ties_weighted = True  # the labels inside every tied run were sorted before the bitset scan (sort_tied_runs): no second pass over the tied columns
         elif n_classes_total == 2:
             ybits = _pack_bits_cached(y_raw_perm)
             root_kernel, _full_table = _root_split_kernel(cp)
@@ -200,6 +202,7 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         if h_full > 0.0:
             with parallel_kernel_entry():
                 accepted_c = _accepted(gain, ncand, bidx, n, n_classes_total, float(alpha))
-            _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total, min_split_size, alpha, analytic_min_n, analytic_min_cell)
+            if not ties_weighted:
+                _weighted_tied_verdicts(accepted_c, order, tie, y_raw_perm, n_classes_total, min_split_size, alpha, analytic_min_n, analytic_min_cell)
         record_fe_family_wall("stage:honest_accepted_host", perf_counter() - _t0)
     return accepted_c, order, tie

@@ -456,6 +456,54 @@ extern "C" __global__ void sorted_label_bits8(const int* __restrict__ order, con
 """
 _MODULE_SORTED8 = RawModuleCache(_SRC_SORTED_BITS8)
 
+#: The labels inside every tied run of a precomputed sorted-space table in ascending order (zeros, then ones). The weighted-cell search decides a boundary between two runs by the largest label of
+#: the run before it and the smallest of the run after; the scan compares the labels of the two rows beside it, which after this step are exactly those (the last row of a run holds a one when the run
+#: has one, the first a zero when it has one). Boundaries inside a run are not cuts and the row counts at the run edges do not change, so the scan then gives the weighted-cell gain, count and cut.
+#: One block per (column, permutation) pair of the chunk, its threads over the column's runs; runs own disjoint bits, so the atomic clears and sets of two runs sharing a word do not interfere.
+_SRC_SORT_TIED_RUNS = r"""
+extern "C" __global__ void sort_tied_runs(unsigned int* __restrict__ pre, const int* __restrict__ run_ptr, const int* __restrict__ run_start, const int* __restrict__ run_len,
+                                          const int j0, const int B, const int WP) {
+    const long long pair = blockIdx.x;  // jj * B + b: the row of pre of this pair
+    const int jj = (int)(pair / B);
+    unsigned int* row = pre + pair * WP;
+    const int r0 = run_ptr[j0 + jj], r1 = run_ptr[j0 + jj + 1];
+    for (int r = r0 + threadIdx.x; r < r1; r += blockDim.x) {
+        const int s = run_start[r], e = s + run_len[r];  // sorted positions s .. e - 1
+        int ones = 0;
+        for (int w = s >> 5; w <= (e - 1) >> 5; ++w) {
+            const int base = w << 5, lo = max(s, base) - base, hi = min(e, base + 32) - base;
+            const unsigned int mk = (hi - lo == 32) ? 0xffffffffu : (((1u << (hi - lo)) - 1u) << lo);
+            ones += __popc(row[w] & mk);
+        }
+        const int z = e - ones;  // the ones go to positions z .. e - 1
+        for (int w = s >> 5; w <= (e - 1) >> 5; ++w) {
+            const int base = w << 5, lo = max(s, base) - base, hi = min(e, base + 32) - base;
+            const unsigned int mk = (hi - lo == 32) ? 0xffffffffu : (((1u << (hi - lo)) - 1u) << lo);
+            const int olo = max(z, base + lo) - base;
+            const unsigned int om = (olo >= hi) ? 0u : ((hi - olo == 32) ? 0xffffffffu : (((1u << (hi - olo)) - 1u) << olo));
+            atomicAnd(row + w, ~mk);
+            if (om) atomicOr(row + w, om);
+        }
+    }
+}
+"""
+_MODULE_SORT_TIED_RUNS = RawModuleCache(_SRC_SORT_TIED_RUNS)
+
+
+def tied_runs(tie: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(run_ptr (columns + 1), run_start, run_len)`` int32: the runs of two or more equal sorted rows of every column of ``tie`` (``tie[j, i]`` set when sorted rows ``i`` and ``i + 1`` of column
+    ``j`` are equal), column by column in position order; the runs of column ``j`` are ``run_ptr[j] .. run_ptr[j + 1] - 1``."""
+    t = np.asarray(tie).astype(bool)
+    t[:, -1] = False  # the last row has no next row
+    prev = np.zeros_like(t)
+    prev[:, 1:] = t[:, :-1]
+    sj, si = np.nonzero(t & ~prev)  # first row of a run: equal to the next, not to the previous
+    _, ei = np.nonzero(~t & prev)  # last row of a run: equal to the previous, not to the next (same count and order as the starts)
+    ptr = np.zeros(t.shape[0] + 1, dtype=np.int32)
+    np.cumsum(np.bincount(sj, minlength=t.shape[0]), out=ptr[1:])
+    return ptr, si.astype(np.int32), (ei - si + 1).astype(np.int32)
+
+
 #: ``(n, pw)`` row-major label words from the ``(permutations, words)`` row-space bit rows, one 32 x 32 bit transpose per warp (word ``w`` of 32 permutations -> the 32 rows ``32 w .. 32 w + 31``): lane t reads
 #: word ``w`` of permutation ``32 pw + t`` (bit j = the label of row ``32 w + j``), the five butterfly steps leave lane t the bits of row ``32 w + t`` (bit p = the label under permutation ``32 pw + p``). The cupy chain it replaces
 #: (unpackbits to bytes, a transposed byte copy, packbits) took 18.5 ms per call at 500000 rows x 128 permutations, 405 calls in a 500k fit (nvprof: cupy_copy uint8 5.2 s, unpackbits 1.6 s, packbits 0.8 s).
@@ -588,10 +636,12 @@ def coalesced_pre_scan_enabled() -> bool:
     return os.environ.get("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "coalesced").strip().lower() != "block"
 
 
-def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any) -> bool:
+def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any, runs: Any = None) -> bool:
     """The scan over sorted-space label sequences built beforehand by gathering one B-bit vector per sorted position (``sorted_label_bits``): the scan kernel does no label lookup per (position,
-    permutation), whatever the row count. Permutations go in chunks of ``_PERM_CHUNK`` and columns in chunks that keep the tables under ``_PRE_BYTES``."""
+    permutation), whatever the row count. Permutations go in chunks of ``_PERM_CHUNK`` and columns in chunks that keep the tables under ``_PRE_BYTES``. ``runs``: the device ``tied_runs`` of the
+    columns, whose labels are put in ascending order in every table before its scan (``sort_tied_runs``)."""
     build = _MODULE_SORTED8.get(cp).get_function("sorted_label_bits8")
+    sort_runs = _MODULE_SORT_TIED_RUNS.get(cp).get_function("sort_tied_runs") if runs is not None else None
     scan = _MODULE_PRE_CO.get(cp).get_function("root_split_accept_pre_co") if coalesced_pre_scan_enabled() else _MODULE_PRE.get(cp).get_function("root_split_accept")
     width = _block_width(scan, 0, n)
     wp = ((words + 7) // 8) * 8
@@ -604,6 +654,8 @@ def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, th
             jc = min(col_chunk, kc - j0)
             pre = cp.empty((jc, bc, wp), dtype=cp.uint32)
             build((wp // 8, jc), (32,), (d_order[j0 : j0 + jc], yt, pre, np.int64(n), np.int32(wp), np.int32(bc)))  # launch-ok: one warp per block, the kernel ballots across the 32 lanes
+            if sort_runs is not None:
+                sort_runs((jc * bc,), (32,), (pre, runs[0], runs[1], runs[2], np.int32(j0), np.int32(bc), np.int32(wp)))  # launch-ok: a few tied runs a column, one warp per pair walks them
             tg, tc, ti = cp.empty(jc * bc, dtype=d_gain.dtype), cp.empty(jc * bc, dtype=cp.int32), cp.empty(jc * bc, dtype=cp.int32)
             scan(
                 (jc * bc,), (width,),
@@ -616,8 +668,12 @@ def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, th
     return True
 
 
-def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int, n_perm: int, kc: int, min_split: int, alpha: float, h_full: float, tab_full: Any, d_gain: Any, d_ncand: Any, d_idx: Any) -> bool:
-    """Fill ``d_gain`` / ``d_ncand`` / ``d_idx`` (index ``column * n_perm + permutation``) with the pruned acceptance scan of every pair; ``False`` when the path does not apply (nothing written)."""
+def root_split_accept_gpu(
+    cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int, n_perm: int, kc: int, min_split: int, alpha: float, h_full: float, tab_full: Any, d_gain: Any, d_ncand: Any, d_idx: Any, weighted_ties: bool = False
+) -> bool:
+    """Fill ``d_gain`` / ``d_ncand`` / ``d_idx`` (index ``column * n_perm + permutation``) with the pruned acceptance scan of every pair; ``False`` when the path does not apply (nothing written).
+    ``weighted_ties``: the outputs are the weighted-cell search's on the columns with tied values too (the labels inside every tied run sorted before the scan, ``sort_tied_runs``); only the
+    precomputed-table scan does that, so the other variants decline."""
     import os
 
     # Above the shared budget (about 180000 rows) the scan runs over sorted-space label sequences built beforehand (``_launch_pre``: 3.7 times faster than the k5 kernel that used to take over there,
@@ -635,6 +691,8 @@ def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int
     use_pre = mode in ("pre", "")
     if mode == "off" and not shared_ok:
         return False
+    if weighted_ties and not use_pre:
+        return False
     if not shared_ok and not accept_fits_global(n, y_raw_perm, ones):
         return False
     words = (int(n) + 31) // 32
@@ -644,7 +702,12 @@ def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int
     thr = cp.asarray(threshold_table(int(n), float(alpha)))
     ybits = cp.asarray(np.ascontiguousarray(_pack_bits_cached(y_raw_perm)))  # (permutations, words): the row-space labels of every permutation
     if use_pre:
-        return _launch_pre(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx)
+        runs = None
+        if weighted_ties:
+            ptr, start, length = tied_runs(tie)
+            if start.size:
+                runs = (cp.asarray(ptr), cp.asarray(start), cp.asarray(length))
+        return _launch_pre(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx, runs)
     if use_global:
         return _launch_global(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx)
     kernel = _MODULE.get(cp).get_function("root_split_accept")
@@ -658,4 +721,4 @@ def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int
     return True
 
 
-__all__ = ["root_split_accept_gpu", "threshold_table", "valid_cut_bits", "accept_fits", "accept_fits_global"]
+__all__ = ["root_split_accept_gpu", "threshold_table", "tied_runs", "valid_cut_bits", "accept_fits", "accept_fits_global"]
