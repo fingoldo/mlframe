@@ -18,6 +18,8 @@ import pandas as pd
 from sklearn.base import clone
 
 from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import seed_empty_fe_rosters
+from mlframe.feature_selection.filters._fit_finite_memo import begin_fit as begin_fit_finite_memo
+from mlframe.feature_selection.filters._fit_finite_memo import end_fit as end_fit_finite_memo
 from mlframe.feature_selection.filters._fit_gc_scope import enter_fit_gc_scope, exit_fit_gc_scope
 
 from mlframe.feature_selection.filters.info_theory.shared import reset_cmi_gpu_circuit_breaker
@@ -87,6 +89,7 @@ class _MRMRFitHelpersMixin:
             if _ACTIVE_FIT_COUNT == 1:
                 self._rearm_gpu_circuit_breakers()
         enter_fit_gc_scope()
+        begin_fit_finite_memo()
 
     def _exit_active_fit_scope(self) -> None:
         """Decrement the process-wide in-flight-fit counter; pairs with ``_enter_active_fit_scope()``."""
@@ -95,6 +98,7 @@ class _MRMRFitHelpersMixin:
             _ACTIVE_FIT_COUNT = max(0, _ACTIVE_FIT_COUNT - 1)
             _last_fit_out = _ACTIVE_FIT_COUNT == 0
         exit_fit_gc_scope()
+        end_fit_finite_memo()
         if _last_fit_out:
             from .._fit_scoped_release import release_fit_scoped_caches
 

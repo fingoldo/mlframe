@@ -340,10 +340,13 @@ def _check_input_columns(X):
 
         _has_inf = None
         if hasattr(X, "select_dtypes") and _float_col_arrays and _float_col_arrays[0][0] != "<all>":
-            from mlframe.feature_selection.filters._fit_entry_finite_device import has_inf_columns_device
+            from mlframe.feature_selection.filters._fit_entry_finite_device import inf_and_finite_columns_device
+            from mlframe.feature_selection.filters._fit_finite_memo import record_array_flags
 
-            _dev_inf = has_inf_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
-            _has_inf = None if _dev_inf is None else [bool(v) for v in _dev_inf]
+            _dev = inf_and_finite_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
+            if _dev is not None:
+                _has_inf = [bool(v) for v in _dev[0]]
+                record_array_flags([a for _c, a in _float_col_arrays], _dev[1])  # the honest spec's finite pass picks these up instead of reading the frame again
         if _has_inf is None:
             _has_inf = _host_inf_flags(X, _float_col_arrays, map_on_edge_pool)
         for (_col_name, _col_arr), _hit in zip(_float_col_arrays, _has_inf):

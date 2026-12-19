@@ -277,17 +277,21 @@ def more_distinct_than(a: np.ndarray, cap: int) -> "bool | None":
     return bool(_more_distinct_than_njit(a.view(np.uint8) if a.dtype.kind == "b" else a, int(cap)))
 
 
-def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
+def rows_of_columns(columns: "list[np.ndarray]", out: "np.ndarray | None" = None) -> np.ndarray:
     """The equal-length 1-D ``columns`` as the rows of one C-contiguous ``(k, n)`` array (``np.stack(columns)``). Columns that are views of one C-contiguous ``(n, K)`` frame matrix (a frame built from
     a 2-D array, ``K * itemsize`` bytes apart) are copied by the tiled transpose, a cache line shared by 16 neighbouring columns instead of one used per element (500000 x 1000: 9 s for ``np.stack``
-    of the strided columns, 0.6 s tiled); the other columns are copied one by one. Same values and dtype as ``np.stack``."""
+    of the strided columns, 0.6 s tiled); the other columns are copied one by one. Same values and dtype as ``np.stack``.
+
+    ``out``: a C-contiguous ``(k, n)`` array of the result dtype to fill and return instead of a new one. A caller that walks a wide frame in chunks reuses one: a fresh chunk is first-touch memory,
+    and on Windows those page faults cost as much as the transpose (4000 columns of 100000 float32 rows in 64-column chunks: 0.63 s fresh, 0.29 s into one buffer)."""
     columns = [np.asarray(c) for c in columns]
     k = len(columns)
     if k == 0:
         return np.stack(columns)  # numpy's own error for an empty list
     dt = np.result_type(*columns)
     n = int(columns[0].shape[0])
-    out = np.empty((k, n), dtype=dt)
+    if out is None or out.shape != (k, n) or out.dtype != dt or not out.flags.c_contiguous:
+        out = np.empty((k, n), dtype=dt)
     groups: dict = {}
     for j, c in enumerate(columns):
         w = _column_in_matrix(c) if c.dtype == dt and c.ndim == 1 else None
@@ -954,6 +958,8 @@ def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
     """``[np.isfinite(c).all() for c in columns]`` of 1-D arrays. Float columns that are views of one C-contiguous ``(n, K)`` frame matrix are checked by one row-major pass over it: a column read on its
     own strides ``K * itemsize`` bytes per value, a cache line (and at 10000 columns a page) per element. Columns of one F-contiguous matrix are checked in parallel, each down its own memory (one
     after another on the calling thread they were 0.12 s for 1000 columns of 100000 rows)."""
+    from ._fit_finite_memo import cached_column_flags
+
     k = len(columns)
     out = np.empty(k, dtype=np.bool_)
     groups: dict = {}
@@ -974,6 +980,10 @@ def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
         if len(js) < 8:
             for j, i in zip(js, idx):
                 out[j] = finite_any_all(base[:, i])[1]
+            continue
+        flags = cached_column_flags(base, np.asarray(idx, dtype=np.int64))  # the fit-entry inf check already scanned these columns of this frame matrix
+        if flags is not None:
+            out[np.asarray(js, dtype=np.int64)] = flags
             continue
         res = np.empty(len(js), dtype=np.bool_)
         with parallel_kernel_entry():

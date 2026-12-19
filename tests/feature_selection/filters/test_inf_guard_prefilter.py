@@ -22,7 +22,7 @@ def _frame(inf_col: "int | None" = None) -> pd.DataFrame:
 @pytest.fixture
 def host_route(monkeypatch):
     """The host route (no device scan), with the items handed to the per-column scan recorded."""
-    monkeypatch.setattr(F, "has_inf_columns_device", lambda *a, **k: None)
+    monkeypatch.setattr(F, "inf_and_finite_columns_device", lambda *a, **k: None)
     seen: list = []
     real = _edge_pool.map_on_edge_pool
     monkeypatch.setattr(_edge_pool, "map_on_edge_pool", lambda fn, items, **k: (seen.extend(items), real(fn, items, **k))[1])
