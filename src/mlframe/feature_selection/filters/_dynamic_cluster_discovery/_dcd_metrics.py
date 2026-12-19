@@ -7,6 +7,7 @@ imports no DCD parent symbol.
 
 from __future__ import annotations
 
+import functools
 import logging
 import threading
 from typing import TYPE_CHECKING, Any, Optional
@@ -21,6 +22,18 @@ from mlframe.utils.log_throttle import log_throttle
 from .._fe_usability_signal import _crit_np_dtype
 
 logger = logging.getLogger(__name__)
+
+
+@functools.cache
+def _info_theory_modules() -> "tuple[Any, Any]":
+    """``(info_theory, info_theory.shared)``, imported on first use (this module imports no info-theory symbol at load time). The pair metrics read their kernels off these modules on
+    each call, so a patched module attribute is still the one called; a ``from ... import`` statement inside the pair functions ran on every pair (0.3 s of import machinery over the
+    30000 pairs of a 10000-column fit)."""
+    from .. import info_theory
+    from ..info_theory import shared
+
+    return info_theory, shared
+
 
 def _same_view(a, b) -> bool:
     """Whether ``a`` and ``b`` are the same array view: same shape, strides and first element. Sharing memory is not enough: another column block or a reversed view of one buffer shares it too."""
@@ -152,8 +165,8 @@ def _pair_su_symmetric(state: DCDState, a: int, b: int, key: tuple, fd: np.ndarr
     # Net work per pair:
     # 3 merge_vars + 3 entropy --> 1 merge_vars + 1 entropy + 2 dict lookups (cold) or 0 + 0 + 2 (warm), preserving bit-equivalent SU since both formulations compute
     # the same H(X_a) + H(X_b) + H(X_a, X_b) -> 2*(H_a + H_b - H_ab)/(H_a + H_b).
-    from ..info_theory import entropy, merge_vars
-    from ..info_theory.shared import joint_entropy_2var_auto as joint_entropy_2var
+    _it, _its = _info_theory_modules()
+    entropy, merge_vars, joint_entropy_2var = _it.entropy, _it.merge_vars, _its.joint_entropy_2var_auto
     # iter589: cache the int64 view of factors_nbins on state so it is not re-asarray'd every call. ``fn`` is typically already int64 but np.asarray still pays a
     # dispatch.
     fn_arr = state._fn_arr_cached
@@ -220,7 +233,8 @@ def _pair_vi_similarity(state: DCDState, a: int, b: int, fd: np.ndarray, fn: np.
     # - I(X; Y). Normalised by ``log(K_x * K_y)`` -> stays in
     # [0, 1] (Meila 2007 normalization). Returned as a similarity score ``1 - VI_norm`` so the membership rule ``score > tau_cluster`` stays semantically aligned with
     # the SU branch ("higher = more redundant -> prune from pool").
-    from ..info_theory import mi, entropy, merge_vars
+    _it, _its = _info_theory_modules()
+    mi, entropy, merge_vars = _it.mi, _it.entropy, _it.merge_vars
     import math
     # iter590: same buffer-reuse + fn_arr cache as the iter589 SU branch above. Replaces per-call np.array([a]) / np.array([b]) / np.asarray(fn) allocations with the
     # cached state-side buffers.
@@ -276,7 +290,8 @@ def _pair_su_sotoca_membership(state: DCDState, a: int, b: int, fd: np.ndarray, 
             "instead. Set dcd_distance to 'su'/'vi'/'auto' to silence this."
         )
         state._warned_sotoca_membership = True  # type: ignore[attr-defined]
-    from ..info_theory import symmetric_uncertainty
+    _it, _its = _info_theory_modules()
+    symmetric_uncertainty = _it.symmetric_uncertainty
     # iter616 caching pattern (fn_arr + pair_buf scratch) retained.
     fn_arr = state._fn_arr_cached
     if fn_arr is None:
@@ -351,7 +366,8 @@ def pair_vi(state: DCDState, a: int, b: int, factors_data: Optional[np.ndarray]=
     fn = factors_nbins if factors_nbins is not None else state.factors_nbins
     if fd is None or fn is None:
         return _no_matrix("pair_vi", a, b)
-    from ..info_theory import mi, entropy, merge_vars
+    _it, _its = _info_theory_modules()
+    mi, entropy, merge_vars = _it.mi, _it.entropy, _it.merge_vars
     fn_arr = state._fn_arr_cached
     if fn_arr is None:
         fn_arr = np.asarray(fn, dtype=np.int64)
