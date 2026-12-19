@@ -706,13 +706,23 @@ class _PendingCollinearPass:
         """Runs the pass and keeps its verdicts or its exception."""
         try:
             self._out.append(streamed())
-        except BaseException as exc:  # audit-exempt: broad_except_swallow -- kept and handed to the reader by ``result``, which records the failure on the estimator
+        except Exception as exc:  # audit-exempt: broad_except_swallow -- kept and handed to the reader by ``result``, which records the failure on the estimator
+            logger.debug("degenerate audit: the streamed collinearity pass failed (%r); handed to the reader", exc)
             self._out.append(exc)
 
     def result(self) -> "dict | BaseException":
         """The verdicts (or the exception) once the thread has finished."""
-        self._thread.join()
+        if self._thread is not None:
+            self._thread.join()
         return self._out[0] if self._out else RuntimeError("the collinearity pass thread ended without a result")
+
+    def __getstate__(self) -> dict:
+        """A pickle waits for the pass and keeps its outcome, not the thread (an estimator pickled while the pass runs is restored with the finished verdicts)."""
+        return {"_out": [self.result()], "_thread": None}
+
+    def __setstate__(self, state: dict) -> None:
+        """Restore a finished pass: :meth:`result` returns the kept outcome without a thread to wait for."""
+        self.__dict__.update(state)
 
 
 def _background_collinear_pass() -> bool:

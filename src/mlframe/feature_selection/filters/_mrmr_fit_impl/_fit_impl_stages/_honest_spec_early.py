@@ -6,10 +6,13 @@ numeric columns in frame order, then the categorical ones, as ``categorize_datas
 takes it only when the categorisation's own column list equals the prediction, and builds it afresh otherwise."""
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Any, Optional
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 _CATEGORICAL_KINDS = ("category", "object", "string", "bool")
 
@@ -65,19 +68,30 @@ class EarlyHonestSpec:
         try:
             self._result = build_honest_spec(X=frame, cols=list(self.cols), y_raw=y_spec, max_depth=max_depth, method=method)
         except Exception as exc:  # best-effort: the caller builds the spec on its own thread instead, where the same error surfaces
+            logger.debug("early honest spec failed (%r); the hook builds it again", exc)
             self._error = exc
 
     def wait(self) -> None:
         """Wait for the side thread (the categorisation failed: the fit stops, and no build is left running beside what follows)."""
-        self._thread.join()
+        if self._thread is not None:
+            self._thread.join()
 
     def take(self, cols: Any, args: "tuple[np.ndarray, int, str]") -> "tuple[bool, Any]":
         """``(True, spec)`` when the spec was built for ``cols`` and ``args`` without an error, else ``(False, None)``; waits for the side thread either way, so two builds never run at once."""
-        self._thread.join()
+        self.wait()
         same = list(cols) == self.cols and args[1:] == self.args[1:] and np.array_equal(args[0], self.args[0])
         if not same or self._error is not None:
             return False, None
         return True, self._result
+
+    def __getstate__(self) -> dict:
+        """A pickle waits for the build and keeps its outcome, not the thread."""
+        self.wait()
+        return {**self.__dict__, "_thread": None}
+
+    def __setstate__(self, state: dict) -> None:
+        """Restore a finished build: :meth:`take` reads the kept outcome without a thread to wait for."""
+        self.__dict__.update(state)
 
 
 def start_early_honest_spec(self: Any, binning: Any, binning_kwargs: Any, frame: Any, y_raw: Any) -> "EarlyHonestSpec | None":
