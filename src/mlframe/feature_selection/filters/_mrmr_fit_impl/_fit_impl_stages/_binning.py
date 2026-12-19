@@ -207,7 +207,7 @@ def _device_mdlp_takes_frame(spec: Any, X: Any, cache_dir: Any) -> bool:
     n_f32 = _float32_columns(X)
     if 2 * n_f32 < len(X.columns):
         return False
-    from mlframe.feature_selection.filters.discretization._mdlp_edges_gpu import mdlp_edges_device_chosen
+    from mlframe.feature_selection.filters.discretization import mdlp_edges_device_chosen
 
     return bool(mdlp_edges_device_chosen(len(X) * n_f32))
 

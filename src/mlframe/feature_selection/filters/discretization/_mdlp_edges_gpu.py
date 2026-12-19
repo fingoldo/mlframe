@@ -418,10 +418,10 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 def _as_matrix(edges: list) -> np.ndarray:
     """The edge lists as one ``(columns, 1 + longest)`` matrix: the edge count, then the edges, zero-padded (for the sweep's exact comparison)."""
-    width = 1 + max((int(np.asarray(e).size) for e in edges), default=0)
-    out = np.zeros((len(edges), width), dtype=np.float64)  # Intentional float64: comparison matrix of double edges
-    for j, e in enumerate(edges):
-        e = np.asarray(e, dtype=np.float64)  # Intentional float64: comparison matrix of double edges
+    rows = [np.asarray(e, dtype=np.float64) for e in edges]  # Intentional float64: comparison matrix of double edges
+    width = 1 + max((e.size for e in rows), default=0)
+    out = np.zeros((len(rows), width), dtype=np.float64)  # Intentional float64: comparison matrix of double edges
+    for j, e in enumerate(rows):
         out[j, 0] = e.size
         out[j, 1 : 1 + e.size] = e
     return out

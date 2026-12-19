@@ -669,6 +669,22 @@ def _split_column_kinds(df: Any, is_polars: bool) -> "tuple[list, Optional[list]
         return df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist(), None
 
 
+def _numeric_block(df: Any, cols: list, is_polars: bool, dt: Any, stacked: "np.ndarray | None", stack_of: Any) -> np.ndarray:
+    """The float matrix of the numeric columns ``cols`` of ``df`` in dtype ``dt``; ``stacked``: the copy ``stack_of`` made ahead for a wide pandas block."""
+    if is_polars:
+        # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
+        # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
+        # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
+        if cols:
+            return df.select(cols).to_numpy().astype(dt, copy=False)
+        return np.empty((df.height, 0), dtype=dt)
+    if len(cols) > 8:
+        # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
+        # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
+        return stacked if stacked is not None else stack_of(cols)
+    return df[cols].to_numpy(dtype=dt, na_value=np.nan)
+
+
 def categorize_dataset(
     df: pd.DataFrame | pl.DataFrame | pl.LazyFrame,
     method: str = "quantile",
@@ -722,21 +738,7 @@ def categorize_dataset(
     def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
         """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).
         ``stacked``: that copy made ahead by ``_stack_of`` (on a worker thread, beside the previous block's binning)."""
-        if _is_polars:
-            # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
-            # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
-            # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
-            if cols:
-                arr = df.select(cols).to_numpy().astype(_dt, copy=False)
-            else:
-                arr = np.empty((df.height, 0), dtype=_dt)
-        else:
-            if len(cols) > 8:
-                # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
-                # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-                arr = stacked if stacked is not None else _stack_of(cols)
-            else:
-                arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
+        arr = _numeric_block(df, cols, _is_polars, _dt, stacked, _stack_of)
 
         # Snapshot the NaN positions BEFORE _handle_missing rewrites them: the "separate_bin" strategy fills NaN with the column median so np.percentile produces clean
         # edges, then we overwrite the same positions in the discretized output with bin=n_bins (max+1 per column). Net effect: NaN gets its own honest category that MI

@@ -337,17 +337,18 @@ def _float_of_key(k):
     return np.array([bits], dtype=np.uint32).view(np.float32)[0]
 
 
-@njit(nogil=True, cache=True)
-def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int, out: np.ndarray) -> bool:
-    """``True`` when the NaN-free float32 vector ``col`` has at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); else ``False``, with ``out`` set to its linear quantiles at the fractions
-    ``quantiles``, bit-identical to ``_quantiles_of_sorted_njit`` of the radix-sorted column widened to double.
+@njit(nogil=True, cache=True, inline="always")
+def _order_key(x):
+    """The order-preserving uint32 key of the float32 bits ``x`` (the key of :func:`_radix_sort_f32`)."""
+    return ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
 
-    The order statistics the quantiles read are selected, not sorted: the keys of :func:`_radix_sort_f32` (so a zero's sign at a rank is the sort's), one histogram of their top 16 bits, then only
-    the keys of the bins that hold a wanted rank are gathered and sorted (0.29 ms against 1.0 ms of the radix sort for 100000 normal values)."""
-    n = col.shape[0]
+
+@njit(nogil=True, cache=True)
+def _has_at_most_distinct_f32(col: np.ndarray, cap: int) -> bool:
+    """Whether ``col`` holds at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); stops at the ``cap + 1``-th."""
     seen = np.empty(cap + 1, dtype=np.float32)
     m = 0
-    for i in range(n):
+    for i in range(col.shape[0]):
         x = col[i]
         hit = False
         for k in range(m):
@@ -356,20 +357,26 @@ def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int,
                 break
         if not hit:
             if m == cap:
-                m = cap + 1
-                break
+                return False
             seen[m] = x
             m += 1
-    if m <= cap:
-        return True
+    return True
+
+
+@njit(nogil=True, cache=True)
+def _top16_key_histogram(u: np.ndarray) -> np.ndarray:
+    """Counts of the top 16 bits of the order keys of the float32 bits ``u``."""
     # scratch kept small (a 256 KB histogram, a 64 KB bin map, the gathered bins): the selections run one per pool thread, and larger per-call allocations (the stored keys, an int64 start per
     # bin) were fresh pages every call, which held 8 threads to 1.8 times one
-    u = col.view(np.uint32)
     hist = np.zeros(65536, dtype=np.int32)
-    for i in range(n):
-        x = u[i]
-        key = ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
-        hist[key >> np.uint32(16)] += 1
+    for i in range(u.shape[0]):
+        hist[_order_key(u[i]) >> np.uint32(16)] += 1
+    return hist
+
+
+@njit(nogil=True, cache=True)
+def _wanted_ranks(quantiles: np.ndarray, n: int) -> np.ndarray:
+    """The sorted distinct ranks the linear quantiles at ``quantiles`` of ``n`` values read: ``floor(q (n - 1))`` and the next one (only the last when that is ``n - 1``)."""
     nq = quantiles.shape[0]
     want = np.empty(2 * nq, dtype=np.int64)
     w = 0
@@ -382,7 +389,12 @@ def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int,
             want[w] = lo
             want[w + 1] = lo + 1
             w += 2
-    kths = np.unique(want[:w])
+    return np.unique(want[:w])
+
+
+@njit(nogil=True, cache=True)
+def _keys_at_ranks(u: np.ndarray, hist: np.ndarray, kths: np.ndarray) -> np.ndarray:
+    """The order keys at the sorted ranks ``kths``: only the keys of the histogram bins holding a wanted rank are gathered and sorted."""
     nk = kths.shape[0]
     kbin = np.empty(nk, dtype=np.int64)
     kstart = np.empty(nk, dtype=np.int64)
@@ -408,9 +420,8 @@ def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int,
         off[q + 1] = off[q] + hist[bins[q]]
     buf = np.empty(off[nb], dtype=np.uint32)
     fill = off[:nb].copy()
-    for i in range(n):
-        x = u[i]
-        key = ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
+    for i in range(u.shape[0]):
+        key = _order_key(u[i])
         q = slot[key >> np.uint32(16)]
         if q != 255:
             buf[fill[q]] = key
@@ -420,7 +431,13 @@ def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int,
     picked = np.empty(nk, dtype=np.uint32)
     for t in range(nk):
         picked[t] = buf[off[slot[kbin[t]]] + kths[t] - kstart[t]]
-    for qi in range(nq):
+    return picked
+
+
+@njit(nogil=True, cache=True)
+def _interpolate_at_ranks(quantiles: np.ndarray, n: int, kths: np.ndarray, picked: np.ndarray, out: np.ndarray) -> None:
+    """``out[qi]``: the linear quantile at ``quantiles[qi]`` from the keys ``picked`` at the ranks ``kths``, as ``_quantiles_of_sorted_njit`` interpolates."""
+    for qi in range(quantiles.shape[0]):
         v = quantiles[qi] * (n - 1)
         lo = math.floor(v)
         if lo >= n - 1:
@@ -434,6 +451,22 @@ def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int,
                 out[qi] = b - diff * (1.0 - t)
             else:
                 out[qi] = a + diff * t
+
+
+@njit(nogil=True, cache=True)
+def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int, out: np.ndarray) -> bool:
+    """``True`` when the NaN-free float32 vector ``col`` has at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); else ``False``, with ``out`` set to its linear quantiles at the fractions
+    ``quantiles``, bit-identical to ``_quantiles_of_sorted_njit`` of the radix-sorted column widened to double.
+
+    The order statistics the quantiles read are selected, not sorted: the keys of :func:`_radix_sort_f32` (so a zero's sign at a rank is the sort's), one histogram of their top 16 bits, then only
+    the keys of the bins that hold a wanted rank are gathered and sorted (0.29 ms against 1.0 ms of the radix sort for 100000 normal values)."""
+    if _has_at_most_distinct_f32(col, cap):
+        return True
+    n = col.shape[0]
+    u = col.view(np.uint32)
+    kths = _wanted_ranks(quantiles, n)
+    picked = _keys_at_ranks(u, _top16_key_histogram(u), kths)
+    _interpolate_at_ranks(quantiles, n, kths, picked, out)
     return False
 
 

@@ -210,12 +210,35 @@ def _unit_projections_matrix_q_njit(base, idx, basis, good, proj, width):
                 proj[j, r] = acc[t, r] / norm if norm > 0.0 else 0.0
 
 
+@njit(cache=True, nogil=True, inline="always")
+def _projections_agree(proj, a, b, window):
+    """Whether the projections of columns ``a`` and ``b`` all agree within ``window`` up to one common sign, read from the first projection (both signs tried when either first projection
+    is within ``window`` of zero)."""
+    pa0 = proj[a, 0]
+    pb0 = proj[b, 0]
+    ambiguous = min(abs(pa0), abs(pb0)) <= window
+    prod = pa0 * pb0
+    if ambiguous or prod >= 0.0:
+        same = True
+        for r in range(proj.shape[1]):
+            if abs(proj[a, r] - proj[b, r]) > window:
+                same = False
+                break
+        if same:
+            return True
+    if ambiguous or prod <= 0.0:
+        for r in range(proj.shape[1]):
+            if abs(proj[a, r] + proj[b, r]) > window:
+                return False
+        return True
+    return False
+
+
 @njit(cache=True, nogil=True)
 def _projection_candidates_njit(order, proj, window):
     """``(a, b)`` with ``a < b``: the pairs of columns (``order`` sorted by ``|proj[:, 0]|``) whose projections all agree within ``window``, up to one common sign. The sign is read from the first
     projection; where either first projection is within ``window`` of zero both signs are tried. Counted, then filled."""
     m = order.shape[0]
-    q = proj.shape[1]
     mag = np.abs(proj[order, 0])
     total = 0
     for phase in range(2):
@@ -230,27 +253,9 @@ def _projection_candidates_njit(order, proj, window):
                 hi = pos + 1
             while hi < m and mag[hi] <= mag[pos] + window:
                 hi += 1
-            pa0 = proj[a, 0]
             for t in range(pos + 1, hi):
                 b = order[t]
-                pb0 = proj[b, 0]
-                ambiguous = min(abs(pa0), abs(pb0)) <= window
-                prod = pa0 * pb0
-                same = ambiguous or prod >= 0.0
-                flip = ambiguous or prod <= 0.0
-                if same:
-                    for r in range(q):
-                        if abs(proj[a, r] - proj[b, r]) > window:
-                            same = False
-                            break
-                if flip and not same:
-                    for r in range(q):
-                        if abs(proj[a, r] + proj[b, r]) > window:
-                            flip = False
-                            break
-                elif same:
-                    flip = False
-                if same or flip:
+                if _projections_agree(proj, a, b, window):
                     if phase == 1:
                         ca[total] = min(a, b)
                         cb[total] = max(a, b)

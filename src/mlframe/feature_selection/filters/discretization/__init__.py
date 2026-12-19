@@ -459,6 +459,7 @@ from ._kernels import (
 from ._quantile_radix import (
     _f64_as_f32_njit as f64_as_f32_njit,
     _quantile_edges_2d_radix_tiled_njit,
+    edge_quantiles_f32,
     quantile_bin_block_fast,
     quantiles_of_sorted,
     radix_sorted_f32,
@@ -794,3 +795,12 @@ from ._discretization_dataset import (
     numeric_column_names,
     create_redundant_continuous_factor,
 )
+
+
+def __getattr__(name: str):
+    """Lazy re-export of ``mdlp_edges_device_chosen``: its module imports filter siblings that import this package, so it loads on first use."""
+    if name == "mdlp_edges_device_chosen":
+        from ._mdlp_edges_gpu import mdlp_edges_device_chosen
+
+        return mdlp_edges_device_chosen
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
