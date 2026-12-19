@@ -233,8 +233,9 @@ def _resident_floor_maxes(
     y_perms_dev: Optional[Any],
     y_perms: Optional[np.ndarray],
     inv_n: float,
+    nbins_y: int = 0,
 ) -> Optional[np.ndarray]:
-    """Per-shuffle MAX corrected MI from the resident cupy twin; None on any GPU fault (circuit breaker tripped) so the caller runs the exact njit kernel."""
+    """Per-shuffle MAX corrected MI from the resident cupy twin; None on any GPU fault (circuit breaker tripped) so the caller runs the exact njit kernel. ``nbins_y`` lets the twin take its bit-set backend."""
     # Admission before the device upload of the scaled codes and (when they are host-born) the (nperm, n) labels: a refusal is not a GPU
     # fault, so no circuit breaker is tripped; None sends the caller to the exact njit kernel.
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
@@ -274,6 +275,7 @@ def _resident_floor_maxes(
                 float(h_y),
                 (y_perms_dev if y_perms_dev is not None else y_perms),
                 float(inv_n),
+                int(nbins_y),
             )
         import cupy as cp
 
@@ -291,7 +293,9 @@ def _resident_floor_maxes(
             for c0 in range(0, ncand, block):
                 c1 = min(ncand, c0 + block)
                 lo, hi = int(offsets[c0]), int(offsets[c1])
-                part = pooled_gain_floor_perms_cupy(scaled_flat[lo:hi], offsets[c0 : c1 + 1] - lo, _jc[c0:c1], _hx[c0:c1], _mm[c0:c1], float(h_y), ys, float(inv_n))
+                part = pooled_gain_floor_perms_cupy(
+                    scaled_flat[lo:hi], offsets[c0 : c1 + 1] - lo, _jc[c0:c1], _hx[c0:c1], _mm[c0:c1], float(h_y), ys, float(inv_n), int(nbins_y)
+                )
                 best = part if best is None else np.maximum(best, part)
             assert best is not None
             maxes[k0:k1] = best
@@ -599,7 +603,7 @@ def pooled_permutation_null_gain_floor(
     # (correctness first).
     maxes = None
     if _resident_ok:
-        maxes = _resident_floor_maxes(scaled_flat, offsets, _jc, _hx, _mm, h_y, y_perms_dev, y_perms, inv_n)
+        maxes = _resident_floor_maxes(scaled_flat, offsets, _jc, _hx, _mm, h_y, y_perms_dev, y_perms, inv_n, nbins_y=nbins_y)
     if maxes is None:
         # njit fallback needs the HOST matrix; generate it now if the device path skipped the host gen.
         if y_perms is None:

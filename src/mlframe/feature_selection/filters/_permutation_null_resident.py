@@ -58,7 +58,19 @@ _PERMNULL_TILE_CELLS = 24_000_000  # cc * pb * n upper bound (int64 cells); ~192
 
 
 def _narrow_codes(codes: Any, cap: int) -> Any:
-    """The host integer code array ``codes`` (values below ``cap``) as ``uint8`` / ``uint16`` when ``cap`` allows, else unchanged; a device array or a non-integer array is returned as it is."""
+    """The integer code array ``codes`` (values below ``cap``) as ``uint8`` / ``uint16`` when ``cap`` allows, else unchanged; a non-integer array is returned as it is.
+
+    A device array is narrowed on the device: the device-born shuffles came as int32, which kept the joint-count kernel off its four-rows-a-word byte path (37 G additions a second against
+    75 at the 100000 x 10000 fit's 30000-row floor)."""
+    if hasattr(codes, "__cuda_array_interface__") and not isinstance(codes, np.ndarray):
+        kind = getattr(getattr(codes, "dtype", None), "kind", "")
+        if kind not in "iu" or cap <= 0:
+            return codes
+        if cap <= 256 and codes.dtype.itemsize > 1:
+            return codes.astype("uint8")
+        if cap <= 65536 and codes.dtype.itemsize > 2:
+            return codes.astype("uint16")
+        return codes
     if not isinstance(codes, np.ndarray) or codes.dtype.kind not in "iu" or cap <= 0:
         return codes
     if cap <= 256 and codes.dtype.itemsize > 1:
@@ -114,13 +126,18 @@ def _running_max() -> Any:
     return _RUNNING_MAX
 
 
-def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, joint_card: np.ndarray, h_x: np.ndarray, mm_bias: np.ndarray, h_y: float, y_perms: Any, inv_n: float) -> np.ndarray:
+def pooled_gain_floor_perms_cupy(
+    scaled_flat: np.ndarray, offsets: np.ndarray, joint_card: np.ndarray, h_x: np.ndarray, mm_bias: np.ndarray, h_y: float, y_perms: Any, inv_n: float, nbins_y: int = 0
+) -> np.ndarray:
     """Resident cupy twin of :func:`_permutation_null._pooled_gain_floor_perms_njit`. Same signature; returns
     a host ``(nperm,)`` double array of the per-shuffle MAX corrected marginal MI over the candidate pool.
 
     All heavy arrays are uploaded ONCE and the whole (perm x cand) histogram + MI + per-shuffle-max runs on the device. ``joint_card`` may be ragged across
     candidates, so candidates are processed in chunks of a fixed working size; within a chunk every candidate's joint table is padded to the chunk's max cardinality
-    (empty padding cells contribute 0 to the entropy, exactly like the njit ``if c>0`` guard)."""
+    (empty padding cells contribute 0 to the entropy, exactly like the njit ``if c>0`` guard).
+
+    ``nbins_y``: the class count of the shuffles (``joint_card`` is bins x ``nbins_y``). Given, a pool of contiguous candidate segments takes the bit-set backend where
+    :func:`_permutation_null_bits.floor_bits_applies` measured it faster (the same corrected MI from popcounts of bin and class bit sets instead of a shared-memory atomic a row)."""
     import cupy as cp
     import cupyx
 
@@ -131,6 +148,10 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
         return np.zeros(nperm, dtype=np.float64)  # Intentional float64: MI statistic output compared at full precision
 
     jc_host = np.asarray(joint_card, dtype=np.int64)  # (ncand,) per-candidate joint cardinality (host)
+    if int(nbins_y) >= 2:
+        best_bits = _bits_backend_maxes(cp, scaled_flat, offsets, jc_host, mm_bias, y_perms, n, ncand, int(nbins_y))
+        if best_bits is not None:
+            return best_bits
     # a candidate's scaled code is x * nbins_y < its joint cardinality and a class code is below nbins_y <= that cardinality: the codes cross the bus in the narrowest unsigned type that holds the largest
     # cardinality (the joint-count kernel reads both at their own width), and a non-integer or out-of-range input goes up as it is
     cap = int(jc_host.max()) if jc_host.size else 0
@@ -205,6 +226,21 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
             del counts_2d, h_xy_flat, h_xy
 
     return np.asarray(cp.asnumpy(d_best))
+
+
+def _bits_backend_maxes(cp: Any, scaled_flat: Any, offsets: np.ndarray, jc_host: np.ndarray, mm_bias: np.ndarray, y_perms: Any, n: int, ncand: int, nbins_y: int) -> "np.ndarray | None":
+    """The per-shuffle maxima from the bit-set backend, or ``None`` when it does not apply (the crossover, a layout other than ``ncand`` contiguous length-``n`` segments)."""
+    from ._permutation_null_bits import floor_bits_applies, pooled_gain_floor_perms_bits
+
+    nbins_x = jc_host // nbins_y
+    if not floor_bits_applies(cp, int(nbins_x.max()), nbins_y, n):
+        return None
+    if not np.array_equal(np.asarray(offsets, dtype=np.int64), np.arange(ncand + 1, dtype=np.int64) * n):
+        return None
+    d_scaled = cp.asarray(_narrow_codes(scaled_flat, int(jc_host.max())))
+    d_y = cp.asarray(_narrow_codes(y_perms, nbins_y))
+    best = pooled_gain_floor_perms_bits(cp, d_scaled, ncand, n, nbins_x, nbins_y, mm_bias, d_y)
+    return np.asarray(cp.asnumpy(best))
 
 
 @oom_resilient
