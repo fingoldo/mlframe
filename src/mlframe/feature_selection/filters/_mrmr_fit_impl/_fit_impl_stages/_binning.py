@@ -180,6 +180,25 @@ _WARMUPS: "dict[int, Any]" = {}
 _WARMUPS_LOCK = threading.Lock()  # guards the table only (the dict operations), never the warm-up or the join
 
 
+def _float32_columns(X: Any) -> int:
+    """Number of float32 columns of the frame ``X``."""
+    return int(sum(1 for dt in X.dtypes if dt == np.float32))
+
+
+def _device_mdlp_takes_frame(spec: Any, X: Any, cache_dir: Any) -> bool:
+    """Whether the real discretisation sends the frame's columns through the device MDLP route (``mdlp_edges_device``: MDLP edges, no edge cache directory, a float32 matrix, the swept device verdict
+    for its cells), taken here as most of the frame's columns being float32. That route computes the edges and codes of a block in one device pass and does not consult the content-keyed edge memo,
+    so a warm-up pass would categorise the raw frame a second time for nothing: at 100000 x 10000 the fit waited 9.7 s for it before redoing the work."""
+    if spec.edge_method != "mdlp" or cache_dir is not None or len(X.columns) == 0:
+        return False
+    n_f32 = _float32_columns(X)
+    if 2 * n_f32 < len(X.columns):
+        return False
+    from mlframe.feature_selection.filters.discretization._mdlp_edges_gpu import mdlp_edges_device_chosen
+
+    return bool(mdlp_edges_device_chosen(len(X) * n_f32))
+
+
 def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
     """Start the supervised edge search of the raw columns on a worker thread, while the feature-engineering cascades run.
 
@@ -195,6 +214,12 @@ def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
     if not concurrency_enabled() or not spec.supervised:
         return
     if not isinstance(X, pd.DataFrame) or self.nan_strategy in ("ffill_bfill",):
+        return
+    if _device_mdlp_takes_frame(spec, X, getattr(self, "cache_dir", None)):
+        log_throttle(
+            logger, "_binning.warmup_skipped_device_mdlp", logging.INFO,
+            "discretisation warm-up skipped: the device MDLP route bins the %d float32 columns of this frame, and it does not read the edge memo the warm-up fills", int(_float32_columns(X)),
+        )
         return
     try:
         from mlframe.feature_selection.filters.mrmr.shared import target_to_numpy_values as _target_to_numpy_values
