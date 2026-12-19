@@ -747,6 +747,17 @@ def _pgn_raw_budget(ceiling: int, n_engineered: int) -> int:
     return max(0, int(ceiling) - int(n_engineered))
 
 
+def _frame_nbytes(X: Any) -> int:
+    """``X.memory_usage(index=False, deep=False).sum()`` of a pandas frame, summed over its blocks (``memory_usage`` built a Series per column: 0.63 s at 10000 columns); a polars frame's
+    ``estimated_size``; 0 for anything else."""
+    blocks = getattr(getattr(X, "_mgr", None), "blocks", None)
+    if blocks is not None and hasattr(X, "memory_usage"):
+        return int(sum(int(b.values.nbytes) for b in blocks))
+    if hasattr(X, "memory_usage"):
+        return int(X.memory_usage(index=False, deep=False).sum())
+    return int(getattr(X, "estimated_size", lambda: 0)())
+
+
 def collect_garbage_if_frame_is_large(X: Any) -> bool:
     """Run ``gc.collect`` before discretisation only when the frame is at least 1/64 of the free RAM (the pass bounds the peak RSS and costs ~0.17 s of a 100000 x 100 fit, whose 80 MB frame stays below that on a 16 GB host).
 
@@ -754,7 +765,7 @@ def collect_garbage_if_frame_is_large(X: Any) -> bool:
     import gc
 
     try:
-        frame_bytes = int(X.memory_usage(index=False, deep=False).sum()) if hasattr(X, "memory_usage") else int(getattr(X, "estimated_size", lambda: 0)())
+        frame_bytes = _frame_nbytes(X)
         collect = frame_bytes * 8 >= host_memory()[0] // 8
     except Exception as _exc:
         logger.warning("frame-size probe failed, collecting garbage unconditionally: %s", _exc)
