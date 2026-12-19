@@ -172,7 +172,13 @@ def _mrmr_compute_x_fingerprint(X) -> str:
                 dtypes_repr = ()
         elif hasattr(X, "dtypes") and hasattr(X, "columns"):
             try:
-                dtypes_repr = tuple((str(c), _canonicalise_dtype_str(X.dtypes[c])) for c in X.columns)
+                # ``X.dtypes`` builds a new Series on every read: read once per column it was 2.3 s of a 10000-column fit's start. With unique names the Series lists each column's dtype
+                # in column order; a duplicated name looks up a Series of dtypes, which the old per-label read keeps putting into the key.
+                _dts = X.dtypes
+                if getattr(X.columns, "is_unique", False):
+                    dtypes_repr = tuple((str(c), _canonicalise_dtype_str(d)) for c, d in zip(X.columns, _dts.tolist()))
+                else:
+                    dtypes_repr = tuple((str(c), _canonicalise_dtype_str(_dts[c])) for c in X.columns)
             except Exception as e:
                 log_throttle(logger, "mrmr_fp.dtypes_pandas", logging.WARNING, "MRMR fit fingerprint: the pandas dtype fingerprint failed (%s), dtypes are left out of the key, so frames differing only in dtype share a fingerprint", e)
                 dtypes_repr = ()
@@ -184,19 +190,22 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         # `_fit_identity_shortcut` set `support_ = arange(n_cols)`: the selector returns "select everything" for a frame it never scored. Skip cell-sampling for
         # LazyFrame: each column read triggers a full materialisation, the cost dominates the schema-only fingerprint. The schema+dtype repr above is already
         # collision-resistant enough.
-        cell_sample: tuple | str = ()
+        h = hashlib.blake2b(repr((cols, n_rows, dtypes_repr)).encode(), digest_size=12)
         try:
             n_sample = min(_CELL_SAMPLE_POSITIONS, n_rows) if n_rows > 0 else 0
             if n_sample > 0 and hasattr(X, "columns") and not _is_lazy_polars:
                 step = max(1, n_rows // n_sample)
                 # one index array for every column: a list was converted to an index array again by each column's gather
                 positions = np.asarray([i * step for i in range(n_sample) if i * step < n_rows], dtype=np.intp)
-                cell_sample = tuple((str(c), _column_cell_sample(X, c, positions)) for c in X.columns)
+                # each column's sample goes into the hash as it is read: the repr of every sample in one tuple was a 40 MB string, 0.66 s of a 10000-column fingerprint
+                sampled = _block_cell_samples(X, positions)
+                for j, c in enumerate(X.columns):
+                    got = sampled.get(j)
+                    _hash_cell_sample(h, str(c), _column_cell_sample(X, c, positions) if got is None else got)
         except Exception as e:
             logger.warning("_mrmr_compute_x_fingerprint: cell sampling failed (%s); this frame will not hit the fit cache.", e)
-            cell_sample = uuid4().hex  # never matching: an empty sample keyed the frame on its shape alone
-        payload = repr((cols, n_rows, dtypes_repr, cell_sample)).encode()
-        return hashlib.blake2b(payload, digest_size=12).hexdigest()
+            h.update(uuid4().hex.encode())  # never matching: an empty sample keyed the frame on its shape alone
+        return h.hexdigest()
     except Exception as e:
         # A never-matching token, NOT an id()-derived key. CPython reuses object addresses after collection, so a suite that builds a frame, fits, drops the reference and
         # builds a different frame very commonly gets `id(X2) == id(X1)` -- and `_mrmr_class` treats a stored True as licence to skip the entire fit. The fallback is
@@ -242,6 +251,31 @@ def _param_signature_component(k: str, v: Any) -> Any:
     except Exception as e:  # best-effort: the fallback is a never-matching token, so a failure can only cost a cache hit
         logger.debug("_hashable_params_signature: repr(%r) failed, falling back to a never-matching token: %s", k, e)
         return uuid4().hex
+
+
+def _block_cell_samples(X: Any, positions: np.ndarray) -> dict:
+    """``{column position: sample bytes}`` for the columns of a pandas frame that sit in a numpy block of a non-object dtype with at least two columns: one row gather of each block's
+    matrix instead of one gather per column (0.4 s of a 10000-column fingerprint), the bytes :func:`_column_cell_sample` reads for each of them. Other columns are not in the result."""
+    from ._fe_frame_ops import fe_numpy_blocks
+
+    blocks = fe_numpy_blocks(X) if isinstance(X, pd.DataFrame) else None
+    out: dict = {}
+    for locs, M in blocks or ():
+        if M.dtype == object or len(locs) < 2 or M.shape[0] <= int(positions[-1]):
+            continue
+        S = np.ascontiguousarray(M[positions].T)  # row q is column locs[q]'s sample, contiguous
+        for q, j in enumerate(locs.tolist()):
+            out[j] = S[q].tobytes()
+    return out
+
+
+def _hash_cell_sample(h: Any, name: str, sample: Any) -> None:
+    """Feed one column's name and cell sample to the hash ``h``: each part length-prefixed, so no two different (name, sample) sequences give the same stream; a sample
+    that is not bytes (the per-element path of an object column, or a never-matching token) goes in as its ``repr``."""
+    key = repr(name).encode()
+    data, tag = (sample, b"B") if isinstance(sample, bytes) else (repr(sample).encode(), b"R")
+    h.update(tag + len(key).to_bytes(8, "little") + key + len(data).to_bytes(8, "little"))
+    h.update(data)
 
 
 def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:

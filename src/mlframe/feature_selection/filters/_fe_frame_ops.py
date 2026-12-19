@@ -134,6 +134,23 @@ def fe_std_below(a: np.ndarray, tol: float = 1e-12) -> bool:
     return bool(float(np.std(a)) < tol)
 
 
+def fe_numpy_blocks(X: Any) -> "list[tuple[np.ndarray, np.ndarray]] | None":
+    """``[(positions, M), ...]``: each numpy-backed block of the pandas frame ``X`` as the ``(n_rows, k)`` view ``M`` whose column ``q`` is the frame's column ``positions[q]`` (the array
+    :func:`fe_column_values` reads for it). Extension-array columns (categoricals, nullable, arrow) are in no block. ``None`` when ``X`` is not a pandas frame, reads its columns through
+    its own ``__getitem__``, or has no readable block manager. A frame of a few wide blocks is read a block at a time instead of one lookup per column (10000 of them in a 10000-column frame)."""
+    if not is_pandas(X) or type(X).__getitem__ is not _frame_getitem():
+        return None
+    try:
+        out = []
+        for b in X._mgr.blocks:
+            v = b.values
+            if type(v) is np.ndarray and v.ndim == 2:
+                out.append((np.asarray(b.mgr_locs.as_array, dtype=np.int64), v.T))
+        return out
+    except AttributeError:  # best-effort: a pandas without the block manager API; the caller then reads column by column, with the same bytes
+        return None
+
+
 def fe_column_values(X: Any, c: Any) -> np.ndarray:
     """``X[c].to_numpy()`` of a pandas frame: the column's values as a read-only view of the frame's block when it is numpy-backed."""
     arr = _pandas_column_array(X, c) if is_pandas(X) else None
