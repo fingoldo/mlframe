@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from timeit import default_timer as timer
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import numpy as np
 
@@ -23,6 +23,28 @@ def get_candidate_name(candidate_indices: Sequence, factors_names: Sequence[str]
     # str(): a frame built from an ndarray carries integer column labels, and join() raises on anything but str.
     cand_name = "-".join([str(factors_names[el]) for el in candidate_indices])
     return cand_name
+
+
+def feasible_single_candidates(candidates: list, failed_candidates: set, added_candidates: set, expected_gains: Any, dcd_state: Any) -> "list | None":
+    """``[(cand_idx, X, 0)]`` for every single-column candidate ``should_skip_candidate`` keeps at ``interactions_order == 1``, in order, from array operations; ``None``
+    when ``expected_gains`` is not an array covering every candidate (the caller then asks ``should_skip_candidate`` one candidate at a time).
+
+    At order 1 a candidate is skipped when it failed or was added, when its ``expected_gains`` entry is truthy (non-zero, NaN included) or when its bit of the DCD prune
+    mask is set; no other rule applies and ``nexisting`` is 0. At 100000 x 10000 the per-candidate calls were 2061648 a fit, 5.1 s."""
+    n = len(candidates)
+    if not isinstance(expected_gains, np.ndarray) or expected_gains.ndim != 1 or expected_gains.shape[0] < n:
+        return None
+    keep = expected_gains[:n] == 0  # a NaN entry compares unequal, as its truthiness skips it
+    for gone in (failed_candidates, added_candidates):
+        for c in gone:
+            c = int(c)
+            if 0 <= c < n:
+                keep[c] = False
+    mask = getattr(dcd_state, "pool_pruned_mask", None) if dcd_state is not None else None
+    if mask is not None:
+        k = min(n, int(mask.shape[0]))
+        keep[:k] &= ~np.asarray(mask[:k], dtype=np.bool_)
+    return [(i, candidates[i], 0) for i in np.flatnonzero(keep).tolist()]
 
 
 def should_skip_candidate(

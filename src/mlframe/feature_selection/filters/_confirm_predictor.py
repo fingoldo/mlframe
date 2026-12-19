@@ -95,25 +95,29 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
     if verbose and len(selected_vars) < MAX_ITERATIONS_TO_TRACK:
         eval_start = timer()
 
-    feasible_candidates = []
-    for cand_idx, X in enumerate(candidates):
-        skip, nexisting = should_skip_candidate(
-            cand_idx=cand_idx,
-            X=X,
-            interactions_order=interactions_order,
-            only_unknown_interactions=only_unknown_interactions,
-            failed_candidates=failed_candidates,
-            added_candidates=added_candidates,
-            expected_gains=expected_gains,
-            selected_vars=selected_vars,
-            selected_interactions_vars=selected_interactions_vars,
-            engineered_lineage=engineered_lineage,  # type: ignore[arg-type]
-            dcd_state=dcd_state,
-        )
-        if skip:
-            continue
+    from ._evaluation_candidate import feasible_single_candidates
 
-        feasible_candidates.append((cand_idx, X, nexisting if reduce_gain_on_subelement_chosen else 0))
+    feasible_candidates = feasible_single_candidates(candidates, failed_candidates, added_candidates, expected_gains, dcd_state) if interactions_order == 1 else None
+    if feasible_candidates is None:
+        feasible_candidates = []
+        for cand_idx, X in enumerate(candidates):
+            skip, nexisting = should_skip_candidate(
+                cand_idx=cand_idx,
+                X=X,
+                interactions_order=interactions_order,
+                only_unknown_interactions=only_unknown_interactions,
+                failed_candidates=failed_candidates,
+                added_candidates=added_candidates,
+                expected_gains=expected_gains,
+                selected_vars=selected_vars,
+                selected_interactions_vars=selected_interactions_vars,
+                engineered_lineage=engineered_lineage,  # type: ignore[arg-type]
+                dcd_state=dcd_state,
+            )
+            if skip:
+                continue
+
+            feasible_candidates.append((cand_idx, X, nexisting if reduce_gain_on_subelement_chosen else 0))
 
     # The candidates are scored one after the other in this thread. A worker pool for this dispatch was measured against it (m=10 candidates 0.03x, m=320 0.72x, m=820 with 8 workers 0.81x: GIL-bound at the
     # dispatch boundary) and removed together with joblib from the screen; the parallelism of the screen is in its njit kernels and the prefetch window of the confirmations.

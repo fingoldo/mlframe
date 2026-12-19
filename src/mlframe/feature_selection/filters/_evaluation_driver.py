@@ -59,6 +59,7 @@ def _prefill_cond_MIs_gpu(
     max_veteranes_interactions_order,
     dtype=np.int32,
     force=None,
+    record=None,
 ):
     """Pre-populate ``cached_cond_MIs`` with batched-GPU ``I(X; Y | Z)`` so the ``@njit``
     ``evaluate_gain`` redundancy loop hits the cache instead of running the serial scalar ``conditional_mi`` (info_theory._entropy_kernels) per candidate.
@@ -87,20 +88,37 @@ def _prefill_cond_MIs_gpu(
     Routing is delegated to ``conditional_mi_batched_dispatch`` (size/HW gate via the
     kernel_tuning_cache; GPU only when beneficial+available). ANY failure falls back silently:
     the cache is simply left un-prefilled and ``evaluate_gain`` runs the scalar path. Determinism
-    preserved (the kernel is bit-parity with the CPU loop; an empty pre-fill is a pure no-op)."""
+    preserved (the kernel is bit-parity with the CPU loop; an empty pre-fill is a pure no-op).
+
+    ``record``: a dict the caller keeps across the rounds of one screen (the serial path's ``ScreenContext.cond_mi_prefilled``), so a round finds the pairs it is missing
+    from a mask per conditioning column instead of snapshotting every key of ``cached_cond_MIs`` (204 snapshots, 3.6 s of a 100000 x 10000 fit) and building a key
+    string per candidate (``_cond_mi_prefill_record``). The record is rebuilt from the keys whenever the cache holds a different number of keys than it expects, and a
+    round the pre-fill leaves to the scalar path, or writes short, clears it: the missing set is the snapshot's, so a value another path wrote is never overwritten."""
 
     # Gate: only the plain Fleuret CMI branch, single-var Z, conditional path actually taken.
+    written = _prefill_cond_MIs_gated(
+        workload, y, factors_data, factors_nbins, selected_vars, cached_cond_MIs, use_simple_mode, mrmr_relevance_algo, max_veteranes_interactions_order, dtype, force, record
+    )
+    if record is not None and written is None:
+        record.clear()  # the scalar path fills this round's pairs: what the record claims no longer holds
+    return int(written or 0)
+
+
+def _prefill_cond_MIs_gated(
+    workload, y, factors_data, factors_nbins, selected_vars, cached_cond_MIs, use_simple_mode, mrmr_relevance_algo, max_veteranes_interactions_order, dtype, force, record
+):
+    """The body of :func:`_prefill_cond_MIs_gpu`: the number of values written, or ``None`` when this round stays on (or partly falls back to) the scalar path."""
     if not _gpu_cmi_prefill_enabled():
-        return 0
+        return None
     if str(mrmr_relevance_algo) != "fleuret":
-        return 0
+        return None
     if use_simple_mode or not selected_vars:
-        return 0
+        return None
     if int(max_veteranes_interactions_order) != 1:
-        return 0
+        return None
     # SU / JMIM branches bypass the cache -> a pre-fill would be dead weight (and SU is a different quantity). Read the thread-locals the kernel respects.
     if use_su_normalization() or use_jmim_aggregator():
-        return 0
+        return None
 
     try:
         from mlframe.feature_selection.filters.info_theory.shared import conditional_mi_batched_dispatch
@@ -109,10 +127,14 @@ def _prefill_cond_MIs_gpu(
         cand_indices = []
         for _cand_idx, X, _nexisting in workload:
             if len(X) != 1:
-                return 0  # any multi-element candidate -> abandon pre-fill, keep scalar path
+                return None  # any multi-element candidate -> abandon pre-fill, keep scalar path
             cand_indices.append(int(X[0]))
         if not cand_indices:
             return 0
+        if record is not None:
+            from ._cond_mi_prefill_record import prefill_with_record
+
+            return prefill_with_record(cand_indices, y, factors_data, factors_nbins, selected_vars, cached_cond_MIs, dtype, force, record)
 
         cand_indices_arr = np.asarray(cand_indices, dtype=np.int64)
         y_index = int(np.asarray(y).ravel()[0])
@@ -132,6 +154,7 @@ def _prefill_cond_MIs_gpu(
         # it first).
         cached_keys_shadow = set(typed_keys(cached_cond_MIs))
         n_written = 0
+        short = False
         for z in selected_vars:
             z_idx = int(z)
             z_key_arr = np.asarray([z_idx], dtype=np.int32)
@@ -154,14 +177,16 @@ def _prefill_cond_MIs_gpu(
                 force=force,
             )
             m = min(len(missing_pos), len(cmi_vec))
+            if m < len(missing_pos):
+                short = True
             new_keys = [cand_keys[j] + "|" + z_str for j in missing_pos[:m]]
             typed_set_many(cached_cond_MIs, new_keys, np.asarray(cmi_vec)[:m])  # one call: a typed-dict write per key crossed into numba 10000 times a selected variable
             cached_keys_shadow.update(new_keys)
             n_written += m
-        return n_written
+        return None if short else n_written
     except Exception as _exc:
         logger.warning("gpu cmi pre-fill skipped (%s); scalar CPU path used", _exc)
-        return 0
+        return None
 
 
 def evaluate_candidates(
@@ -457,6 +482,36 @@ def _evaluate_candidates_inner(
     return best_gain, best_candidate, partial_gains, expected_gains, cached_MIs, cached_cond_MIs, entropy_cache
 
 
+def _best_single_partial_gain(
+    partial_gains: dict, keys: list, failed_candidates: set, added_candidates: set, candidates: list, selected_vars: list, skip_indices: tuple, dcd_state: Any, pruned_fn: Any
+) -> "tuple[float, Any]":
+    """:func:`find_best_partial_gain` when every candidate in ``partial_gains`` is a single column, from arrays: the first key in dict order holding the largest gain above
+    ``-LARGE_CONST`` among those not failed, added, skipped, selected or DCD-pruned (a NaN gain never qualifies, as the loop's ``>`` never takes it). The loop called
+    ``should_be_pruned`` once per entry, 2040819 times in a 100000 x 10000 fit."""
+    n = len(keys)
+    # Intentional float64: the stored partial gains are doubles, compared and returned as they are
+    gains = np.fromiter((v[0] for v in partial_gains.values()), dtype=np.float64, count=n)
+    comps = np.fromiter((int(candidates[k][0]) for k in keys), dtype=np.int64, count=n)
+    key_arr = np.asarray(keys, dtype=np.int64)
+    out = [int(c) for c in (set(failed_candidates) | set(added_candidates) | set(skip_indices)) if isinstance(c, (int, np.integer))]  # the keys are ints: no other entry can match
+    valid = gains > -LARGE_CONST
+    if out:
+        valid &= ~np.isin(key_arr, np.asarray(out, dtype=np.int64))
+    if selected_vars:
+        valid &= ~np.isin(comps, np.asarray([int(v) for v in selected_vars], dtype=np.int64))
+    mask = getattr(dcd_state, "pool_pruned_mask", None) if (pruned_fn is not None and dcd_state is not None) else None
+    if mask is not None:
+        inside = (comps >= 0) & (comps < mask.shape[0])
+        hit = np.zeros(n, dtype=np.bool_)
+        hit[inside] = np.asarray(mask, dtype=np.bool_)[comps[inside]]
+        valid &= ~hit
+    pos = np.flatnonzero(valid)
+    if not pos.size:
+        return -LARGE_CONST, None
+    j = int(pos[np.argmax(gains[pos])])
+    return partial_gains[keys[j]][0], keys[j]
+
+
 # find_best_partial_gain carved out of evaluation.py (which had crept to 1011 LOC, over the repo's enforced hard 1000-LOC CI gate) into this already-established
 # sibling. Re-exported from evaluation.py so every import path still resolves.
 def find_best_partial_gain(
@@ -480,6 +535,9 @@ def find_best_partial_gain(
             # Log so a genuine import-time bug is not indistinguishable from "DCD not configured".
             logger.warning("mrmr: importing should_be_pruned failed; DCD pruning disabled for this call: %r", exc, exc_info=True)
             _should_be_pruned = None
+    keys = list(partial_gains.keys())
+    if keys and all(len(candidates[k]) == 1 for k in keys):
+        return _best_single_partial_gain(partial_gains, keys, failed_candidates, added_candidates, candidates, selected_vars, skip_indices, dcd_state, _should_be_pruned)
     best_partial_gain = -LARGE_CONST
     best_key = None
     # Hoist selected_vars to a set: the inner ``subel in selected_vars`` membership is O(len) on the list, and it runs

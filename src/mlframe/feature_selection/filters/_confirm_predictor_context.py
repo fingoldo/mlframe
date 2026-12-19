@@ -91,6 +91,8 @@ class ScreenContext:
     selected_vars: list = field(default_factory=list)
     selected_interactions_vars: list = field(default_factory=list)
     partial_gains: dict = field(default_factory=dict)
+    # the conditional-MI pre-fill's record of the order-1 pairs in ``cached_cond_MIs``, kept across the rounds of this screen (``_cond_mi_prefill_record``)
+    cond_mi_prefilled: dict = field(default_factory=dict)
     added_candidates: set = field(default_factory=set)
     failed_candidates: set = field(default_factory=set)
     # Supervised binning (``binning_scheme`` mdlp family): the production categorisation re-run on a row-permuted target, the full
