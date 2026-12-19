@@ -65,6 +65,7 @@ from typing import Any
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from numba import prange
@@ -430,7 +431,7 @@ def _float32_unsafe(y: np.ndarray, operand_matrix: np.ndarray) -> bool:
     cols = np.concatenate(
         [np.asarray(y, dtype=np.float64).reshape(-1, 1), np.asarray(operand_matrix, dtype=np.float64).reshape(-1, len(y)).T], axis=1  # Intentional float64: statistic / reference vector in double precision
     )  # Intentional float64: the usability kernel computes in double unless MLFRAME_USABILITY_CORR_F32 selects float32
-    if not np.all(np.isfinite(cols)):
+    if not all_finite(cols):
         return True
     spread = cols.std(axis=0)
     offset = np.abs(cols.mean(axis=0))

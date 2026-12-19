@@ -37,6 +37,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._agg_stat_helpers import agg_func_for_stat
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -503,7 +504,7 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
             vals = np.asarray(batched_cmi_gpu(mat, y_host, None, kx=int(mat.max()) + 1, ky=int(y_host.max()) + 1, codes_trusted=True), dtype=np.float64)  # Intentional float64: MI statistic vector
         else:
             vals = np.asarray(batched_cmi_gpu(mat, y_host, np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
-        if vals.shape != (len(cols),) or not np.isfinite(vals).all():
+        if vals.shape != (len(cols),) or not all_finite(vals):
             return None
         return {c: float(v) for c, v in zip(cols, vals)}
     except Exception as exc:

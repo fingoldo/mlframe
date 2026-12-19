@@ -11,6 +11,7 @@ import logging
 from typing import Any, Callable, Sequence, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 from sklearn.base import BaseEstimator, RegressorMixin, clone
 
 # Module-level helpers carved to _estimator_helpers.py (1k-LOC house limit); re-exported so call sites + tests that import them from this module keep working.
@@ -522,7 +523,7 @@ class CompositeTargetEstimator(RegressorMixin, BaseEstimator):
         )
 
         # Sanity: T must be finite or the inner estimator will choke.
-        if not np.all(np.isfinite(t_train)):
+        if not all_finite(t_train):
             n_bad = int((~np.isfinite(t_train)).sum())
             raise DomainViolationError(
                 f"CompositeTargetEstimator.fit: transform '{self.transform_name}' produced "

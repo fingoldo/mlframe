@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -84,7 +85,7 @@ def lof_scores_host(X: np.ndarray, *, k: int = 20) -> np.ndarray:
     if X.ndim == 1:
         X = X[:, None]
     n = X.shape[0]
-    if n < 3 or not np.isfinite(X).all():
+    if n < 3 or not all_finite(X):
         return np.full(n, np.nan, dtype=X.dtype)
     k_eff = min(k, n - 1)
     if k_eff < 1:
@@ -223,7 +224,7 @@ def generate_lof_features(X: "pd.DataFrame", cols: Sequence[str], *, k: int = 20
         return pd.DataFrame(index=X.index), {}
     X_cols = X[cols].to_numpy(dtype=_crit_np_dtype())
     n, p = X_cols.shape
-    if n < 3 or p < 1 or not np.isfinite(X_cols).all():
+    if n < 3 or p < 1 or not all_finite(X_cols):
         return pd.DataFrame(index=X.index), {}
 
     rng = np.random.default_rng(random_state)

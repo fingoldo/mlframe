@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -56,7 +57,7 @@ def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
         if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
             return None
         x = np.asarray(X[c].to_numpy(), dtype=np.float32)[rows]
-        return x if np.isfinite(x).all() else None
+        return x if all_finite(x) else None
 
     xs = map_on_edge_pool(gather, list(cols))
     live = [i for i, x in enumerate(xs) if x is not None]
@@ -109,7 +110,7 @@ def _relevance_score(X, c, rows, yy) -> "float | None":
     if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
         return None
     x = np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype())[rows]
-    if not np.isfinite(x).all():
+    if not all_finite(x):
         return None
     from ._orth_extra_basis_fe_helpers import cached_stable_argsort
 

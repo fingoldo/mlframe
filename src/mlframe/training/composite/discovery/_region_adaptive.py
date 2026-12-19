@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Reuse the registry transforms verbatim (fit/forward/inverse), no new Transform.
 from mlframe.training.composite.transforms.shared import TRANSFORMS_REGISTRY as _TRANSFORMS_REGISTRY
@@ -172,7 +173,7 @@ def _oof_score_transform(
         except Exception as e:  # nosec B112 - best-effort path
             logger.debug("region-adaptive fold fit/forward failed: %s", e)
             continue
-        if not np.all(np.isfinite(t_te)):
+        if not all_finite(t_te):
             continue
         vy = float(np.var(y[te])) or 1.0
         scores.append(1.0 - float(np.var(t_te)) / vy)

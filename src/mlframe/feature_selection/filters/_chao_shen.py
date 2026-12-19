@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 from numba import njit
 
@@ -96,7 +97,7 @@ def chao_shen_entropy_from_counts(counts: np.ndarray, coverage: float = -1.0) ->
 
 def _require_finite(a: np.ndarray, name: str) -> None:
     """Raise ``ValueError`` when a float input holds NaN or inf: such codes cannot be binned or counted, and the quantile edges would all be NaN."""
-    if a.dtype.kind == "f" and not np.isfinite(a).all():
+    if a.dtype.kind == "f" and not all_finite(a):
         raise ValueError(f"chao_shen: {name} holds NaN/inf; drop or code missing values before the estimate")
 
 

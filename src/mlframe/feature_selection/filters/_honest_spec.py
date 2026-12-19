@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.feature_selection.filters.discretization import quantiles_of_sorted, radix_sorted_f32
@@ -103,7 +104,7 @@ def _scan_column(X: pd.DataFrame, c: str) -> tuple:
     col = X[c]
     if not pd.api.types.is_numeric_dtype(col):
         return ("categorical",)
-    if _exact_in_float32(col.dtype) and bool(np.isfinite(np.asarray(col.to_numpy(), dtype=np.float32)).all()):
+    if _exact_in_float32(col.dtype) and all_finite(np.asarray(col.to_numpy(), dtype=np.float32)):
         return ("clean",)
     prepared = _median_filled_column(col)
     if prepared is None:

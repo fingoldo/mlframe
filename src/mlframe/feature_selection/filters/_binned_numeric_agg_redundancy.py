@@ -8,6 +8,7 @@ import math
 from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._binned_agg_linear_usability import keeps_from_observed, linear_usability_keeps
 
@@ -20,7 +21,7 @@ def _candidate_codes(col: np.ndarray, nbins: int, quantile_bin):
     try:
         from mlframe.feature_selection.filters._gpu_strict_fe import fe_gpu_strict_resident_enabled
 
-        if fe_gpu_strict_resident_enabled() and np.isfinite(col).all():
+        if fe_gpu_strict_resident_enabled() and all_finite(col):
             from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin_gpu_resident
 
             dev = _quantile_bin_gpu_resident(col, nbins)
@@ -140,7 +141,7 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
         kx, ky = int(bounds[1::2].max()) + 1, int(y.max()) + 1
         vals = batched_cmi_groups_gpu(groups, y, kx, ky)
         flat = [nm for names in names_of for nm in names]
-        if vals.shape != (len(flat),) or not np.isfinite(vals).all():
+        if vals.shape != (len(flat),) or not all_finite(vals):
             return {}
         return {nm: float(v) for nm, v in zip(flat, vals)}
     except Exception as exc:

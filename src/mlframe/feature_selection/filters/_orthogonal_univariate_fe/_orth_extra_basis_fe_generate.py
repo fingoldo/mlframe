@@ -13,6 +13,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from .._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -137,7 +138,7 @@ def _adaptive_target(y: Optional[np.ndarray], n_rows: int, wanted: bool) -> tupl
     if not wanted or y is None:
         return None, None
     y_adapt = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-    if y_adapt.size != n_rows or not np.all(np.isfinite(y_adapt)):
+    if y_adapt.size != n_rows or not all_finite(y_adapt):
         return None, None
     # Hoist the y-only (x-independent) pieces of the per-column auto-gate ONCE for this fixed y_adapt (cProfile-driven: _heldout_smooth_r2 cost 4.6s/50 calls - same
     # train/val split + val-side sums recomputed every column despite depending only on y). None on degenerate y -> the per-column function runs unchanged.
@@ -221,10 +222,10 @@ def generate_extra_basis_features(
         if not fe_column_is_numeric(X, col):  # absent or non-numeric; read from the column's dtype, no Series built per column
             return {}, {}
         x = np.asarray(fe_column_values(X, col), dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-        any_finite, all_finite = finite_any_all(x)  # one compiled pass without the lock: the mask and its two reductions held it per column of the pool
+        any_finite, every_finite = finite_any_all(x)  # one compiled pass without the lock: the mask and its two reductions held it per column of the pool
         if not any_finite:
             return {}, {}
-        if not all_finite:
+        if not every_finite:
             # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY that displaces the genuine missingness-FE columns, and the replay does not
             # impute (all-NaN). Skip; the missingness signal belongs to the dedicated family.
             # TODO(imputation): skipping the whole column on one NaN forfeits a real signal of a lightly missing column; the fix is a fit-time fill baked into the recipe plus a missing-indicator column. Until then the conservative skip stays.
@@ -326,7 +327,7 @@ def _prefetch_heldout_r2_for(X, cols, y_adapt_prep) -> dict:
     for col in cols:
         if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
             x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
-            if np.isfinite(x).all():
+            if all_finite(x):
                 columns[col] = x
     return prefetch_heldout_r2(columns, y_adapt_prep, _heldout_smooth_r2_fast)
 
@@ -362,7 +363,7 @@ def _prefetch_adaptive_fourier(
             return col, None, None
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
         rng = (axis_rng or {}).get((col, 1))  # known: the device found the column finite
-        if rng is None and not np.isfinite(x).all():
+        if rng is None and not all_finite(x):
             return col, None, None
         gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2s.get(col))
         if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or not _spread_ok(x, rng):
@@ -398,13 +399,13 @@ def _prefetch_chirp_fourier(X, cols, extra_bases, y_adapt, gate_cache, fourier_c
         if col not in X.columns or not pd.api.types.is_numeric_dtype(X[col]) or not gate_cache.get(col):
             return col, None
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
-        if not np.isfinite(x).all() or _is_int_as_cat_axis(x):
+        if not all_finite(x) or _is_int_as_cat_axis(x):
             return col, None
         _c_mean, _c_std, _c_lo, _c_span = _fit_chirp_warp_for_col(x)
         if not (_c_span > 1e-12 and _c_std > 1e-12):
             return col, None
         u_axis = _chirp_axis(x, _c_mean, _c_std, _c_lo, _c_span)
-        if not np.all(np.isfinite(u_axis)) or _std_vs(u_axis, 1e-12) <= 1e-12:
+        if not all_finite(u_axis) or _std_vs(u_axis, 1e-12) <= 1e-12:
             return col, None
         return col, u_axis
 
@@ -421,7 +422,7 @@ def _emit_chirp_fourier_legs(x, col, y_adapt, adaptive_fe_ok, fourier_chirp, chi
         _c_mean, _c_std, _c_lo, _c_span = _fit_chirp_warp_for_col(x)
         if _c_span > 1e-12 and _c_std > 1e-12:
             u_axis = _chirp_axis(x, _c_mean, _c_std, _c_lo, _c_span)
-            if np.all(np.isfinite(u_axis)) and _std_vs(u_axis, 1e-12) > 1e-12:
+            if all_finite(u_axis) and _std_vs(u_axis, 1e-12) > 1e-12:
                 _chirp_freqs = (
                     list(pre_freqs)  # detected for all columns together beforehand (``_prefetch_chirp_fourier``)
                     if pre_freqs is not None
@@ -484,7 +485,7 @@ def _power_axis_usable(rng, n: int, xp) -> bool:
     """Whether the powered column of a Fourier candidate has a usable axis: with the device's ``rng`` (the column is known finite, ``rng`` its spread) only a spread that rounds to nothing needs the host spread test;
     without it the column must be finite and not constant. ``xp()`` builds the powered column when it is read."""
     if rng is None:
-        return bool(np.all(np.isfinite(xp())) and _std_vs(xp(), 1e-12) > 1e-12)
+        return bool(all_finite(xp()) and _std_vs(xp(), 1e-12) > 1e-12)
     return not (rng / np.sqrt(2.0 * n) <= 2e-12 and _std_vs(xp(), 1e-12) <= 1e-12)
 
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._njit_shared import njit_or_passthrough as _njit
 
@@ -61,7 +62,7 @@ def _rank(a: np.ndarray) -> np.ndarray:
     Finite input is ranked with one vectorised pass (``np.unique`` groups the ties, and each tie block gets its mean rank). NaN
     keeps the explicit walk, where a NaN never ties with another NaN (audit 34-F15).
     """
-    if a.shape[0] and np.isfinite(a).all():
+    if a.shape[0] and all_finite(a):
         _, inv, counts = np.unique(a, return_inverse=True, return_counts=True)
         ends = np.cumsum(counts)
         starts = ends - counts

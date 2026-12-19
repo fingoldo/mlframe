@@ -41,6 +41,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -313,7 +314,7 @@ def _enumerate_diff_cells(X: pd.DataFrame, pairs_norm: list, degrees: tuple, bas
             # Constant diff (identical sources after fill) - no signal.
             continue
         for d, vals, params in _pair_cells(diff, basis, degrees, col_a, col_b):
-            if not np.isfinite(vals).all():
+            if not all_finite(vals):
                 continue
             if float(np.std(vals)) <= 1e-12:
                 continue

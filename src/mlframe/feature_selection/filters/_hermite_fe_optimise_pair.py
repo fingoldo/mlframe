@@ -8,6 +8,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -196,7 +197,7 @@ def _optimise_hermite_pair_part2(
             else:
                 _xa_nf, _xb_nf, _y_nf = x_a, x_b, y
             comb = np.ascontiguousarray(st.best.transform(_xa_nf, _xb_nf), dtype=_crit_np_dtype()).reshape(-1)
-            if np.all(np.isfinite(comb)) and float(np.std(comb)) > 1e-12:
+            if all_finite(comb) and float(np.std(comb)) > 1e-12:
                 if discrete_target:
                     y_perm_src = np.asarray(_y_nf, dtype=np.int64)
                     mi_real = float(_plugin_mi_classif_njit(comb, y_perm_src, plugin_n_bins))

@@ -46,6 +46,7 @@ from itertools import combinations
 from typing import Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 
 from mlframe.feature_selection.filters._internals import unique_inverse_dense
@@ -202,7 +203,7 @@ def _bin_target(y: np.ndarray, n_bins: int = 10) -> np.ndarray:
     if y_arr.dtype.kind in "iub":
         _, codes = np.unique(y_arr, return_inverse=True)
         return cast("np.ndarray", codes.astype(np.int64))
-    if y_arr.dtype.kind in "fc" and not bool(np.isfinite(y_arr).all()):
+    if y_arr.dtype.kind in "fc" and not all_finite(y_arr):
         raise ValueError("cat pair FE: y contains NaN/inf; drop or impute those rows first (quantile binning would collapse to a constant target).")
     if y_arr.dtype.kind in "fc" and int(np.unique(y_arr).size) > n_bins:
         # Intentional float64: target labels kept f64 (exact binning / comparison contract)

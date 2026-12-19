@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit
 
 #: Candidate unary forms. ``sq`` / ``abs`` / ``tanh`` / ``asinh`` are centred on the median (the fixed-zero forms capture a third of the gain on an off-centre column, B4), ``sq0`` is the plain ``x * x`` (a column centred at zero is better served by it: the median-centred square leaves a small linear component of the column to be corrected, and ties go to the simpler form); ``sin`` / ``cos`` take the raw column.
@@ -494,7 +495,7 @@ def fold_coefficients(design: np.ndarray, y: np.ndarray, folds: int = OOF_FOLDS)
     out = []
     for f in range(folds):
         coef = None if coefs is None else coefs[f]
-        if coef is None or not np.isfinite(coef).all():
+        if coef is None or not all_finite(coef):
             keep = np.arange(y.size) % folds != f
             coef = np.linalg.lstsq(design[keep], y[keep], rcond=None)[0]
         out.append(coef)
@@ -616,7 +617,7 @@ def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.nd
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
     # Intentional float64: regression design and response of the fold-MAE kernel
     fast = _fold_mae_nb(np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), int(folds), _GRAM_RIDGE)
-    if np.isfinite(fast).all():
+    if all_finite(fast):
         return np.asarray(fast)
     out = np.empty(folds)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
@@ -656,7 +657,7 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     # Intentional float64: regression sums of squares and p-values of the credit test
     design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
     fast = _fold_sqerr_nb(np.ascontiguousarray(design), y, int(folds), _GRAM_RIDGE)
-    if np.isfinite(fast).all():
+    if all_finite(fast):
         return np.asarray(fast)
     err = np.empty(y.size)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
@@ -703,13 +704,13 @@ def credit_columns(
         if controls is not None:
             controls = controls[keep]
     none = ColumnVerdict(None, 0.0, 1.0, False, 0.0, 0.0, 0.0)
-    if n < 400 or m == 0 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
+    if n < 400 or m == 0 or not all_finite(y) or float(y.std()) <= 0.0:
         return [none] * m
     disc, held = _split(n, rng)
     verdicts = [none] * m
     current = [X[:, j].copy() for j in range(m)]
-    finite = [bool(np.isfinite(X[:, j]).all()) for j in range(m)]
-    fixed = [] if controls is None else [controls[:, k] for k in range(controls.shape[1]) if np.isfinite(controls[:, k]).all() and float(controls[:, k].std()) > 0.0]
+    finite = [all_finite(X[:, j]) for j in range(m)]
+    fixed = [] if controls is None else [controls[:, k] for k in range(controls.shape[1]) if all_finite(controls[:, k]) and float(controls[:, k].std()) > 0.0]
     for _ in range(max(1, passes)):
         for j in range(m):
             raw = X[:, j]

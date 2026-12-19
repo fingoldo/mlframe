@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Tail-cap the series the FFT runs on: 200k recent points reproduce the low-lag autocorrelation structure
 # within plotting noise while bounding the FFT cost at any n (a 1e6-row residual series caps to this).
@@ -120,7 +121,7 @@ def pacf_levinson(x: np.ndarray, nlags: int = MAX_ACF_LAGS) -> Tuple[np.ndarray,
     r_lags, n = acf_fft(x, nlags=nlags)
     # A holed series can leave a lag with too few observed pairs to estimate (NaN). The recursion is sequential in the lag, so it can only run up to the first gap;
     # truncating is honest, propagating a NaN through every higher order is not.
-    finite_run = int(np.argmin(np.isfinite(r_lags))) if r_lags.size and not np.all(np.isfinite(r_lags)) else r_lags.size
+    finite_run = int(np.argmin(np.isfinite(r_lags))) if r_lags.size and not all_finite(r_lags) else r_lags.size
     r_lags = r_lags[:finite_run]
     k = r_lags.size
     if k < 1:

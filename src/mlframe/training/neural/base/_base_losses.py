@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 import torch
@@ -90,7 +91,7 @@ def _validate_no_nan_inf(arg_name: str, data, allow_object_dtype: bool = False) 
         )
     if arr.dtype.kind == "f":
         # Only float arrays can carry NaN / inf; int / bool arrays can't.
-        if not np.isfinite(arr).all():
+        if not all_finite(arr):
             n_nan = int(np.isnan(arr).sum())
             n_inf = int(np.isinf(arr).sum())
             raise ValueError(

@@ -67,6 +67,7 @@ import logging
 from typing import Any, Literal, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from sklearn.base import BaseEstimator, RegressorMixin, clone
 from sklearn.model_selection import KFold
 
@@ -180,7 +181,7 @@ class HurdleRegressor(RegressorMixin, BaseEstimator):
         y_arr = np.asarray(y, dtype=np.float64).reshape(-1)
         if y_arr.size != _n_rows(X):
             raise ValueError(f"HurdleRegressor.fit: X has {_n_rows(X)} rows but y has {y_arr.size}.")
-        if not np.all(np.isfinite(y_arr)):
+        if not all_finite(y_arr):
             raise ValueError("HurdleRegressor.fit: y contains non-finite values.")
         w = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64).reshape(-1)
 

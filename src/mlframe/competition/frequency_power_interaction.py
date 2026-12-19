@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from mlframe._finite import all_finite
 import numpy.typing as npt
 from sklearn.preprocessing import MinMaxScaler
 
@@ -79,7 +80,7 @@ def frequency_power_interaction(
         raise ValueError(f"x must be 1-D, got shape {arr.shape}")
     if arr.size == 0:
         raise ValueError("x must be non-empty")
-    if not np.all(np.isfinite(arr)):
+    if not all_finite(arr):
         raise ValueError("x must contain only finite values (no NaN/inf)")
 
     low, high = count_clip_range

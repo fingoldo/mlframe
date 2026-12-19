@@ -10,6 +10,7 @@ import logging
 from contextlib import contextmanager
 from typing import Any, Iterator, Literal, Optional
 import numpy as np
+from mlframe._finite import all_finite
 import polars as pl
 from ._utils import require_seed, validate_numeric_input
 
@@ -40,7 +41,7 @@ def _discretize(X_ref: np.ndarray, X_target: np.ndarray, n_bins: int) -> np.ndar
         # use nanquantile so a NaN-bearing column doesn't poison every edge -> np.digitize then clamps every target row to bin 0 -> the entire discretised feature
         # collapses to a constant. nanquantile returns NaN only when ALL inputs are NaN; guard that explicitly.
         edges = np.nanquantile(X_ref[:, j], np.linspace(0, 1, n_bins + 1))
-        if not np.all(np.isfinite(edges)):
+        if not all_finite(edges):
             # Column is degenerate (all-NaN). Emit an all-zero set of bin columns rather than letting NaN propagate downstream.
             bin_cols.extend(np.zeros(X_target.shape[0], dtype=bool) for _ in range(n_bins))
             continue

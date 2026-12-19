@@ -19,6 +19,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -64,7 +65,7 @@ def raws_linearly_explain_y(
             if yraw.dtype.kind not in "fiu":
                 return False  # non-numeric target -> classification-like; keep the passes
             yc = yraw.astype(np.float64)  # Intentional float64: sklearn LinearRegression R^2 gate target; solved in float64
-            if not np.isfinite(yc).all():
+            if not all_finite(yc):
                 return False
             if n > max_rows:
                 rg = np.random.default_rng(int(seed) + 11)

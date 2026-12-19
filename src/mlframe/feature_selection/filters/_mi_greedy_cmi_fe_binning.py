@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 try:
@@ -185,7 +186,7 @@ def _quantile_bin(col: np.ndarray, nbins: int, *, host_only: bool = False) -> np
     qs = np.linspace(0.0, 1.0, nbins + 1)
     # Fast path: an all-finite column (the production nan-filled case) skips the boolean-mask materialisation + the ``a[finite_mask]`` gather copy and bins ``a`` in
     # place. Bit-identical (when every value is finite, finite == a and finite_mask selects every row). ~1.3x at the CMI-greedy call volume.
-    if np.isfinite(a).all():
+    if all_finite(a):
         # GPU path (STRICT-resident): the n-sized equi-frequency binning of the gate-redundancy / subsumption / additive-fusion continuous columns is 6x on-device at
         # n=300k (synchronized bench). NO size gate under STRICT (user contract): strict mode is 100% GPU residency of data and kernels - a size crossover is exactly the
         # KTC-style host dispatch strict forbids, so EVERY finite column bins on the device (the small-column device round-trip overhead is the accepted residency price;

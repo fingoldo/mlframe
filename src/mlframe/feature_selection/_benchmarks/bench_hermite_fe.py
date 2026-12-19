@@ -21,6 +21,7 @@ import time
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 from sklearn.feature_selection import mutual_info_classif
@@ -215,7 +216,7 @@ def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
             )
             h_a = hermval(x1, coef_a)
             h_b = hermval(x2, coef_b)
-            if not (np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b))):
+            if not (all_finite(h_a) and all_finite(h_b)):
                 return -np.inf
             local_best = -np.inf
             for bf in bin_funcs.values():
@@ -224,7 +225,7 @@ def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
                 except Exception as e:  # nosec B112 - best-effort path
                     logger.debug("basis-fn combine failed: %s", e)
                     continue
-                if not np.all(np.isfinite(combined)):
+                if not all_finite(combined):
                     continue
                 mi = float(mutual_info_classif(
                     combined.reshape(-1, 1), y, n_neighbors=3, random_state=42,

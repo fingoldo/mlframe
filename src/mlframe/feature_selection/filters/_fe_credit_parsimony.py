@@ -22,6 +22,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import get_num_threads
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
@@ -170,7 +171,7 @@ def raws_orphaned_by_drop(X: Any, labels: list, dropped: "list[int]", columns: "
             continue
         # Intentional float64: held-out error statistics of the parsimony pass
         raw = np.asarray(X[name].to_numpy(), dtype=np.float64)
-        if not np.isfinite(raw).all():
+        if not all_finite(raw):
             continue
         t_stat, share = linear_oos_gain(kept, raw, y)
         logger.debug("credit parsimony: raw %r, whose carriers were all dropped, has t = %.2f and %.5f of the variance beside the kept columns (limits %.2f, %.5f)", name, t_stat, share, z, floor)
@@ -209,7 +210,7 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
         except Exception as exc:  # an unreplayable column stays, untouched
             log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
             continue
-        if values.shape[0] != len(X) or not np.isfinite(values).all():
+        if values.shape[0] != len(X) or not all_finite(values):
             continue
         if recipe.kind != "unary_credit" or str(recipe.name) in soft:
             removable.append(len(columns))

@@ -19,6 +19,7 @@ import warnings
 from typing import Any, Optional, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from numba import config as numba_config
 from numba import get_num_threads, njit, prange
@@ -585,7 +586,7 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
         # byte-identical column-prange twin so the per-column binary searches spread across cores. The caller (check_prospective_fe_pairs) passes ``parallel=True`` ONLY
         # when it knows it is on the main-thread/no-joblib branch (threaded down from _mrmr_fe_step's ``len(X) < 50000`` dispatch); the joblib path keeps the serial
         # kernel (parallel=False).
-        _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and bool(np.isfinite(edges_inner).all())
+        _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and all_finite(edges_inner)
         if numba_config.DISABLE_JIT:
             # NUMBA_DISABLE_JIT=1: one searchsorted per column is the same right-side count the njit kernels compute, without the per-element Python loop.
             for j in range(n_cols):

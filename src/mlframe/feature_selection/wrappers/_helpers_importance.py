@@ -9,6 +9,7 @@ import logging
 from typing import Any, Callable, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.votenrank import Leaderboard
@@ -36,7 +37,7 @@ def _fold_is_all_finite(arr) -> bool:
         log_throttle(logger, "_helpers_importance._fold_is_all_finite", logging.WARNING, "_fold_is_all_finite: coercion failed, conservatively assuming not-finite: %s", exc)
         return False
     if a.dtype.kind in ("f", "c"):
-        return bool(np.isfinite(a).all())
+        return all_finite(a)
     if a.dtype.kind in ("i", "u", "b"):
         return True  # integer / bool arrays are always finite
     return False  # object / string / datetime: don't assume; let sklearn validate

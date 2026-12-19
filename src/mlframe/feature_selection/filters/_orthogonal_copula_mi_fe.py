@@ -43,6 +43,7 @@ from typing import Any, Optional, Sequence
 import math
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from ._fe_usability_signal import _crit_np_dtype
@@ -410,7 +411,7 @@ def score_features_by_copula_mi_uplift(
     # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype. y-side dependence primitive (rank-to-uniform
     # transform) depends only on y - IDENTICAL for the raw-baseline batch below and the engineered-matrix batch right after it. Build it ONCE (when y is fully finite;
     # None otherwise, matching _copula_mi_batch's own fallback) and thread it into both.
-    _y_side = _rank_to_uniform(y_arr) if bool(np.isfinite(y_arr).all()) else None
+    _y_side = _rank_to_uniform(y_arr) if all_finite(y_arr) else None
     raw_mi = _copula_mi_batch(
         _registered_matrix(raw_X), y_arr, n_bins=int(n_bins), y_side=_y_side,
     )

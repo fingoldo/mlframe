@@ -9,6 +9,7 @@ from __future__ import annotations
 from math import sqrt
 
 import numpy as np
+from mlframe._finite import all_finite
 import numba
 
 from .._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
@@ -220,7 +221,7 @@ def fast_concordance_index(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     _check_equal_length(y_true, y_pred)
     y_true = np.asarray(y_true, dtype=np.float64)
     y_pred = np.asarray(y_pred, dtype=np.float64)
-    if y_true.shape[0] < 2 or not (np.isfinite(y_true).all() and np.isfinite(y_pred).all()):
+    if y_true.shape[0] < 2 or not (all_finite(y_true) and all_finite(y_pred)):
         # A NaN never equals itself, so the tie-group scan in the kernel would stop advancing and loop forever.
         return np.nan
     concordant, discordant, tied_y = _concordance_counts_kernel(y_true, y_pred)

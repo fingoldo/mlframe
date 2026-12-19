@@ -19,6 +19,7 @@ cross-validation or non-l2 cost models it supports that this in-house kernel doe
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 
 def detect_regime_changepoints(
@@ -62,7 +63,7 @@ def detect_regime_changepoints(
         raise ValueError(f"detect_regime_changepoints: min_segment_length must be >= 1, got {min_segment_length}")
 
     y = np.asarray(y, dtype=np.float64)
-    if not bool(np.all(np.isfinite(y))):
+    if not all_finite(y):
         raise ValueError("detect_regime_changepoints: y contains NaN/inf; drop or impute non-finite rows first")
     n = y.shape[0]
     if n < 2 * min_segment_length:

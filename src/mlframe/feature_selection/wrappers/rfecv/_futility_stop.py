@@ -36,6 +36,7 @@ from functools import lru_cache
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._knobs import effective_knob
 from ._one_se_band import band_half_width, split_rule_band
@@ -203,7 +204,7 @@ def futility_verdict(
         raise ValueError(f"anchor must be 'full' or 'pick'; got {anchor!r}")
     base = curve[anchor_n]
     k = int(base.size)
-    if k < 2 or not np.isfinite(base).all():
+    if k < 2 or not all_finite(base):
         return FutilityVerdict(False, "baseline has <2 finite folds")
     subs = [n for n in order if n != anchor_n and n > 0]
     m0 = means[anchor_n]
@@ -212,7 +213,7 @@ def futility_verdict(
     tcrit = _t_crit(k - 1, alpha)
     for n in subs:
         a = curve[n]
-        if a.size != k or not np.isfinite(a).all():
+        if a.size != k or not all_finite(a):
             return FutilityVerdict(False, "fold counts differ or NaN folds; paired test unavailable", n_evaluated=n_eval)
         d = a - base
         s = float(np.std(d, ddof=1) / math.sqrt(k))

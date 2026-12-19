@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Callable, Optional, Sequence, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy import stats as _scipy_stats
 
 
@@ -70,7 +71,7 @@ def per_fold_majority_accept(
     if baseline.shape[0] == 0:
         raise ValueError("per_fold_majority_accept: fold score arrays must be non-empty")
 
-    all_finite = bool(np.isfinite(baseline).all() and np.isfinite(candidate).all())  # a failed fold (NaN/inf) must not be counted as an ordinary non-improving fold
+    folds_finite = all_finite(baseline) and all_finite(candidate)  # a failed fold (NaN/inf) must not be counted as an ordinary non-improving fold
     improved = (candidate > baseline) if maximize else (candidate < baseline)
     fraction_improved = float(np.mean(improved))
     mean_delta = float(np.mean(candidate) - np.mean(baseline))
@@ -80,7 +81,7 @@ def per_fold_majority_accept(
     result = {
         "fraction_folds_improved": fraction_improved,
         "mean_delta": mean_delta,
-        "accept": all_finite and fraction_improved >= min_fraction,
+        "accept": folds_finite and fraction_improved >= min_fraction,
     }
     if compute_agreement_score:
         result["agreement_score"] = _wilson_lower_bound(fraction_improved, baseline.shape[0], agreement_confidence)

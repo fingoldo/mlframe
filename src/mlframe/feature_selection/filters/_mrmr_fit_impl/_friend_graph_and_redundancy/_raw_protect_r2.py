@@ -9,6 +9,7 @@ from typing import Any, Callable
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ _RCOND = 1e-10
 def _well_conditioned(r: np.ndarray) -> bool:
     """True when the triangular factor ``r`` is safely full rank for ``solve_triangular``."""
     d = np.abs(np.diag(r))
-    return bool(d.size) and bool(np.all(np.isfinite(d))) and float(d.min()) > _RCOND * float(d.max())
+    return bool(d.size) and all_finite(d) and float(d.min()) > _RCOND * float(d.max())
 
 
 def _base_block(base_mat: "np.ndarray | Sequence[np.ndarray]", idx: np.ndarray) -> np.ndarray:
@@ -69,7 +70,7 @@ def _extended_coef(Q: Any, R: Any, qty: Any, y_tr: np.ndarray, e_tr: np.ndarray)
     e_perp = e_tr - Q @ r_blk
     q2, r2_blk = sla.qr(e_perp, mode="economic")
     diag = np.concatenate((np.abs(np.diag(R)), np.abs(np.diag(r2_blk))))
-    if not (np.all(np.isfinite(diag)) and float(diag.min()) > _RCOND * float(diag.max())):
+    if not (all_finite(diag) and float(diag.min()) > _RCOND * float(diag.max())):
         return None
     beta_e = sla.solve_triangular(r2_blk, q2.T @ y_tr)
     beta_b = sla.solve_triangular(R, qty - r_blk @ beta_e)

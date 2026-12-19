@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -209,7 +210,7 @@ def _eligible(column: np.ndarray) -> "np.ndarray | None":
             return None
     else:
         return None
-    return x32 if bool(np.isfinite(x32).all()) else None
+    return x32 if all_finite(x32) else None
 
 
 def presort_block(columns: "list[np.ndarray]", labels: np.ndarray) -> "list[Presorted | None]":

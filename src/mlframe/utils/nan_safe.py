@@ -24,6 +24,7 @@ import logging
 from typing import Any, Optional, Sequence, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 _DEFAULT_LOGGER = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def argmax_classes_safe(
     log = _DEFAULT_LOGGER if logger is None else logger
     if probs.ndim == 1:
         # Degenerate 1D case: just argmax with a finite-mask short-circuit.
-        if np.all(np.isfinite(probs)):
+        if all_finite(probs):
             # A 1-ELEMENT int64 array, matching the documented "(N,) int64 array of class indices". It used to return `np.asarray(np.argmax(...))` -- a 0-d array of dtype
             # intp -- so `len(preds)` raised "len() of unsized object" and the int64 width the docstring promises was unmet wherever intp is int32. The 2-D path already
             # honours both, so only this degenerate input diverged. The two non-finite branches below return the same (1,) shape: a caller that indexes the result must not
@@ -82,7 +83,7 @@ def argmax_classes_safe(
     if n_rows == 0:
         return np.empty(0, dtype=np.int64)
 
-    if np.all(np.isfinite(probs)):
+    if all_finite(probs):
         return np.asarray(np.argmax(probs, axis=1).astype(np.int64, copy=False))
 
     # Identify rows that have at least one finite entry; the rest go to fallback.

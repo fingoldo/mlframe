@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from ._calibration import OutputCalibrator
 
 import numpy as np
+from mlframe._finite import all_finite
 from sklearn.linear_model import Ridge, RidgeCV
 
 try:
@@ -89,7 +90,7 @@ class CompositeCrossTargetEnsemble:
                 raise ValueError(f"CompositeCrossTargetEnsemble: convex weights must sum to positive finite " f"value; got sum={wsum}.")
             weights = weights / wsum
         else:
-            if not np.all(np.isfinite(weights)):
+            if not all_finite(weights):
                 raise ValueError("CompositeCrossTargetEnsemble: weights contain non-finite values.")
         self.component_models = list(component_models)
         self.component_names = list(component_names)
@@ -182,7 +183,7 @@ class CompositeCrossTargetEnsemble:
                 raise ValueError(
                     f"from_linear_stack: sample_weight length {_ridge_sw.shape[0]} != " f"prediction matrix rows {component_predictions.shape[0]}."
                 )
-            if not np.all(np.isfinite(_ridge_sw)) or (_ridge_sw < 0).any():
+            if not all_finite(_ridge_sw) or (_ridge_sw < 0).any():
                 raise ValueError("from_linear_stack: sample_weight must be finite and non-negative.")
             _ridge_sw = _ridge_sw[finite]
 
@@ -196,7 +197,7 @@ class CompositeCrossTargetEnsemble:
             chosen_alpha = float(ridge_alpha)
         raw_weights = np.asarray(ridge.coef_, dtype=np.float64)
         # Sanity: if all weights are zero or non-finite, fall back.
-        if not np.any(raw_weights) or not np.all(np.isfinite(raw_weights)):
+        if not np.any(raw_weights) or not all_finite(raw_weights):
             logger.warning("[CompositeCrossTargetEnsemble] linear_stack: degenerate weights; " "falling back to mean.")
             return cls.from_uniform_weights(component_models, component_names)
         # Ridge can produce negative coefficients when a component is anti-correlated with the target. That's mathematically fine for a linear stack but operators
@@ -286,7 +287,7 @@ class CompositeCrossTargetEnsemble:
             _nnls_sw = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
             if _nnls_sw.shape[0] != component_predictions.shape[0]:
                 raise ValueError(f"from_nnls_stack: sample_weight length {_nnls_sw.shape[0]} != " f"prediction matrix rows {component_predictions.shape[0]}.")
-            if not np.all(np.isfinite(_nnls_sw)) or (_nnls_sw < 0).any():
+            if not all_finite(_nnls_sw) or (_nnls_sw < 0).any():
                 raise ValueError("from_nnls_stack: sample_weight must be finite and non-negative.")
             _nnls_sw = _nnls_sw[finite]
             _sqrt_w = np.sqrt(_nnls_sw).reshape(-1, 1)
@@ -302,7 +303,7 @@ class CompositeCrossTargetEnsemble:
             )
             return cls.from_uniform_weights(component_models, component_names)
 
-        if w.sum() <= 0 or not np.all(np.isfinite(w)):
+        if w.sum() <= 0 or not all_finite(w):
             logger.warning("[CompositeCrossTargetEnsemble] nnls_stack: zero or non-finite " "weights; falling back to mean.")
             return cls.from_uniform_weights(component_models, component_names)
 
@@ -436,7 +437,7 @@ class CompositeCrossTargetEnsemble:
                 pred = None
             # The fit path rejects non-finite component predictions, but predict did not check them: a NaN or inf row used to reach
             # the blend silently (audit 35-F17). The blend still returns NaN for those rows; now it says so.
-            if pred is not None and not np.isfinite(pred).all():
+            if pred is not None and not all_finite(pred):
                 log_throttle(logger, "cross_target.nonfinite_blend", logging.WARNING,
                     "[CompositeCrossTargetEnsemble] component '%s' returned %d non-finite prediction(s); the blend is non-finite for those rows.",
                     name, int((~np.isfinite(pred)).sum()),
@@ -825,7 +826,7 @@ def _resolve_rmses_and_baseline(
         else:
             baseline_candidate = None
             baseline_source = None
-    if not np.all(np.isfinite(rmses)):
+    if not all_finite(rmses):
         raise ValueError("from_train_metrics: rmses contain non-finite values.")
 
     if baseline_candidate is None or not math.isfinite(baseline_candidate):

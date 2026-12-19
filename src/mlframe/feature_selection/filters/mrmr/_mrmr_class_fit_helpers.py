@@ -13,6 +13,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from sklearn.base import clone
@@ -320,7 +321,7 @@ class _MRMRFitHelpersMixin:
         n_rows = X.shape[0]
         if sw.shape[0] != n_rows:
             raise ValueError(f"MRMR.fit sample_weight length {sw.shape[0]} != n_rows {n_rows}")
-        if not np.all(np.isfinite(sw)) or (sw < 0).any():
+        if not all_finite(sw) or (sw < 0).any():
             raise ValueError("MRMR.fit sample_weight must be finite and non-negative")
         total = float(sw.sum())
         if total <= 0:

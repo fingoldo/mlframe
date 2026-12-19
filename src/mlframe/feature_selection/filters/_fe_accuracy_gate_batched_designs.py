@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from typing import Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_accuracy_gate_batched import _device_block_designs, _fold_assignment, _fold_auc_device, _fold_auc_launch, _fold_resident, batched_enabled
 from ._fe_usability_signal import _crit_np_dtype
@@ -118,8 +119,8 @@ def batched_conditional_uplifts(
     crit = _crit_np_dtype()
     designs = [[np.asarray(c, dtype=crit).ravel() for c in d] for d in base_designs]
     engs = [np.asarray(e, dtype=crit).ravel() for e in eng_cols]
-    finite_design = [all(bool(np.isfinite(c).all()) for c in d) for d in designs]
-    covered = [i for i in range(len(engs)) if finite_design[base_of[i]] and bool(np.isfinite(engs[i]).all())]
+    finite_design = [all(all_finite(c) for c in d) for d in designs]
+    covered = [i for i in range(len(engs)) if finite_design[base_of[i]] and all_finite(engs[i])]
     out = np.full(len(engs), np.nan)  # Intentional float64: the uplift is a mean of double AUC differences
     if not covered:
         return out

@@ -24,6 +24,7 @@ import logging
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.data.datasets.ground_truth import Ceiling, MIBundle, MIEstimate
 
@@ -92,7 +93,7 @@ def exact_ceiling(true_prob: np.ndarray, metric: str = "auc") -> Ceiling:
     p = np.asarray(true_prob, dtype=np.float64).ravel()
     if p.size == 0:
         raise ValueError("cannot compute a ceiling from an empty probability vector")
-    if np.any(p < 0.0) or np.any(p > 1.0) or not np.all(np.isfinite(p)):
+    if np.any(p < 0.0) or np.any(p > 1.0) or not all_finite(p):
         raise ValueError("true_prob must be finite and inside [0, 1]; got values outside it")
 
     caveats: Tuple[str, ...] = ()

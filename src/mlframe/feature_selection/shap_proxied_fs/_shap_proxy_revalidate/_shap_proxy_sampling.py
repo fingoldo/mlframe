@@ -7,6 +7,7 @@ no back-import to the revalidate parent, so the loss / refine siblings can depen
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 def _softmax_weights(scores, temperature="auto"):
     """Normalise ``scores`` to a length-N probability vector via softmax with a temperature knob.
@@ -51,7 +52,7 @@ def _weighted_choice_no_replace(rng, n, k, probs):
     Uses the Efraimidis-Spirakis exponential-key reservoir trick: key_i = -log(U_i)/p_i, take the k smallest. O(n) per call, correct under WRSwoR weights (numpy's
     ``rng.choice(..., replace=False)`` with ``p=`` already implements this, but we wrap to handle zero-weight rows + degenerate cases without raising)."""
     probs = np.asarray(probs, dtype=_crit_np_dtype())
-    if probs.sum() <= 0 or not np.all(np.isfinite(probs)):
+    if probs.sum() <= 0 or not all_finite(probs):
         return rng.choice(n, size=k, replace=False)
     # Mass might be concentrated on < k entries; expand zero-weight rows to a tiny epsilon so the
     # sampler can still draw k distinct picks (the leakage is bounded by ``eps * (n-nnz)``).

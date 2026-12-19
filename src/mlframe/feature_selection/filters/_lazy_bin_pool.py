@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.env_flags import env_flag
 
@@ -60,7 +61,7 @@ def pool_edges(sub_values: np.ndarray, n_rows: int, key: tuple) -> "Optional[np.
     from ._adaptive_nbins_ktc import edges_from_quantiles_auto, edges_from_uniform_auto
 
     partition, rule, cap, fixed_nbins, alpha, low_card_cap = key
-    if sub_values.size == 0 or not bool(np.isfinite(sub_values).all()):
+    if sub_values.size == 0 or not all_finite(sub_values):
         return None
     if int(np.unique(sub_values).size) <= int(low_card_cap):
         return None
@@ -82,7 +83,7 @@ def stream_codes(block_replay: Any, n_rows: int, edges: np.ndarray, block_rows: 
         block = np.asarray(block_replay(start, stop), dtype=np.float32).reshape(-1)
         if block.shape[0] != stop - start:
             raise ValueError(f"a lazy engineered column replayed to {block.shape[0]} rows for the block {start}:{stop}")
-        if not bool(np.isfinite(block).all()):
+        if not all_finite(block):
             return None
         codes[start:stop] = np.searchsorted(edges, block.astype(np.float64), side="right")  # Intentional float64: the discretiser compares the float32 values to double edges
     return codes

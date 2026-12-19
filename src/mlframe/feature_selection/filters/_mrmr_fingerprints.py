@@ -27,6 +27,7 @@ from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from mlframe.utils.log_throttle import log_throttle
@@ -553,7 +554,7 @@ def _mrmr_y_corr(a: np.ndarray, b: np.ndarray):
     b = np.asarray(b, dtype=_crit_np_dtype())
     if a.shape[0] != b.shape[0] or a.shape[0] < 2:
         return None
-    if not np.isfinite(a).all() or not np.isfinite(b).all():
+    if not all_finite(a) or not all_finite(b):
         return None
     if a.std() == 0.0 or b.std() == 0.0:
         return None

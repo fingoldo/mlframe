@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from numba import njit, prange
 
@@ -214,7 +215,7 @@ def _spearman_corr_batch(x: np.ndarray, y: np.ndarray) -> np.ndarray:
         return out
     # Intentional float64: Spearman correlation is a parity oracle compared to the float64 reference at tight tolerance
     y = np.asarray(y, dtype=np.float64)
-    if y.shape[0] != n or not np.isfinite(y).all() or np.std(y) == 0.0:
+    if y.shape[0] != n or not all_finite(y) or np.std(y) == 0.0:
         return out
     col_finite = np.isfinite(x).all(axis=0)
     col_std = np.std(x, axis=0)

@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._collinear_numba import _ref_pair_corr
 from .screening import _extract_column_array
@@ -48,7 +49,7 @@ class StreamedCollinearity:
         finite = np.ones(f, dtype=bool)
         for j, c in enumerate(self._cols):
             col = np.asarray(_extract_column_array(df, c, rows=self._rows), dtype=np.float64)
-            finite[j] = bool(np.isfinite(col).all())
+            finite[j] = all_finite(col)
             means[j] = col.mean() if finite[j] else 0.0
         gram = np.zeros((f, f))
         step = _row_block(f)

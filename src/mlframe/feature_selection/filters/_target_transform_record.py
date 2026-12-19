@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -123,7 +124,7 @@ def link_target(verdict: "Optional[dict]", y: Any) -> Any:
     with np.errstate(all="ignore"):
         # Intentional float64: held-out error statistics of the link verdict
         linked = np.asarray(verdict["transform"].forward(values), dtype=np.float64)
-    return linked if linked.shape == values.shape and np.isfinite(linked).all() else y
+    return linked if linked.shape == values.shape and all_finite(linked) else y
 
 
 def _replay(apply_recipe: Any, recipe: Any, frame: Any) -> "Optional[np.ndarray]":

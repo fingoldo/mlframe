@@ -16,6 +16,7 @@ import threading
 from typing import Any, Optional, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Shared helpers live in the leaf so siblings can import them without re-entering the parent (which would close an import cycle).
 from .quality_gate import _exclude_if_non_finite
@@ -129,7 +130,7 @@ def _compute_outlier_gate(
         _rows_ok = np.isfinite(preds_arr).reshape(preds_arr.shape[0], preds_arr.shape[1], -1).any(axis=(0, 2))
         if not _rows_ok.all() and _rows_ok.any():
             preds_arr = preds_arr[:, _rows_ok]
-        if np.isfinite(preds_arr).all():
+        if all_finite(preds_arr):
             median_preds = np.median(preds_arr, axis=0)
             # Vectorised per-member MAE/STD over (K, N, ...); dispatched to a numba kernel for big inputs via _per_member_mae_std.
             per_member_mae, per_member_std = _per_member_mae_std(preds_arr, median_preds)

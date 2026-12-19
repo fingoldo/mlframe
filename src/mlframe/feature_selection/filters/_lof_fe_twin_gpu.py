@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
@@ -146,7 +147,7 @@ def lof_scores_dev(X: np.ndarray, *, k: int = 20) -> "np.ndarray | None":
     if Xh.ndim == 1:
         Xh = Xh[:, None]
     n, p = Xh.shape
-    if n < 3 or not np.isfinite(Xh).all():
+    if n < 3 or not all_finite(Xh):
         return np.full(n, np.nan, dtype=out_dtype)
     k_eff = min(k, n - 1)
     if k_eff < 1:

@@ -10,6 +10,7 @@ import logging
 import os
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_dominant_candidate_ktc import entropy_and_bias_auto
 from ._numba_utils_fe_kernels import _code_entropy_njit
@@ -31,7 +32,7 @@ def _target_codes(y: np.ndarray) -> "np.ndarray | None":
     y = np.asarray(y)
     if y.ndim != 1 or y.dtype.kind not in "biuf":
         return None
-    if y.dtype.kind == "f" and not np.isfinite(y).all():
+    if y.dtype.kind == "f" and not all_finite(y):
         return None
     levels, codes = np.unique(y, return_inverse=True)
     if len(levels) <= _MAX_Y_LEVELS:

@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from typing import Any, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
 
@@ -66,7 +67,7 @@ def _all_finite(x) -> bool:
         import cupy as cp
 
         return bool(cp.isfinite(x).all())
-    return bool(np.isfinite(x).all())
+    return all_finite(x)
 
 
 def replay_candidate_continuous(recipe: Any, X: Any, apply_fn: Any) -> Any:

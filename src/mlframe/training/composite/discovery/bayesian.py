@@ -28,6 +28,7 @@ import math
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ def bayesian_alpha_fit(
         # lstsq against the identity yields a least-squares pseudo-inverse that stays finite on near-singular (ill-conditioned, not exactly singular) design where inv()
         # would not raise but would explode the posterior.
         XtX_inv = np.linalg.lstsq(XtX, np.eye(XtX.shape[0], dtype=XtX.dtype), rcond=None)[0]
-        if not np.all(np.isfinite(XtX_inv)):
+        if not all_finite(XtX_inv):
             raise np.linalg.LinAlgError("non-finite pseudo-inverse")
     except np.linalg.LinAlgError as exc:
         # Degenerate design (constant base). Return a wide-but-finite posterior.

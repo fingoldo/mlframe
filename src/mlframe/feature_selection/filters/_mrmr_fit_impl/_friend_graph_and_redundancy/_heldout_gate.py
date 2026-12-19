@@ -18,6 +18,7 @@ from collections.abc import Sequence
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from ..._fe_usability_signal import _crit_np_dtype
 from ..._lazy_host_codes import host_as
 import pandas as pd
@@ -43,7 +44,7 @@ def selected_design_columns(*, X: Any, cols: Sequence[str], selected_vars: Seque
         except (TypeError, ValueError):
             # A raw categorical/string selected column (e.g. under skip_categorical_encoding) is not a numeric R^2-baseline regressor.
             continue
-        if values.shape[0] == y_ref.shape[0] and np.all(np.isfinite(values)):
+        if values.shape[0] == y_ref.shape[0] and all_finite(values):
             out.append(values)
     return out
 
@@ -87,7 +88,7 @@ def coerce_gate_target(y_np: Any, n_rows: int) -> Optional[np.ndarray]:
     except Exception as exc:
         logger.warning("mrmr: y coercion for the held-out protection gate failed: %r", exc, exc_info=True)
         return None
-    if y_vec.shape[0] == int(n_rows) and np.all(np.isfinite(y_vec)):
+    if y_vec.shape[0] == int(n_rows) and all_finite(y_vec):
         return y_vec
     return None
 
@@ -146,12 +147,12 @@ def build_heldout_incr_probe(
         """Held-out R^2 gain of adding ``candidate_vals`` to the selected design plus the source and its degree-2 poly."""
         cand = np.asarray(candidate_vals, dtype=_crit_np_dtype())
         cand = cand.reshape(-1, 1) if cand.ndim == 1 else cand.reshape(cand.shape[0], -1)
-        if cand.shape[0] != n or not np.all(np.isfinite(cand)):
+        if cand.shape[0] != n or not all_finite(cand):
             return 0.0
         smooth: list = []
         if src_vals is not None:
             sv = np.asarray(src_vals, dtype=_crit_np_dtype()).reshape(-1)
-            if sv.shape[0] == n and np.all(np.isfinite(sv)):
+            if sv.shape[0] == n and all_finite(sv):
                 # The source is usually a selected column already; repeating it would make the design rank deficient, which the scorer
                 # handles by falling back to lstsq, but not adding the duplicate keeps the baseline meaningful in the first place.
                 if not any(np.array_equal(sv, col) for col in sel_value_cols):
@@ -182,6 +183,6 @@ def candidate_values(name: str, *, X: Any, eng_continuous_snapshot: dict, y_ref:
     except (TypeError, ValueError) as _exc:
         logger.debug("candidate_values fell back to its default after %s", type(_exc).__name__)
         return None
-    if values.shape[0] != y_ref.shape[0] or not np.all(np.isfinite(values)):
+    if values.shape[0] != y_ref.shape[0] or not all_finite(values):
         return None
     return values

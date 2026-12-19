@@ -21,6 +21,7 @@ import os
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.core.shared import median_sorted
 from numba import njit, prange
 
@@ -184,7 +185,7 @@ def gate_divergence(mat: np.ndarray, y: np.ndarray, probe_idx: "list[int]", nbin
     y = np.asarray(y).ravel()
     if y.shape[0] != mat.shape[0]:
         raise ValueError(f"gate_divergence: y has {y.shape[0]} rows, mat has {mat.shape[0]}")
-    if not np.isfinite(mat).all():
+    if not all_finite(mat):
         return None
     order = probe_orders(mat[:, probe_idx])
     classes, y_dense = np.unique(y, return_inverse=True)

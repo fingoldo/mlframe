@@ -24,6 +24,7 @@ from typing import Optional, Sequence
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 # Order stats this module can emit + their minimum per-category sample size for a stable estimate.
 ORDER_STATS = ("median", "trimmed_mean", "q10", "q90", "iqr", "min", "max")
@@ -184,7 +185,7 @@ def global_order_stats(y_arr: np.ndarray, stats: Sequence[str]) -> dict:
     wanted = [s for s in stats if s in ORDER_STATS]
     if not wanted:
         return {}
-    if y_arr.size and np.isfinite(y_arr).all():  # NaN/inf and the empty column keep the numpy path (partition orders NaN last; the empty column is not a valid input of the numpy path either)
+    if y_arr.size and all_finite(y_arr):  # NaN/inf and the empty column keep the numpy path (partition orders NaN last; the empty column is not a valid input of the numpy path either)
         return _global_order_stats_partition(y_arr, wanted)
     g: dict = {}
     q10 = q90 = None

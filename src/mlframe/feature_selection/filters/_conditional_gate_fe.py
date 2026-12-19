@@ -62,6 +62,7 @@ from typing import Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import size_of
 from mlframe.feature_selection.filters._device_sort_safe import device_median  # thrust aborts the process on a short pool
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
@@ -413,7 +414,7 @@ def _is_argmax_eligible(x: np.ndarray) -> bool:
     # Test the WHOLE column: a column with any NaN/inf has no total order for argmax / gating and must be excluded.
     # (The prior form ``isfinite(a[isfinite(a)])`` pre-filtered to the finite subset, so the check was always True
     # and NaN columns slipped through, producing NaN taus / first-NaN argmax codes / constant gate features.)
-    return bool(a.size == 0 or np.isfinite(a).all())
+    return bool(a.size == 0 or all_finite(a))
 
 def _scan_column(X: Any, c: Any, rows: "np.ndarray | None") -> np.ndarray:
     """Column ``c`` of ``X`` as a ``_crit_np_dtype()`` array, only at the positional ``rows`` when given (the gate scan's row subsample, read one column at a time)."""
@@ -593,7 +594,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
 
     if gate_dev is not None:
         return gate_divergence_device(gate_dev[0], gate_dev[1], gate_dev[2], probe_idx, nbins, medians=gate_meds)
-    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and np.isfinite(mat).all():
+    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and all_finite(mat):
         try:
             import cupy as cp
 

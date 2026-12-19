@@ -66,6 +66,7 @@ from typing import Optional, cast
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 
@@ -157,7 +158,7 @@ def _bin_dataframe_batched(
         arr64 = c_contiguous(arr, dtype=_crit_np_dtype())
     except (TypeError, ValueError):
         arr64 = None
-    if arr64 is not None and np.isfinite(arr64).all():
+    if arr64 is not None and all_finite(arr64):
         # codes as bytes when they fit (``bincount`` takes them, ``_factorize_pack`` casts to int64 at the point of use): the int64 block was 8 bytes a cell, the largest holder at 500000 rows (PLAN-10)
         from ._orthogonal_jmim_fe import _batched_code_columns
         from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes

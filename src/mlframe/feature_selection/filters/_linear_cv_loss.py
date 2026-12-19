@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 
 def _standardise(x_tr: np.ndarray, x_va: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
@@ -86,7 +87,7 @@ def cv_loss_columns_device(columns: "list[np.ndarray]", y: np.ndarray, classific
         cols: list = []
         for i, c in enumerate(columns):
             x = _scrub(np.asarray(c, dtype=np.float64)).reshape(-1)  # Intentional float64: the retention gates score float64 columns
-            if x.shape[0] != n or not np.isfinite(x).all() or float(np.std(x)) <= 1e-12:
+            if x.shape[0] != n or not all_finite(x) or float(np.std(x)) <= 1e-12:
                 continue
             usable.append(i)
             cols.append(x)
@@ -127,7 +128,7 @@ def cv_loss(design: np.ndarray, y: np.ndarray, classification: bool, n_folds: in
     x = _scrub(np.asarray(design, dtype=np.float64))  # Intentional float64: the retention gates score float64 columns
     if x.ndim == 1:
         x = x.reshape(-1, 1)
-    if not np.isfinite(x).all() or float(np.std(x)) <= 1e-12:
+    if not all_finite(x) or float(np.std(x)) <= 1e-12:
         return float("inf")
     splits = list(KFold(n_splits=n_folds, shuffle=True, random_state=seed).split(x))
     direct = _direct_cv_loss(x, y, y_enc, classification, _n_classes, splits)

@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.reporting.charts._group_codes import group_codes_capped
 from mlframe.reporting.spec import FIGSIZE_STANDARD, AnnotationPanelSpec, FigureSpec, HeatmapPanelSpec, PanelSpec
@@ -127,7 +128,7 @@ def _time_codes(df: Any, y_len: int, timestamps: Optional[np.ndarray], time_col:
     numeric = np.ascontiguousarray(vals, dtype=np.float64)
     # argsort places NaN LAST, so rows with a missing timestamp silently landed in the most-recent bin and read as a
     # genuine late-period signal. Send them to their own trailing bin instead of contaminating a real period.
-    if not np.isfinite(numeric).all():
+    if not all_finite(numeric):
         numeric = np.where(np.isfinite(numeric), numeric, np.nanmax(numeric[np.isfinite(numeric)], initial=0.0) + 1.0)
     return _equal_population_codes(numeric, n_time_bins)
 

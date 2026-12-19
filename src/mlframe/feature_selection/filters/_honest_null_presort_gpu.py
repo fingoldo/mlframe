@@ -15,6 +15,7 @@ import os
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # thrust aborts the process on a short pool
 from ._fe_gpu_vram import pool_column_block
 from mlframe.utils.log_throttle import log_throttle
@@ -232,7 +233,7 @@ def presort_and_ties_gpu(raw_cont: np.ndarray, device_order: bool = False) -> "t
     n, k = int(raw_cont.shape[0]), int(raw_cont.shape[1])
     if k == 0 or n < 2:
         return None
-    if raw_cont.dtype not in (np.float32, np.float64) or not np.isfinite(raw_cont).all():  # Intentional float64: the dtypes the block sort accepts
+    if raw_cont.dtype not in (np.float32, np.float64) or not all_finite(raw_cont):  # Intentional float64: the dtypes the block sort accepts
         log_throttle(logger, "_honest_null_presort_gpu.not_finite", logging.WARNING, "device presort skipped: the columns are not all finite float32 / double-precision (dtype %s); sorting on the host", raw_cont.dtype)
         return None
     try:

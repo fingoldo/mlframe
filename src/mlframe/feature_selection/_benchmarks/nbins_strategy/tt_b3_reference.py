@@ -52,6 +52,7 @@ import time
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 __all__ = ["FittedTransform", "TargetTransformChoice", "TransformAnalysis", "analyse_target_transforms", "decide", "recommend_target_transform", "build_transform", "DEFAULT_CANDIDATES"]
 
@@ -408,7 +409,7 @@ def _heldout_losses(fold: _Fold, y: np.ndarray, name: str, lam: float, scale: fl
             lo, hi = _safe_bounds(name, z[fold.tr], m, lam if name in _PARAMETRIC else None)
             med = inv(np.clip(zh, lo, hi))
             smear = inv(np.clip(zh[:, None] + q[None, :], lo, hi)).mean(1)
-            if np.all(np.isfinite(med)) and np.all(np.isfinite(smear)):
+            if all_finite(med) and all_finite(smear):
                 break
     sq = (smear - yt) ** 2
     ab = np.abs(med - yt)

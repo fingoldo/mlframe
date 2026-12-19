@@ -13,6 +13,7 @@ import math
 from typing import Tuple, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 from ._fe_gpu_strict import _STRICT_MIN_CALL_P
@@ -387,7 +388,7 @@ def _run_cat_interactio_transform_reproduces_identical_bin(cfg, numeric_raw_valu
         _extra_nbins: list = []
         for _orig_idx, _raw in numeric_raw_values.items():
             _raw_arr = np.asarray(_raw, dtype=_crit_np_dtype())
-            if not np.isfinite(_raw_arr).all():
+            if not all_finite(_raw_arr):
                 # v1 skips NaN/inf-bearing numerics (the quantile-edge replay has no dedicated NaN bin).
                 state.high_cardinality_warnings.append((int(_orig_idx), -1))
                 continue

@@ -44,6 +44,7 @@ from mlframe.utils.env_flags import env_int
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._lazy_host_codes import LazyHostCodes, size_of
 
@@ -202,10 +203,10 @@ def _gpu_least_squares_weights(cp: Any, vals_dev: Any, ha: dict, hb: dict, y_lin
     y = y_lin_dev.astype(cp.float64, copy=False)  # Intentional float64: same two-column fit
     design = cp.stack([a, b, cp.ones_like(a)], axis=1)
     gram, rhs = cp.asnumpy(design.T @ design), cp.asnumpy(design.T @ y)
-    if not (np.isfinite(gram).all() and np.isfinite(rhs).all()):
+    if not (all_finite(gram) and all_finite(rhs)):
         return None
     w = np.linalg.lstsq(gram, rhs, rcond=None)[0][:2]
-    if not np.isfinite(w).all() or np.any(np.abs(w) < 1e-12):
+    if not all_finite(w) or np.any(np.abs(w) < 1e-12):
         return None
     return float(1.0 / abs(w[0])), float(1.0 / abs(w[1]))
 

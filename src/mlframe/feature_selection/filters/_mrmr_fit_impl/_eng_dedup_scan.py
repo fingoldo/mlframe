@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
@@ -130,7 +131,7 @@ def _pre_rank_columns(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "
         if isinstance(v, pd.DataFrame):
             v = v.iloc[:, 0]
         a = np.asarray(v.to_numpy(), dtype=_crit_np_dtype())
-        if not np.isfinite(a).all() or a.std() <= _REL_TOL * float(np.abs(a).max()):
+        if not all_finite(a) or a.std() <= _REL_TOL * float(np.abs(a).max()):
             continue
         names.append(c)
         arrays.append(np.ascontiguousarray(a))

@@ -34,6 +34,7 @@ import re
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import size_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -51,7 +52,7 @@ def multiple_r_from_gram(g: np.ndarray) -> tuple:
     """
     g = np.asarray(g, dtype=np.float64)  # Intentional float64: 4 x 4 block solve
     d = np.sqrt(np.maximum(np.diag(g), 0.0))
-    if not np.all(np.isfinite(g)) or d[3] <= 1e-12:
+    if not all_finite(g) or d[3] <= 1e-12:
         return 0.0, 0.0, 0.0, 0.0
 
     def single(i: int) -> float:
@@ -230,10 +231,10 @@ def least_squares_half_weights(va: np.ndarray, vb: np.ndarray, y: "np.ndarray | 
     # Intentional float64: a two-column least-squares fit read once per pair
     design = np.column_stack([np.asarray(va, dtype=np.float64), np.asarray(vb, dtype=np.float64), np.ones(n)])
     target = np.asarray(y, dtype=np.float64)  # Intentional float64: the least-squares target
-    if not (np.isfinite(design).all() and np.isfinite(target).all()):
+    if not (all_finite(design) and all_finite(target)):
         return None
     w = np.linalg.lstsq(design, target, rcond=None)[0][:2]
-    if not np.isfinite(w).all() or np.any(np.abs(w) < 1e-12):
+    if not all_finite(w) or np.any(np.abs(w) < 1e-12):
         return None
     return float(1.0 / abs(w[0])), float(1.0 / abs(w[1]))
 

@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 try:
@@ -155,7 +156,7 @@ def _compute_oof_with_external_holdout(
             preds = np.asarray(preds).reshape(-1).astype(np.float64)
             if preds.shape[0] != external_holdout_y.shape[0]:
                 raise ValueError(f"component '{name}' predicted " f"{preds.shape[0]} rows but external holdout has " f"{external_holdout_y.shape[0]}")
-            if not np.all(np.isfinite(preds)):
+            if not all_finite(preds):
                 raise ValueError("non-finite holdout predictions")
             holdout_cols.append(preds)
             surviving_names.append(name)

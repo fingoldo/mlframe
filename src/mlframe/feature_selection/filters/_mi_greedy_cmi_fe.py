@@ -40,6 +40,7 @@ from typing import Any, Callable, Optional, Sequence, cast
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
@@ -585,7 +586,7 @@ def score_candidates_by_cmi(
             # filled as contiguous rows of the transpose (a column write into a C-ordered matrix strides over every row); the F-ordered view keeps every column block contiguous
             X_rows = _candidate_rows(X_cand, cand_cols, _crit_np_dtype())
             X_float = X_rows.T
-            if np.isfinite(X_float).all():
+            if all_finite(X_float):
                 # Born-on-device: bin the whole candidate matrix on the GPU (one batched cp.percentile
                 # sort) and keep the codes RESIDENT, scoring CMI on them without a code H2D round-trip.
                 import cupy as cp

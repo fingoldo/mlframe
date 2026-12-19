@@ -29,6 +29,7 @@ from collections.abc import Sequence
 from typing import Callable, Optional, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 from ._y_encoding import FEW_CLASSES_MAX, _has_more_distinct_than
 import pandas as pd
@@ -250,7 +251,7 @@ def fit_binned_numeric_agg(
             break
         # Float64 for binning: the device path bins at float64, and float32 collapses nearby group values onto one edge.
         gvals = np.asarray(X[gcol].to_numpy(), dtype=np.float64)  # Intentional float64: the group and aggregated columns keep the float64 the host binner reads
-        if not np.isfinite(gvals).all():
+        if not all_finite(gvals):
             continue  # v1 skips NaN-bearing group columns (quantile-edge replay has no NaN bin)
         nbins, kept_stats = resolve_nbins_and_stats(n, stats, nbins_base, k=1)
         edges = quantile_edges(gvals, nbins)
@@ -381,7 +382,7 @@ def _auto_detect_numeric_cols(X: pd.DataFrame) -> list:
                 out.append(c)
             continue
         v = X[c].to_numpy()
-        if not np.isfinite(np.asarray(v, dtype=_crit_np_dtype())).all():
+        if not all_finite(np.asarray(v, dtype=_crit_np_dtype())):
             continue
         # non-constant check: min != max on an all-finite column == np.unique(v).size >= 2, without the
         # full-n unique SORT (O(n) vs O(n log n); the sort was a measurable host sink at 1M x many columns).

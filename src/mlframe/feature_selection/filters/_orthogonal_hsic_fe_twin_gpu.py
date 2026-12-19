@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._device_blocks import item_blocks
 from ._gpu_bitonic_rank import sort_rows
@@ -90,7 +91,7 @@ def hsic_biased_columns_pairsort_dev(xs_rows: np.ndarray, lc: np.ndarray, denom:
     real = "double"
     X = np.ascontiguousarray(np.asarray(xs_rows, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     L_h = np.ascontiguousarray(np.asarray(lc, dtype=np.float64))
-    if not (np.isfinite(X).all() and np.isfinite(L_h).all()):
+    if not (all_finite(X) and all_finite(L_h)):
         return None
     k, m = X.shape
     if m < 2:
@@ -270,7 +271,7 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
     on_device = isinstance(xs_rows, cp.ndarray)
     X = xs_rows if on_device else np.ascontiguousarray(np.asarray(xs_rows, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     L_h = np.ascontiguousarray(np.asarray(lc, dtype=np.float64))
-    if not ((bool(cp.isfinite(X).all()) if on_device else np.isfinite(X).all()) and np.isfinite(L_h).all()):
+    if not ((bool(cp.isfinite(X).all()) if on_device else all_finite(X)) and all_finite(L_h)):
         return None
     k, m = X.shape
     if m < 2:

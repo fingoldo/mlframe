@@ -9,6 +9,7 @@ import hashlib
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import code_alloc_dtype as _code_alloc_dtype
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -32,7 +33,7 @@ def _validated_target_classes(y: np.ndarray, max_y_classes: int = 64, y_pseudo_c
     y = np.asarray(y)
     if y.dtype.kind in "OUS":
         return y if np.unique(y).size <= max_y_classes else None
-    if y.dtype.kind == "f" and not np.isfinite(y).all():
+    if y.dtype.kind == "f" and not all_finite(y):
         return None
     if np.unique(y).size <= max_y_classes:
         return y

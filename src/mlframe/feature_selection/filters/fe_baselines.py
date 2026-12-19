@@ -18,6 +18,7 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 
@@ -60,7 +61,7 @@ def _mi_1d(
     random_state: int = 42,
 ) -> float:
     """1-D MI(x, y) using the configured estimator (fast plug-in or slower KSG; ``random_state`` seeds the KSG jitter)."""
-    if not np.all(np.isfinite(x)):
+    if not all_finite(x):
         return 0.0
     if mi_estimator == "plugin":
         # Lazy-import to avoid circular dep.
@@ -103,7 +104,7 @@ def score_trivial_baselines(
     valid_names = []
     valid_cols = []
     for name, f in feats.items():
-        if np.all(np.isfinite(f)):
+        if all_finite(f):
             valid_names.append(name)
             valid_cols.append(f)
     if not valid_cols:
@@ -167,7 +168,7 @@ def auto_unary_transforms(x: np.ndarray, y: np.ndarray, *,
     base = _mi_1d(x, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
     out = {}
     for name, arr in transforms.items():
-        if not np.all(np.isfinite(arr)):
+        if not all_finite(arr):
             continue
         # "identity" is the literal same input already scored as ``base`` above - reuse it instead of recomputing an identical _mi_1d call.
         mi = base if name == "identity" else _mi_1d(arr, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
@@ -212,7 +213,7 @@ def score_triplet_baselines(
     feats = triplet_pair_features(x_a, x_b, x_c)
     scores = {}
     for name, f in feats.items():
-        if not np.all(np.isfinite(f)):
+        if not all_finite(f):
             continue
         scores[name] = _mi_1d(f, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
     # Secondary key on name; tied MIs no longer make next(iter(...)) winner depend on dict insertion order.
@@ -237,7 +238,7 @@ def best_trivial_pair(
     valid_names = []
     valid_cols = []
     for name, f in feats.items():
-        if np.all(np.isfinite(f)):
+        if all_finite(f):
             valid_names.append(name)
             valid_cols.append(f)
     if not valid_cols:

@@ -12,6 +12,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_usability_signal import _crit_np_dtype
 
@@ -71,7 +72,7 @@ def _engineer_top_pairs(
         if res is None:
             continue
         engineered = res.transform(xi, xj)
-        if not np.all(np.isfinite(engineered)):
+        if not all_finite(engineered):
             continue
         name = f"r{r + 1}_pair_{cur_names[i]}_{cur_names[j]}_{res.bin_func_name}"
         new_cols.append(engineered)
@@ -196,7 +197,7 @@ def _heldout_trivial_mi(x_a, x_b, y, tr, va, *, discrete_target, mi_estimator, p
     if not chosen:
         return 0.0
     feat_va = trivial_pair_features(x_a[va], x_b[va]).get(chosen[0])
-    if feat_va is None or not np.all(np.isfinite(feat_va)):
+    if feat_va is None or not all_finite(feat_va):
         return 0.0
     return float(_mi_1d(feat_va, y[va], discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins))
 
@@ -280,7 +281,7 @@ def validate_pair_fe_cv(
             continue
         # Apply to held-out fold.
         eng_va = res.transform(x_a[va], x_b[va])
-        if not np.all(np.isfinite(eng_va)):
+        if not all_finite(eng_va):
             oos_per_fold.append({
                 "fold": fold_idx, "oos_mi": 0.0,
                 "in_fold_mi": res.mi, "ratio": 0.0,

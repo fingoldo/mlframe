@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
@@ -164,7 +165,7 @@ def best_split_batch_dev(xs_list: "list[np.ndarray]", ys_list: "list[np.ndarray]
     ys_h = [np.asarray(y, dtype=np.int64) for y in ys_list]
     C = int(n_classes)
     for x, y in zip(xs_h, ys_h):
-        if not np.isfinite(x).all() or (y < 0).any() or (y >= C).any():
+        if not all_finite(x) or (y < 0).any() or (y >= C).any():
             return None
     lens = np.asarray([x.shape[0] for x in xs_h], dtype=np.int64)
     offs = np.concatenate(([0], np.cumsum(lens)[:-1])).astype(np.int64) if lens.size else np.zeros(0, dtype=np.int64)

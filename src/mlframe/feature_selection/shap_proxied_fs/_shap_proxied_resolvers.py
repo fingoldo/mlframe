@@ -10,6 +10,7 @@ import logging
 from typing import Optional, Sequence, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -171,7 +172,7 @@ def _resolve_knee_prescreen_cap(importance, default_cap: int, *, floor: int = _A
     imp = imp_full[order]
     head = imp[: int(default_cap)]
     info = dict(mode="knee", default_cap=int(default_cap))
-    if head.shape[0] < 3 or not np.isfinite(head).all() or head[0] <= 0:
+    if head.shape[0] < 3 or not all_finite(head) or head[0] <= 0:
         info["effective_cap"] = int(default_cap)
         info["knee"] = None
         return int(default_cap), info

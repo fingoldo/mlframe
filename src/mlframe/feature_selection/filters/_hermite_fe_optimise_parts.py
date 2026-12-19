@@ -5,6 +5,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
 
@@ -56,7 +57,7 @@ def _assemble_bf_columns(P, n_rows, h_a_arr, h_b_arr, cand_valid, bf_callables, 
                 except Exception as e:  # nosec B112 - swallow converted to debug-log, non-fatal by design
                     logger.debug("suppressed: %s", e)
                     continue
-                if np.all(np.isfinite(combined)):
+                if all_finite(combined):
                     X_batch[nc] = combined
                     col_meta.append((p, k))
                     nc += 1

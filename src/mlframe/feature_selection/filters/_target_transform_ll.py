@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -605,7 +606,7 @@ def _heldout_losses(fold: _Fold, y: np.ndarray, name: str, lam: float, scale: fl
             lo, hi = _safe_bounds(name, z[fold.tr], m, lam if name in _PARAMETRIC else None)
             med = inv(np.clip(zh, lo, hi))
             smear = inv(np.clip(zh[:, None] + q[None, :], lo, hi)).mean(1)
-            if np.all(np.isfinite(med)) and np.all(np.isfinite(smear)):
+            if all_finite(med) and all_finite(smear):
                 break
     sq = (smear - yt) ** 2
     ab = np.abs(med - yt)

@@ -13,6 +13,7 @@ from mlframe.utils.log_throttle import log_throttle
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -254,7 +255,7 @@ def _encoded_feature_gate_pass(self, X, selected_vars, _y_np, data, cols, _eng_c
                     except (TypeError, ValueError) as exc:
                         log_throttle(logger, "group3.base_feature_dropped", logging.WARNING, "mrmr: base feature %r is not numeric and is left out of the held-out base set: %r", _sn, exc)
                         continue
-                    if _cv.shape[0] == _cf_n and np.all(np.isfinite(_cv)):
+                    if _cv.shape[0] == _cf_n and all_finite(_cv):
                         _cf_base.append(_cv)
 
                 selected_vars = _score_encoded_features_heldout(_cf_tr, _cf_va, _cf_base, _cf_y, _cf_names, _cf_cols_index, _cf_sv_set, _cf_sel_names, _eng_continuous_snapshot, X, data, _cf_n, _CF_PROTECT_MIN_INCR_R2, selected_vars, verbose, cols)
@@ -294,7 +295,7 @@ def _score_encoded_features_heldout(_cf_tr, _cf_va, _cf_base, _cf_y, _cf_names, 
                     _cvv = np.asarray(data[:, _cidx], dtype=_crit_np_dtype()).reshape(-1)
                 except (TypeError, ValueError, IndexError):
                     continue
-            if _cvv.shape[0] != _cf_n or not np.all(np.isfinite(_cvv)):
+            if _cvv.shape[0] != _cf_n or not all_finite(_cvv):
                 continue
             if _cf_r2(_cvv) - _cf_r2_base < _CF_PROTECT_MIN_INCR_R2:
                 continue  # no held-out linear usability over the selected design -> stays out

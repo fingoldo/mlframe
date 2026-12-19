@@ -34,6 +34,7 @@ from scipy.stats import rankdata
 import psutil
 from joblib import delayed
 import pandas as pd, numpy as np
+from mlframe._finite import all_finite
 
 from pyutilz.parallel import parallel_run, cpu_count_physical
 from mlframe.feature_engineering.numerical import compute_numaggs, get_numaggs_names, compute_numerical_aggregates_numba, get_basic_feature_names
@@ -533,7 +534,7 @@ def _validated_member_weights(precomputed_weights: Optional[np.ndarray], n_membe
             f"stacked member axis (M={n_members},). Caller must align weights with the post-gate "
             f"member ordering of ``stacked``."
         )
-    if not np.all(np.isfinite(weights_arr)):
+    if not all_finite(weights_arr):
         raise ValueError("combine_probs: precomputed_weights contains non-finite entries (NaN/inf).")
     if (weights_arr < 0).any():
         raise ValueError("combine_probs: precomputed_weights must be non-negative (NNLS contract).")

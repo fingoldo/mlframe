@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, List, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ..utils import coerce_to_1d_numpy as _to_1d_numpy
 from ...models.ensembling.selection import stepwise_ensemble_selection
@@ -105,7 +106,7 @@ def select_oof_pool_ensemble(
     # is dropped from the selectable set up front rather than propagating NaN into every score.
     # Rows no test fold ever covers (the warm-up block of a purged time-series split) are NaN in every trial: select and score on the covered rows only.
     covered = np.any(np.stack([np.isfinite(oof) for oof in pool], axis=0), axis=0) if pool else np.zeros(0, dtype=bool)
-    valid_indices = [i for i, oof in enumerate(pool) if np.all(np.isfinite(np.asarray(oof)[covered]))]
+    valid_indices = [i for i, oof in enumerate(pool) if all_finite(np.asarray(oof)[covered])]
     if not valid_indices or not covered.any():
         raise ValueError("select_oof_pool_ensemble: every pooled trial has at least one NaN OOF row (no trial CV'd cleanly on all folds) -- nothing selectable.")
 

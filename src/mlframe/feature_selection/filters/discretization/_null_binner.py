@@ -11,6 +11,7 @@ import threading
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -138,7 +139,7 @@ class PermutedTargetBinner:
     def _prescore(self, y: np.ndarray) -> "Optional[list]":
         """Score the candidate bin counts of every column for ``y`` in one parallel kernel (``optimal_joint`` with a plan cache), once the plans of all columns are cached."""
         cache = self._kwargs.get("optimal_joint_plan_cache")
-        if cache is None or str(self._strategy).lower() not in ("optimal_joint",) or (y.dtype.kind == "f" and not np.isfinite(y).all()):
+        if cache is None or str(self._strategy).lower() not in ("optimal_joint",) or (y.dtype.kind == "f" and not all_finite(y)):
             return None
         from .._optimal_joint_edges import pack_plans, prescore_best_m
 

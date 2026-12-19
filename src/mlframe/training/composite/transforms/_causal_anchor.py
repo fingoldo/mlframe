@@ -27,6 +27,7 @@ from ._domain_shared import residual_domain_no_cast
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Moderate shrink prior: when data is scarce or the anchor carries no slope information, default alpha toward a half-way commit rather than 0 (ignore the anchor)
 # or 1 (fully commit like diff).
@@ -74,7 +75,7 @@ def _robust_slope(base_f: np.ndarray, y_f: np.ndarray) -> float:
     n = base_f.size
     alpha1, beta1 = _ols_slope_intercept(base_f, y_f)
     resid = y_f - alpha1 * base_f - beta1
-    if not np.all(np.isfinite(resid)):
+    if not all_finite(resid):
         return alpha1
     med = float(np.median(resid))
     mad = float(np.median(np.abs(resid - med)))

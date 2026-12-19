@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import scipy.linalg
 from numba import get_num_threads
@@ -158,7 +159,7 @@ def sir_direction_features(
     y = np.asarray(y, dtype=_crit_np_dtype()).ravel()
     if n < 2 or p < 1 or y.size != n or n_directions < 1:
         return np.empty((n, 0), dtype=_crit_np_dtype())
-    if not (np.isfinite(X).all() and np.isfinite(y).all()):
+    if not (all_finite(X) and all_finite(y)):
         return np.empty((n, 0), dtype=_crit_np_dtype())
 
     from ._sliced_inverse_regression_ktc import sir_fit_auto
@@ -188,7 +189,7 @@ def generate_sir_direction_features(
     X_cols = X[cols].to_numpy(dtype=_crit_np_dtype())
     n, p = X_cols.shape
     y_arr = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-    if n < 2 or p < 1 or y_arr.size != n or not np.isfinite(X_cols).all() or not np.isfinite(y_arr).all():
+    if n < 2 or p < 1 or y_arr.size != n or not all_finite(X_cols) or not all_finite(y_arr):
         return pd.DataFrame(index=X.index), {}
 
     from ._sliced_inverse_regression_ktc import sir_fit_auto
@@ -265,7 +266,7 @@ def _beats_additive_fit(X: "pd.DataFrame", y: np.ndarray, enc_df: "pd.DataFrame"
     try:
         sources = X[list(payload["cols"])].to_numpy(dtype=np.float64)  # Intentional float64: least-squares design of the additive baseline
         y_num = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: least-squares target of the additive baseline
-        if not (np.isfinite(sources).all() and np.isfinite(y_num).all()):
+        if not (all_finite(sources) and all_finite(y_num)):
             return winners
         design = _design(sources, "spline")
         if design.shape[1] == 0:

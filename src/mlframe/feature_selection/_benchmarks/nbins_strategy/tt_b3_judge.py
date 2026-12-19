@@ -15,6 +15,7 @@ import warnings
 from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 import tt_a4_oracle as O
 import tt_b3_reference as R
@@ -75,7 +76,7 @@ def judge(X: np.ndarray, y: np.ndarray, model: str, seed: int, extra: Dict[str, 
         if only is not None and name not in only:
             continue
         z = f(y)
-        if not np.all(np.isfinite(z[a])):
+        if not all_finite(z[a]):
             continue
         m = make_model().fit(X[a], z[a])
         za = z[a]
@@ -91,14 +92,14 @@ def judge(X: np.ndarray, y: np.ndarray, model: str, seed: int, extra: Dict[str, 
                     lo, hi = bound(za, mg)
                 med = inv(np.clip(zt, lo, hi))
                 smear = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-                if np.all(np.isfinite(med)) and np.all(np.isfinite(smear)):
+                if all_finite(med) and all_finite(smear):
                     break
         yt = y[t]
 
         def rmse(p: np.ndarray) -> float:
-            return float(np.sqrt(np.mean((p - yt) ** 2))) if np.all(np.isfinite(p)) else float("inf")
+            return float(np.sqrt(np.mean((p - yt) ** 2))) if all_finite(p) else float("inf")
 
-        res[name] = {"rmse_smear": rmse(smear), "mae_clip": float(np.mean(np.abs(med - yt))) if np.all(np.isfinite(med)) else float("inf")}
+        res[name] = {"rmse_smear": rmse(smear), "mae_clip": float(np.mean(np.abs(med - yt))) if all_finite(med) else float("inf")}
     return res
 
 

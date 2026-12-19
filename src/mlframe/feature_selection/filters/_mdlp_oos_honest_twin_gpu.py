@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._gpu_bitonic_rank import pad_rows, sort_rows, sort_u64_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
@@ -363,7 +364,7 @@ def oos_mdlp_cuts_dev(x: np.ndarray, y: np.ndarray, n_classes_total: int, min_sp
     # Intentional float64: the column and the cut search are double precision, as the host path is
     xh_ = np.asarray(x, dtype=np.float64)
     yh_ = np.asarray(y, dtype=np.int64)
-    if not np.isfinite(xh_).all() or (yh_ < 0).any():
+    if not all_finite(xh_) or (yh_ < 0).any():
         return None
     n = xh_.shape[0]
     if n == 0:
@@ -431,7 +432,7 @@ def oos_dedupe_dev(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarra
     # Intentional float64: the column is compared at double precision
     xh_ = np.asarray(x, dtype=np.float64)
     yh_ = np.asarray(y, dtype=np.int64)
-    if not np.isfinite(xh_).all() or (yh_ < 0).any():
+    if not all_finite(xh_) or (yh_ < 0).any():
         return None
     n = xh_.shape[0]
     if n == 0:
@@ -469,7 +470,7 @@ def oos_mdlp_cuts_dev_hold(x: np.ndarray, y: np.ndarray, hold_idx: np.ndarray, n
 
     xh_ = np.asarray(x, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     yh_ = np.asarray(y, dtype=np.int64)
-    if not np.isfinite(xh_).all() or (yh_ < 0).any():
+    if not all_finite(xh_) or (yh_ < 0).any():
         return None
     n = xh_.shape[0]
     if n == 0:

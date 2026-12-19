@@ -8,6 +8,7 @@ import logging
 from typing import Any, Iterable, Optional, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -113,7 +114,7 @@ def score_candidates(
         except Exception as exc:
             log_throttle(logger, "calib_policy_oof_predict_failed", logging.WARNING, "pick_best_calibrator: %s.predict on OOF failed: %s", name, exc)
             continue
-        if not np.isfinite(cal_oof).all():
+        if not all_finite(cal_oof):
             # A calibrator that returns NaN has failed on these rows: it is not a candidate, rather than a near-zero ECE the pick could choose.
             log_throttle(logger, "calib_policy_oof_nonfinite", logging.WARNING, "pick_best_calibrator: %s produced non-finite OOF probabilities; excluded", name)
             continue

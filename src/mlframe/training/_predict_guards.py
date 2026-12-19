@@ -29,6 +29,7 @@ import threading
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -204,15 +205,15 @@ def _frame_has_non_finite(X) -> bool:
     try:
         if hasattr(X, "select_dtypes"):  # pandas
             num = X.select_dtypes(include="number")
-            return bool(num.shape[1] and not np.isfinite(num.to_numpy(dtype=np.float64, na_value=np.nan)).all())
+            return bool(num.shape[1] and not all_finite(num.to_numpy(dtype=np.float64, na_value=np.nan)))
         pl_df = _pl_DataFrame()
         if isinstance(X, pl_df):
             # Select by schema, not by ``pl.NUMERIC_DTYPES``: on a polars build without that alias the old fallback fed
             # the whole mixed-dtype frame to ``astype(float64)``, which raised, and the probe reported "clean" for a NaN frame.
             num = X.select([name for name, dtype in X.schema.items() if dtype.is_numeric()])
-            return bool(num.width and not np.isfinite(num.to_numpy().astype(np.float64)).all())
+            return bool(num.width and not all_finite(num.to_numpy().astype(np.float64)))
         arr = np.asarray(X)
-        return bool(np.issubdtype(arr.dtype, np.number) and not np.isfinite(arr).all())
+        return bool(np.issubdtype(arr.dtype, np.number) and not all_finite(arr))
     except Exception as e:  # a probe failure must not turn into "clean": report it and let the real error surface
         logger.warning("full-frame non-finite probe failed: %s", e)
         return False

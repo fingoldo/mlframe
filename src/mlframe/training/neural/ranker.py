@@ -19,6 +19,7 @@ import logging
 from typing import Any, List, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import torch
 import torch.nn as nn
@@ -726,7 +727,7 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         # process-wide state happened to exist at call time. Save/restore (not a permanent torch.manual_seed) keeps this from polluting sibling code in the same process,
         # honouring the original "no global RNG mutation" concern while still making THIS estimator's own repeated fit() calls reproducible.
         # NaN relevance labels: torch comparisons with NaN silently drop those pairs from training. Refuse them here, before the global RNG is touched (audit 40-F22).
-        if not np.all(np.isfinite(np.asarray(y, dtype=np.float64))):
+        if not all_finite(np.asarray(y, dtype=np.float64)):
             raise ValueError("MLPRanker.fit: relevance labels y contain NaN or inf; drop or impute those rows first.")
         _prior_torch_rng_state = torch.get_rng_state()
         _prior_cuda_rng_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None

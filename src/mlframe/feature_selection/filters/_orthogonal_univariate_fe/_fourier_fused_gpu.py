@@ -202,7 +202,7 @@ def deflate_sincos(cp: Any, z: Any, y: Any, freq: float) -> Optional[Any]:
     """``y`` minus its least-squares projection onto ``[1, sin(2 pi f z), cos(2 pi f z)]`` as a new double precision array, or ``None`` when the 3x3 system is singular (caller falls back).
 
     The three coefficients come back in one small transfer: whether the system was solvable has to be known before the result is used."""
-    import numpy as np
+    from mlframe._finite import all_finite
 
     n = int(z.shape[0])
     gram = kernel_gram(cp, z.dtype)
@@ -220,7 +220,7 @@ def deflate_sincos(cp: Any, z: Any, y: Any, freq: float) -> Optional[Any]:
     kernel_solve(cp, z.dtype)(
         (1,), (32,), (part, cp.int32(blocks), coef)
     )  # launch-ok: one warp: threads 0-8 fold the nine partial sums, thread 0 solves the 3x3 system; a wider block adds nothing
-    if not np.all(np.isfinite(cp.asnumpy(coef))):
+    if not all_finite(cp.asnumpy(coef)):
         return None
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     deflate((blocks,), (block_size_for(deflate, work_items=n),), (z, y, coef, cp.float64(freq), out, cp.int64(n)))

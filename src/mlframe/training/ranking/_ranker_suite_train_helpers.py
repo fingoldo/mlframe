@@ -7,6 +7,7 @@ import os
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.utils.log_throttle import log_throttle
@@ -365,7 +366,7 @@ def _train_mlframe_rank_lockstep_rank_fusion_math(use_mlframe_ensembles, val_sco
 
         # NaN gate: membership is decided on VALIDATION scores only (41-F24). Test scores must not influence which members the ensemble keeps; NaN test scores are handled
         # at scoring time instead (see _sanitize_test_scores). Members with non-finite val scores cannot rank-fuse cleanly.
-        _nan_drop = [i for i in _keep_idx if not np.all(np.isfinite(np.asarray(val_scores_per_model[i], dtype=np.float64)))]
+        _nan_drop = [i for i in _keep_idx if not all_finite(np.asarray(val_scores_per_model[i], dtype=np.float64))]
         if _nan_drop:
             _gate_log.append(f"NaN: dropped {[flavor_order[i] for i in _nan_drop]}")
             _keep_idx = [i for i in _keep_idx if i not in set(_nan_drop)]

@@ -11,6 +11,7 @@ from os.path import exists, join
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -261,7 +262,7 @@ def _combine_probs(
     _weights = None
     if precomputed_weights is not None:
         _w = np.asarray(precomputed_weights, dtype=np.float64).reshape(-1)
-        if _w.shape[0] == len(all_probs) and np.isfinite(_w).all() and _w.sum() > 0:
+        if _w.shape[0] == len(all_probs) and all_finite(_w) and _w.sum() > 0:
             _weights = _w
         else:
             logger.warning(

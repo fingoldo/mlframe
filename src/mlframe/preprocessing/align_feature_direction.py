@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 FlipSpec = Union[int, Tuple[str, float, int]]  # int: plain sign flip; ("fold", center, sign): non-monotonic fold transform
@@ -103,7 +104,7 @@ def batch_univariate_auc(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
         # False against 0.5 everywhere, so callers silently treated every column as "no flip needed" instead of erroring.
         raise ValueError(f"batch_univariate_auc: y_arr is single-class (n_pos={n_pos}, n_neg={n_neg}); AUC is undefined. Filter to a genuinely two-class y before calling.")
 
-    if not np.isfinite(X).all():
+    if not all_finite(X):
         # A non-finite cell sorts LAST under argsort and so receives the maximal rank. A column whose missingness correlates with the positive class then scores a
         # spuriously high AUC, and the sign decision downstream is made on it. Refuse rather than answer wrongly, matching the single-class guard above and
         # ``batch_mutual_information``, which rejects non-finite input too.

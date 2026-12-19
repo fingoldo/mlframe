@@ -15,6 +15,7 @@ import logging
 from typing import Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy import stats
 
 logger = logging.getLogger(__name__)
@@ -216,7 +217,7 @@ def _jackknife_mean_metric(
     """
     per_row = np.asarray(per_row, dtype=np.float64).ravel()
     n = per_row.shape[0]
-    if n < 3 or not np.all(np.isfinite(per_row)):
+    if n < 3 or not all_finite(per_row):
         return None
     sel = np.arange(n) if n <= max_n else np.linspace(0, n - 1, max_n).astype(np.int64)
     total = float(per_row.sum())
@@ -301,7 +302,7 @@ def _jackknife_auc(y_true: np.ndarray, scores: np.ndarray, *, max_n: int = 2000)
     y = np.asarray(y_true).ravel()
     s = np.asarray(scores, dtype=np.float64).ravel()
     n = y.shape[0]
-    if n < 3 or not np.all(np.isfinite(s)):
+    if n < 3 or not all_finite(s):
         return None
     pos = y == 1
     n_pos = int(np.count_nonzero(pos))

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     pass
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Hoisted from a lazy import inside ``_one_fold``. The lazy form raced under joblib threading + n_jobs > 1:
 # two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a partially-loaded composite.estimator module on Python's import
@@ -192,7 +193,7 @@ def _tiny_cv_rmse_raw_y(
         return (float("nan"), np.full(n_bins, float("nan"))) if return_per_bin else float("nan")
     y_clean = y_train.astype(np.float64)
     finite_mask = None
-    if not np.all(np.isfinite(y_clean)):
+    if not all_finite(y_clean):
         finite_mask = np.isfinite(y_clean)
         y_clean = y_clean[finite_mask]
         x_clean = x_train_matrix[finite_mask]
@@ -207,7 +208,7 @@ def _tiny_cv_rmse_raw_y(
 
     # bin_var aligns to the masked y_clean / x_clean. If caller passed it, mask it the same way.
     if bin_var is not None and len(bin_var) == len(y_train):
-        if not np.all(np.isfinite(y_train)):
+        if not all_finite(y_train):
             bin_var_clean = bin_var[np.isfinite(y_train)]
         else:
             bin_var_clean = bin_var

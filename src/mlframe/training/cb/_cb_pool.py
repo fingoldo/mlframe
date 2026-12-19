@@ -17,6 +17,7 @@ import threading
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -501,7 +502,7 @@ def _predict_with_fallback(
         # scores) per input row, so the pass is cheap, and sampling the first 500 let a frame whose NaNs start further down (a lagged / rolling feature on a later entity)
         # return NaN predictions into metrics and ensemble stacks with no warning at all.
         if hasattr(result, "dtype") and np.issubdtype(np.asarray(result).dtype, np.number):
-            if not np.all(np.isfinite(result)):
+            if not all_finite(result):
                 logger.warning(
                     "[NaN-guard] %s.%s returned non-finite predictions "
                     "(likely NaN input silently propagated).  Applying "

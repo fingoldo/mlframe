@@ -22,6 +22,7 @@ import logging
 from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -191,7 +192,7 @@ def _assign_support_tai_drop_exact_linear_dependence(self, X, cols, selected_var
             arr = np.asarray(X[cols[v]], dtype=np.float64)
         except (TypeError, ValueError, KeyError):  # KeyError: a survivor that exists only as an engineered recipe (e.g. a target-encoded column) has no raw column in X
             continue
-        if arr.ndim != 1 or not np.all(np.isfinite(arr)):
+        if arr.ndim != 1 or not all_finite(arr):
             continue
         numeric_order.append(v)
         blocks.append(arr)

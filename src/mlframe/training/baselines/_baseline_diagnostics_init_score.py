@@ -9,6 +9,7 @@ import math
 from typing import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from mlframe.utils.log_throttle import log_throttle
 
@@ -226,7 +227,7 @@ def _fit_init_score_baseline(
                 return None
             feature_used = feat
 
-    if not np.all(np.isfinite(base_values)):
+    if not all_finite(base_values):
         # Last-resort safety net: every raw feature input reaching this point is now NaN/inf-free (imputed above), so this can only fire from a degenerate downstream
         # combiner result (e.g. a near-singular OLS coefficient), not from a NaN-heavy top feature.
         logger.info("BaselineDiagnostics: init_score base values contain " "non-finite entries; skipping.")

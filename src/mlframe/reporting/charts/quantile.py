@@ -51,6 +51,7 @@ import logging
 from typing import Any, Callable, Dict, List, Sequence, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._captions import caption_for_tokens
 
@@ -786,7 +787,7 @@ def compose_quantile_figure(
     if P.shape[1] != len(alphas):
         raise ValueError(f"preds_NK.shape[1]={P.shape[1]} != len(alphas)={len(alphas)}")
     a_arr = np.asarray(alphas, dtype=np.float64)
-    if not np.all(np.isfinite(a_arr)) or (a_arr.size and (a_arr[0] <= 0.0 or a_arr[-1] >= 1.0)):
+    if not all_finite(a_arr) or (a_arr.size and (a_arr[0] <= 0.0 or a_arr[-1] >= 1.0)):
         raise ValueError(f"alphas must be finite and strictly inside (0, 1); got {list(alphas)}")
     if a_arr.size > 1 and not np.all(np.diff(a_arr) > 0.0):
         # Every interval-pairing, band and coverage helper below reads the grid positionally as ascending.
