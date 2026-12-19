@@ -67,7 +67,7 @@ def _all_finite(x) -> bool:
         import cupy as cp
 
         return bool(cp.isfinite(x).all())
-    return all_finite(x)
+    return bool(all_finite(x))
 
 
 def replay_candidate_continuous(recipe: Any, X: Any, apply_fn: Any) -> Any:

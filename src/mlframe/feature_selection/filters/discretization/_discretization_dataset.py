@@ -463,8 +463,8 @@ def _column_as(df, c, dt) -> np.ndarray:
 
     arr = _pandas_column_array(df, c)
     if type(arr) is np.ndarray and arr.dtype.kind in "fiub":
-        return arr.astype(dt, copy=False)
-    return df[c].to_numpy(dtype=dt, na_value=np.nan)
+        return np.asarray(arr.astype(dt, copy=False))
+    return np.asarray(df[c].to_numpy(dtype=dt, na_value=np.nan))
 
 
 def _integer_column_extremes(df: Any, c: Any, is_polars: bool) -> "tuple[Any, Any, bool] | None":
@@ -676,13 +676,13 @@ def _numeric_block(df: Any, cols: list, is_polars: bool, dt: Any, stacked: "np.n
         # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
         # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
         if cols:
-            return df.select(cols).to_numpy().astype(dt, copy=False)
+            return np.asarray(df.select(cols).to_numpy().astype(dt, copy=False))
         return np.empty((df.height, 0), dtype=dt)
     if len(cols) > 8:
         # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
         # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-        return stacked if stacked is not None else stack_of(cols)
-    return df[cols].to_numpy(dtype=dt, na_value=np.nan)
+        return stacked if stacked is not None else np.asarray(stack_of(cols))
+    return np.asarray(df[cols].to_numpy(dtype=dt, na_value=np.nan))
 
 
 def categorize_dataset(

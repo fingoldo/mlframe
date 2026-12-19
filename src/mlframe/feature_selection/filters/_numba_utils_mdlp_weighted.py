@@ -439,7 +439,7 @@ def _two_class_root_scan(xs: np.ndarray, ys: np.ndarray, t1: int, min_split_size
                 gain = h_full - h_split
                 if gain > best_gain:
                     best_gain = gain
-        l1 += c1
+        l1 += int(c1)
         hi_prev = hi_cur
         n_cells += 1
         i = j + 1
@@ -490,7 +490,7 @@ def mdlp_weighted_root_rejects_tab(
         best_gain, n_cand, n_cells = _two_class_root_scan(xs, ys, int(total[1]), min_split_size, log_tab, h_full, margin)
     else:
         best_gain, n_cand, n_cells = _general_root_scan(xs, ys, total, min_split_size, log_tab, h_full, margin)
-    return _root_rejected(best_gain, n_cand, n_cells, n, n_cls, alpha, analytic_min_n, analytic_min_cell)
+    return bool(_root_rejected(best_gain, n_cand, n_cells, n, n_cls, alpha, analytic_min_n, analytic_min_cell))
 
 
 @njit(cache=True, nogil=True, inline="always")

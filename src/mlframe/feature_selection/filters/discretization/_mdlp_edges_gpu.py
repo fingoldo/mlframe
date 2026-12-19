@@ -395,7 +395,8 @@ def mdlp_edges_device(arr: np.ndarray, y: np.ndarray, kwargs: dict, fused: "Opti
         return None
     if fused is not None and fused_try is not None:
         fused.update(fused_try)
-    rejected, edges = got
+    rejected, found = got
+    edges: list = found
     rest = np.flatnonzero(~rejected)
     if rest.size:
         from .._adaptive_nbins import per_feature_edges

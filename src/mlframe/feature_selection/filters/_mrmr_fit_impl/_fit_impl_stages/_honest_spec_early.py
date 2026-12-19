@@ -45,7 +45,7 @@ def predicted_categorized_columns(frame: Any) -> "list | None":
         return None
     numeric = frame.head(5).select_dtypes(exclude=_CATEGORICAL_KINDS).columns.values.tolist()
     categorical = frame.select_dtypes(include=_CATEGORICAL_KINDS).columns.values.tolist()
-    return numeric + categorical
+    return [*numeric, *categorical]
 
 
 class EarlyHonestSpec:

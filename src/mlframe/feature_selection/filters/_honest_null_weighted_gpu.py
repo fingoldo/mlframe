@@ -121,7 +121,8 @@ def fixed_xlogx_table(n: int) -> np.ndarray:
     t = xlogx_table(int(n))
     top = float(t[-1]) if t.shape[0] else 0.0
     s = int(min(32, max(0, math.floor(62 - math.log2(8.0 * top + 1.0)))))
-    return np.rint(t * float(2**s)).astype(np.int64)
+    out: np.ndarray = np.rint(t * float(2**s)).astype(np.int64)
+    return out
 
 
 def _kernel(cp: Any, n_classes: int) -> Any:
@@ -212,4 +213,5 @@ def weighted_root_accepts_device(
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
     with parallel_kernel_entry():  # reached from the accept blocks' thread pool: one thread at a time inside a prange region
-        return weighted_root_verdicts(gain, ncand, float(n_total), int(n_cls), float(alpha), int(analytic_min_n), float(analytic_min_cell))
+        verdicts: "np.ndarray | None" = weighted_root_verdicts(gain, ncand, float(n_total), int(n_cls), float(alpha), int(analytic_min_n), float(analytic_min_cell))
+    return verdicts

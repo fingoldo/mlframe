@@ -217,10 +217,12 @@ def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_id
     rng = np.random.default_rng(seed_key)
     by_perm = []
     for blk in _permuted_label_blocks(spec, np.asarray(spec["y_enc"]), y_codes, rng, n, int(n_permutations), seed_key):
-        col_parts = _column_blocks_pipelined(
-            lambda start, blk=blk: _njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk]),
-            list(range(0, len(cols), width)),
-        )
+
+        def run_block(start: int, blk: Any = blk) -> Any:
+            """The null columns of the column block at ``start`` under the label block ``blk``."""
+            return _njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk])
+
+        col_parts = _column_blocks_pipelined(run_block, list(range(0, len(cols), width)))
         by_perm.append((np.concatenate([p[0] for p in col_parts], axis=1), np.concatenate([p[1] for p in col_parts], axis=1)))
     if len(by_perm) == 1:
         return by_perm[0]

@@ -199,7 +199,7 @@ def all_finite_cached(arr: np.ndarray) -> bool:
         hit = _FINITE.get(key)
         if hit is not None and hit[0]() is arr:
             return bool(hit[1])
-        flag = all_finite(arr)
+        flag = bool(all_finite(arr))
         try:
             ref = weakref.ref(arr)
         except TypeError as _exc:  # not weak-referenceable: no memo

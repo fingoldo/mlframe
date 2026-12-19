@@ -375,7 +375,7 @@ def _top16_key_histogram(u: np.ndarray) -> np.ndarray:
 
 
 @njit(nogil=True, cache=True)
-def _wanted_ranks(quantiles: np.ndarray, n: int) -> np.ndarray:
+def _wanted_ranks(quantiles: np.ndarray, n: int):  # -> np.ndarray (int64), left unannotated: np.unique is untyped and the kernel is njit
     """The sorted distinct ranks the linear quantiles at ``quantiles`` of ``n`` values read: ``floor(q (n - 1))`` and the next one (only the last when that is ``n - 1``)."""
     nq = quantiles.shape[0]
     want = np.empty(2 * nq, dtype=np.int64)

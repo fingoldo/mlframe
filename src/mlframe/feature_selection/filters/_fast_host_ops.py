@@ -755,8 +755,8 @@ def _take_rows_columns(arr: np.ndarray, idx: Any, rows: Any) -> np.ndarray:
         and arr.dtype in _GATHER_DTYPES and (arr.flags.c_contiguous or arr.flags.f_contiguous)
     )
     r = _wrapped_index(pick, arr.shape[0]) if fast else None
-    c = _wrapped_index(index, arr.shape[1]) if r is not None else None
-    if c is None:
+    c = _wrapped_index(index, arr.shape[1]) if r is not None and index is not None else None
+    if r is None or c is None:
         return np.ascontiguousarray(arr[pick][:, idx])  # numpy's own result, or its IndexError
     out = np.empty((r.shape[0], c.shape[0]), dtype=arr.dtype)
     with parallel_kernel_entry():

@@ -784,7 +784,8 @@ def resolve_degenerate_columns(self: Any) -> dict:
             d.setdefault("degenerate_columns_", {}).update(got)
     if "degenerate_columns_" not in d:
         raise AttributeError("degenerate_columns_")
-    return d["degenerate_columns_"]
+    out: dict = d["degenerate_columns_"]
+    return out
 
 
 def finish_degenerate_column_audit(self: Any) -> None:

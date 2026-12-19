@@ -279,7 +279,7 @@ def _hash_cell_sample(h: Any, name: str, sample: Any) -> None:
     h.update(data)
 
 
-def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:
+def _column_cell_sample(X: Any, c: Any, positions: "list | np.ndarray") -> Any:
     """Bit-exact bytes of column ``c`` at ``positions`` (``repr`` of a float papered over distinct-but-near values).
 
     A never-matching token when the column cannot be read: an empty sample let two frames that differ only in this column
