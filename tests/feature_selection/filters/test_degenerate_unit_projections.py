@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mlframe.feature_selection.filters import _mrmr_degenerate as M
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as M
 
 
 def _frame(n=3001, seed=0):

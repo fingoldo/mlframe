@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from mlframe.feature_selection.filters import _fast_host_ops
-from mlframe.feature_selection.filters import _mrmr_degenerate as D
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as D
 
 
 def _frames(n=5000, p=70, seed=0):

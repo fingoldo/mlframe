@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mlframe.feature_selection.filters import _mrmr_degenerate as dg
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as dg
 
 
 def _loop_candidates(order: np.ndarray, proj: np.ndarray, window: float) -> list:
