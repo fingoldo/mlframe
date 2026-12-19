@@ -396,6 +396,9 @@ def _unit_column(X: Any, name: Any) -> "np.ndarray | None":
     return v / norm if norm > 0 else None
 
 
+#: Random projections of every unit column in the streamed collinearity pass (see :func:`_collinear_hits_streaming`).
+_STREAM_PROJECTIONS = 8
+
 #: Bytes of columns stacked for one parallel pass of the unit projections.
 _UNIT_PROJECTION_BLOCK_BYTES = 32 << 20
 
@@ -489,6 +492,119 @@ def _unit_projections_matrix_njit(base, idx, basis, good, proj, width):
                 proj[j, 2] = 0.0
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _unit_projections_q_njit(block, basis, good, proj):
+    """:func:`_unit_projections_njit` on all ``q = basis.shape[1]`` columns of ``basis``: the same unit vector and the same double sums, ``q`` projections instead of three."""
+    m, n = block.shape
+    q = basis.shape[1]
+    for j in prange(m):
+        total = 0.0
+        count = 0
+        for i in range(n):
+            x = float(block[j, i])
+            if np.isfinite(x):
+                total += x
+                count += 1
+        mean = total / count if count > 0 else 0.0
+        ss = 0.0
+        acc = np.zeros(q)
+        for i in range(n):
+            x = float(block[j, i])
+            d = (x - mean) if np.isfinite(x) else 0.0
+            ss += d * d
+            for r in range(q):
+                acc[r] += d * basis[i, r]
+        norm = np.sqrt(ss)
+        good[j] = norm > 0.0
+        for r in range(q):
+            proj[j, r] = acc[r] / norm if norm > 0.0 else 0.0
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _unit_projections_matrix_q_njit(base, idx, basis, good, proj, width):
+    """:func:`_unit_projections_matrix_njit` on all ``q = basis.shape[1]`` columns of ``basis`` (the columns ``idx`` of the row-major ``base`` read in place, ``width`` per task)."""
+    n = base.shape[0]
+    m = idx.shape[0]
+    q = basis.shape[1]
+    for b in prange((m + width - 1) // width):
+        j0 = b * width
+        w = min(width, m - j0)
+        total = np.zeros(width)
+        count = np.zeros(width, dtype=np.int64)
+        for i in range(n):
+            for t in range(w):
+                x = float(base[i, idx[j0 + t]])
+                if np.isfinite(x):
+                    total[t] += x
+                    count[t] += 1
+        mean = np.zeros(width)
+        for t in range(w):
+            mean[t] = total[t] / count[t] if count[t] > 0 else 0.0
+        ss = np.zeros(width)
+        acc = np.zeros((width, q))
+        for i in range(n):
+            for t in range(w):
+                x = float(base[i, idx[j0 + t]])
+                d = (x - mean[t]) if np.isfinite(x) else 0.0
+                ss[t] += d * d
+                for r in range(q):
+                    acc[t, r] += d * basis[i, r]
+        for t in range(w):
+            j = j0 + t
+            norm = np.sqrt(ss[t])
+            good[j] = norm > 0.0
+            for r in range(q):
+                proj[j, r] = acc[t, r] / norm if norm > 0.0 else 0.0
+
+
+@njit(cache=True, nogil=True)
+def _projection_candidates_njit(order, proj, window):
+    """``(a, b)`` with ``a < b``: the pairs of columns (``order`` sorted by ``|proj[:, 0]|``) whose projections all agree within ``window``, up to one common sign. The sign is read from the first
+    projection; where either first projection is within ``window`` of zero both signs are tried. Counted, then filled."""
+    m = order.shape[0]
+    q = proj.shape[1]
+    mag = np.abs(proj[order, 0])
+    total = 0
+    for phase in range(2):
+        if phase == 1:
+            ca = np.empty(total, dtype=np.int64)
+            cb = np.empty(total, dtype=np.int64)
+            total = 0
+        hi = 0
+        for pos in range(m):
+            a = order[pos]
+            if hi < pos + 1:
+                hi = pos + 1
+            while hi < m and mag[hi] <= mag[pos] + window:
+                hi += 1
+            pa0 = proj[a, 0]
+            for t in range(pos + 1, hi):
+                b = order[t]
+                pb0 = proj[b, 0]
+                ambiguous = min(abs(pa0), abs(pb0)) <= window
+                prod = pa0 * pb0
+                same = ambiguous or prod >= 0.0
+                flip = ambiguous or prod <= 0.0
+                if same:
+                    for r in range(q):
+                        if abs(proj[a, r] - proj[b, r]) > window:
+                            same = False
+                            break
+                if flip and not same:
+                    for r in range(q):
+                        if abs(proj[a, r] + proj[b, r]) > window:
+                            flip = False
+                            break
+                elif same:
+                    flip = False
+                if same or flip:
+                    if phase == 1:
+                        ca[total] = min(a, b)
+                        cb[total] = max(a, b)
+                    total += 1
+    return ca, cb
+
+
 def _projection_task_width(n_columns: int) -> int:
     """Columns per task of :func:`_unit_projections_matrix_njit`: the widest multiple of 16 up to 256 that still gives every numba thread two tasks."""
     import numba
@@ -504,7 +620,8 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
     dtype = _crit_np_dtype()
     n_rows = int(basis.shape[0])
     good = np.zeros(len(live), dtype=bool)
-    proj = np.zeros((len(live), 3), dtype=dtype)
+    q = int(basis.shape[1])
+    proj = np.zeros((len(live), q), dtype=dtype)
     from ._fast_host_ops import _column_in_matrix
 
     # columns that are views of a C-contiguous frame matrix of the working dtype are projected in place, one parallel pass per matrix; the rest go a transposed block at a time
@@ -521,9 +638,10 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
             groups[id(w[0])][2].append(w[1])
     for base, positions, idx in groups.values():
         g = np.zeros(len(positions), dtype=bool)
-        pr = np.zeros((len(positions), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
+        pr = np.zeros((len(positions), q), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
         with parallel_kernel_entry():
-            _unit_projections_matrix_njit(base, np.asarray(idx, dtype=np.int64), basis, g, pr, _projection_task_width(len(idx)))
+            # the unrolled three-projection kernel for three, the general one otherwise (the streamed pass takes _STREAM_PROJECTIONS)
+            (_unit_projections_matrix_njit if q == 3 else _unit_projections_matrix_q_njit)(base, np.asarray(idx, dtype=np.int64), basis, g, pr, _projection_task_width(len(idx)))
         good[positions] = g
         proj[positions] = pr
     step = max(1, min(64, _UNIT_PROJECTION_BLOCK_BYTES // max(1, n_rows * np.dtype(dtype).itemsize)))
@@ -537,9 +655,9 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
         if block.dtype != dtype:
             block = block.astype(dtype)
         g = np.zeros(len(names), dtype=bool)
-        pr = np.zeros((len(names), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
+        pr = np.zeros((len(names), q), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
         with parallel_kernel_entry():
-            _unit_projections_njit(block, basis, g, pr)
+            (_unit_projections_njit if q == 3 else _unit_projections_q_njit)(block, basis, g, pr)
         good[positions] = g
         proj[positions] = pr
     return good, proj
@@ -741,7 +859,7 @@ def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]
 def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COLLINEAR_TOL) -> "tuple[np.ndarray, dict]":
     """``(good, hits)``: which of the ``live`` columns have variance, and for each column ``j`` the earlier columns ``i`` with ``| |corr| - 1 | <= tol``.
 
-    Memory is a few vectors of length ``n_rows``. Three Gaussian projections of every unit column give a signature that two columns equal up to sign share to within ``8 * sqrt(2 * tol)``
+    Memory is a few vectors of length ``n_rows``. ``_STREAM_PROJECTIONS`` Gaussian projections of every unit column give a signature that two columns equal up to sign share to within ``8 * sqrt(2 * tol)``
     (a difference of unit vectors of squared norm ``2 * tol`` moves a projection by at most six standard deviations of that norm, with probability ~1 - 1e-9 per projection); the columns are
     sorted by the first projection's magnitude, neighbours inside the window are candidates, and each candidate is confirmed by the exact dot product of the two unit columns.
     """
@@ -750,25 +868,16 @@ def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COL
     # the unit columns are built at the crit dtype: a tolerance below that dtype's rounding (1e-9 against float32's 1.2e-7) rejected an exact sign-flipped copy, so the
     # tolerance is at least 16 epsilons of it (about 1.9e-6 for float32; |corr| above 0.999998 is collinear for this diagnostic)
     tol = max(float(tol), 16.0 * float(np.finfo(_crit_np_dtype()).eps))
-    basis = np.random.default_rng(0).standard_normal((n_rows, 3))
+    # _STREAM_PROJECTIONS projections, not three: the float32 tolerance makes the window 0.14 wide, and three projections let about 14000 pairs of independent noise columns of a 100000 x 10000
+    # frame through to the exact confirmation (two passes over the whole matrix, 2.0 s); each further projection keeps about 8% of the chance pairs and costs no further pass over the data
+    basis = np.random.default_rng(0).standard_normal((n_rows, _STREAM_PROJECTIONS))
     good, proj = _unit_projections(X, live, basis)
     window = 8.0 * float(np.sqrt(2.0 * tol)) + 1e-12
     idx = np.flatnonzero(good)
-    order = idx[np.argsort(np.abs(proj[idx, 0]), kind="stable")]
-    mag = np.abs(proj[order, 0])
-    candidates: "list[tuple[int, int]]" = []
-    for pos, a in enumerate(order):
-        hi = int(np.searchsorted(mag, mag[pos] + window, side="right"))
-        near = order[pos + 1 : hi]
-        if near.size == 0:
-            continue
-        # the sign relating the two columns is read from the first projection; near zero that sign is not reliable, so both are tried
-        ambiguous = np.minimum(abs(proj[a, 0]), np.abs(proj[near, 0])) <= window
-        product = proj[a, 0] * proj[near, 0]
-        same = (np.abs(proj[a, 0] - proj[near, 0]) <= window) & (np.max(np.abs(proj[a, 1:] - proj[near, 1:]), axis=1) <= window) & (ambiguous | (product >= 0))
-        flip = (np.abs(proj[a, 0] + proj[near, 0]) <= window) & (np.max(np.abs(proj[a, 1:] + proj[near, 1:]), axis=1) <= window) & (ambiguous | (product <= 0))
-        for b in near[same | flip]:
-            candidates.append((min(int(a), int(b)), max(int(a), int(b))))
+    order = np.ascontiguousarray(idx[np.argsort(np.abs(proj[idx, 0]), kind="stable")], dtype=np.int64)
+    # compiled: the Python loop over every column with its window of neighbours was 1.2 s of the pass at 10000 columns
+    ca, cb = _projection_candidates_njit(order, np.ascontiguousarray(proj), float(window))  # in the dtype of the projections, as the numpy loop compared them
+    candidates: "list[tuple[int, int]]" = list(zip(ca.tolist(), cb.tolist()))
     cache: "OrderedDict[int, np.ndarray]" = OrderedDict()
     # the cache is bounded in bytes, not in columns: 128 unit columns were 50 MB at 100000 rows but 5 GB at 10 million, which ran a 10M x 80 fit out of RAM in this diagnostic pass
     max_cached = int(max(2, min(_UNIT_CACHE_MAX_COLUMNS, _UNIT_CACHE_BYTES // max(1, n_rows * np.dtype(_crit_np_dtype()).itemsize))))
