@@ -18,7 +18,7 @@ from .._device_budget import fit_items
 
 from .._device_sort_safe import releases_cached_blocks
 from .._fast_host_ops import put_columns, take_columns
-from .._fe_frame_device_store import device_block
+from .._fe_frame_device_store import device_block_rows
 
 from ._partition_codes_gpu import edge_codes_block_device
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
@@ -46,9 +46,9 @@ def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarr
 
 def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int, j1: int) -> Any:
     """The columns ``j0:j1`` of ``arr`` as a device ``(columns, rows)`` matrix, one contiguous row per column: the frame store's columns when ``arr`` is a registered frame matrix, else the upload."""
-    dev = device_block(arr[:, j0:j1])
+    dev = device_block_rows(arr[:, j0:j1])
     if dev is not None:
-        return cp.ascontiguousarray(dev.T)
+        return dev
     return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
 
 

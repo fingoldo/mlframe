@@ -353,7 +353,7 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
     if X.dtype != np.float32 or np.dtype(_crit_np_dtype()) != X.dtype or n < 2 or not _qbin_device_wanted(X.dtype, n * (j1 - j0)):
         return None
     from ._fe_cells_device import cells_of
-    from ._fe_frame_device_store import _enabled, columns_of, device_block
+    from ._fe_frame_device_store import _enabled, columns_of, device_block_rows
 
     if not _enabled() or (columns_of(X) is None and cells_of(X) is None):
         return None
@@ -367,11 +367,9 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
 
         def _chunk(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` of the block from their device copies; ``_NotStoredError`` when a column is not served or not finite."""
-            dev = device_block(X[:, j0 + lo : j0 + hi])
-            if dev is None or not bool(cp.isfinite(dev).all()):
+            v = device_block_rows(X[:, j0 + lo : j0 + hi])
+            if v is None or not bool(cp.isfinite(v).all()):
                 raise _NotStoredError
-            v = cp.ascontiguousarray(dev.T)
-            del dev
             codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins, out_dtype=np.int8 if int(nbins) <= 126 else np.int16).astype(cp.int8 if int(nbins) <= 126 else cp.int16, copy=False))
 
         run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)

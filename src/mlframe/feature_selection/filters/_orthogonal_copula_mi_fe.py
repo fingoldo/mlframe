@@ -266,19 +266,17 @@ def _stored_block_values(X_arr: np.ndarray, cols_idx: np.ndarray, vi: np.ndarray
     else ``None`` (the host block is built and sent)."""
     if not cols_idx.size or int(cols_idx[-1]) - int(cols_idx[0]) + 1 != cols_idx.size:
         return None
-    from ._fe_frame_device_store import device_block
+    from ._fe_frame_device_store import device_block_rows
     from ._orthogonal_copula_gpu import copula_columns_device, use_device
 
     # the device-resident verdict can lack a measurement (the fallback floor then says host) where the host-resident one, which pays the upload on top, is measured to choose the device: the block that is already on the device is
     # never slower than that one
     if not (use_device(int(X_arr.shape[0]), data_in_residency="device") or use_device(int(X_arr.shape[0]))):
         return None
-    dev = device_block(X_arr[:, int(cols_idx[0]) : int(cols_idx[-1]) + 1])
+    dev = device_block_rows(X_arr[:, int(cols_idx[0]) : int(cols_idx[-1]) + 1])
     if dev is None:
         return None
-    import cupy as cp
-
-    return copula_columns_device(cp.ascontiguousarray(dev.T), vi, nb)
+    return copula_columns_device(dev, vi, nb)
 
 
 def _copula_mi_batch(

@@ -392,19 +392,35 @@ def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any
 def device_block(block: np.ndarray) -> Any:
     """The ``(n, w)`` device matrix of ``block``, a whole-height column slice of a registered host matrix, assembled from the stored device columns of the frame; ``None`` when the store does not apply
     (off, a block that is not a registered slice, a frame that changed): the caller uploads ``block``."""
+    return _device_block(block, rows=False)
+
+
+def device_block_rows(block: np.ndarray) -> Any:
+    """:func:`device_block` laid out ``(w, n)``, one contiguous row per column, as the column scans take it: the stored columns are stacked as rows (one coalesced copy each), where the ``(n, w)``
+    matrix was assembled and then transposed by a strided copy (22 ms a 84-column block of 100000 rows); an engineered block goes through the tiled transpose. ``None`` as for ``device_block``."""
+    return _device_block(block, rows=True)
+
+
+def _device_block(block: np.ndarray, rows: bool) -> Any:
+    """:func:`device_block` (``rows`` False) or :func:`device_block_rows` (``rows`` True)."""
     if not _enabled():
         return None
     got = columns_of(block)
     if got is None:
         from ._fe_cells_device import cells_block
 
-        return cells_block(block)  # a registered engineered matrix: its cells are built on the device from the stored raw columns
+        dev = cells_block(block)  # a registered engineered matrix: its cells are built on the device from the stored raw columns
+        if dev is None or not rows:
+            return dev
+        from ._gpu_resident_select_kernels import _transpose_to_cm
+
+        return _transpose_to_cm(dev)
     if block.shape[1] == 0:
         return None
     frame, names, dtype = got
     if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):
         return None
-    return frame_matrix(frame, names, dtype)
+    return frame_matrix(frame, names, dtype, rows=rows)
 
 
 def upload_block(cp: Any, host: np.ndarray, c0: int, c1: int) -> Any:

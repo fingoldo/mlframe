@@ -29,7 +29,7 @@ from numba import njit, prange
 from .._device_budget import fit_items
 from .._device_sort_safe import releases_cached_blocks
 from .._fast_host_ops import put_columns, take_columns
-from .._fe_frame_device_store import device_block
+from .._fe_frame_device_store import device_block_rows
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 from .._numba_utils_gamma import _analytic_p_value
 from .._oom_retry import oom_resilient, reraise_oom
@@ -289,9 +289,12 @@ def _screen_params(n: int, y: np.ndarray, kwargs: dict) -> "Optional[tuple[np.nd
 
 def _block_rows(cp: Any, arr: np.ndarray, j0: int, j1: int) -> Any:
     """The columns ``j0:j1`` of ``arr`` as a device ``(columns, rows)`` matrix: the frame store's columns when ``arr`` is a registered frame matrix, else the upload."""
-    dev = device_block(arr[:, j0:j1])
+    dev = device_block_rows(arr[:, j0:j1])
     if dev is not None:
-        return cp.ascontiguousarray(dev.T)
+        return dev
+    view = arr[:, j0:j1]
+    if view.flags.f_contiguous:
+        return cp.asarray(view.T)  # columns already contiguous (the matrix of a column-major block): its transpose view goes up as the (columns, rows) matrix, with no host copy and no device transpose
     from .._gpu_resident_select_kernels import _transpose_to_cm
 
     return _transpose_to_cm(cp.asarray(take_columns(arr, slice(j0, j1))))
