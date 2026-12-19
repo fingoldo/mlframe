@@ -1,7 +1,6 @@
 """The column blocks of the honest null run two at a time: the results, in order, are the sequential ones, and two blocks are really in flight."""
 
 import threading
-import time
 
 import numpy as np
 import pandas as pd
@@ -10,23 +9,16 @@ from mlframe.feature_selection.filters import _honest_mdlp_null as hn
 
 
 def test_two_blocks_in_flight_results_in_order():
-    """The helper keeps the order of the blocks and has two of them running at once."""
-    lock = threading.Lock()
-    state = {"now": 0, "peak": 0}
+    """The helper keeps the order of the blocks and has two of them running at once: every block waits at a two-party barrier, which only opens when another block is in flight."""
+    barrier = threading.Barrier(2, timeout=60)  # a sequential run never brings a second party: the wait breaks and the test fails
 
     def run_block(start: int) -> int:
-        """Record how many blocks run at once, wait a little, and return the start squared."""
-        with lock:
-            state["now"] += 1
-            state["peak"] = max(state["peak"], state["now"])
-        time.sleep(0.05)
-        with lock:
-            state["now"] -= 1
+        """Meet the other block in flight, then return the start squared."""
+        barrier.wait()
         return start * start
 
-    starts = list(range(0, 40, 5))
+    starts = list(range(0, 40, 5))  # eight blocks: four meetings of two
     assert hn._column_blocks_pipelined(run_block, starts) == [s * s for s in starts]
-    assert state["peak"] == 2
 
 
 def test_pipelined_null_equals_sequential(monkeypatch):
