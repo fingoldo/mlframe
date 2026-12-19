@@ -418,9 +418,9 @@ def test_default_on_drops_redundant_keeps_genuine():
         led = fs.fe_rejection_ledger_
         return sorted(zip(led[led["step"] == step]["gate"], led[led["step"] == step]["candidate"]))
 
-    steps_before = list(range(first))
-    assert steps_before, "the CMI gate dropped at step 0: no step before it to compare"
-    for step in steps_before:
+    # The gate may drop at step 0 (then there is no earlier step to compare): since its relative bar no longer ratchets down on winners admitted barely above
+    # their floors, it drops seven cross-mix columns of conditional-gate operands at step 0 of this fixture (1.0-1.4x their floors), where it dropped none.
+    for step in range(first):
         assert _ledger(fs_cmi, step) == _ledger(fs_ratio, step), f"the fits differ at step {step}, before any CMI drop"
     # The final COUNT is not compared: the selection after the gate is greedy, so one column less in the pool can let another through. On this fixture the gate drops
     # one step-1 survivor that the ratio fit admits but does not select either; there it covered a cross-mix of both signals that the later subsumption pass then
@@ -778,3 +778,19 @@ def test_gpu_resident_perm_null_selection_equivalent_to_cpu():
     # GUARD: a WRONG null (e.g. one that returned 10x the floor) WOULD flip the accept/reject of a marginally
     # significant candidate -- proving the decision is sensitive to the null value the port must reproduce.
     assert not (cmi_obs > (gpu_floor * 10.0 + 1.0)), "sanity: a 10x-inflated wrong null would reject -> decision IS null-sensitive"
+
+
+def test_a_weak_admission_does_not_lower_the_relative_bar():
+    """The relative bar is a fraction of the weakest STRONGLY significant admitted excess: a winner admitted barely above its floor (here the genuine weak term
+    ``c``, 1.3x its floor) does not become the anchor. Before the fix each such winner lowered the bar for the next round, so on the end-to-end fixture a chain of
+    cross-mix columns at 1.0-1.4x their floors walked the bar down to 0.0007 and the gate admitted all 23 candidates of a step."""
+    rng = np.random.default_rng(0)
+    n = 20_000
+    a, b, c = rng.standard_normal((3, n))
+    yb = ((a + 0.6 * b + 0.25 * c + 0.5 * rng.standard_normal(n)) > 0).astype(np.int64)
+    cols = {"a": a, "b": b, "c": c, **{f"j{i}": a + 0.6 * b + (0.6 + 0.1 * i) * rng.standard_normal(n) for i in range(8)}}
+    accepted, diag = apply_cmi_redundancy_gate(_marg_cands(cols, yb), yb, nbins=10, seed=0)
+    assert {"a", "b", "c"} <= accepted
+    strong = [d["cmi_excess"] for nm, d in diag.items() if nm in accepted and d.get("floor", 0.0) > 0.0 and d["cmi"] >= 3.0 * d["floor"] and d["reason"] != "seed_marginal"]
+    bar = DEFAULT_CMI_RETAIN_FRAC * min(strong)
+    assert all(d["rel_bar"] >= bar * (1 - 1e-12) for nm, d in diag.items() if nm not in accepted), {nm: d["rel_bar"] for nm, d in diag.items()}
