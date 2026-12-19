@@ -728,7 +728,10 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
 
 
 def _hash_column_views(h, views: list) -> None:
-    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose)."""
+    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose).
+
+    Rejected: the two hash lanes of the degenerate audit's fused block scan per column, read in place on the edge pool (0.65 s against 0.29 s here for a 100000 x 3000 float32 block,
+    0.20 s against 0.08 s for 1000 separate columns): the scalar 64-bit multiply rounds are slower than the transpose plus xxh3."""
     from ._fast_host_ops import rows_of_columns
 
     step = 64

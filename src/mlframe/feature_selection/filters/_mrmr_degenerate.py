@@ -919,14 +919,96 @@ def _finite_count_njit(values: np.ndarray) -> int:
     return n
 
 
-def _scan_one_column(item: tuple) -> tuple:
-    """``(name, values, verdict, content key, finite count)`` of one column: ``verdict`` is ``"all_nan"`` / ``"constant"`` or ``None``; the finite count is -1 for a non-numeric column."""
+_H_P1 = np.uint64(0x9E3779B185EBCA87)
+_H_P2 = np.uint64(0xC2B2AE3D27D4EB4F)
+_H_P5 = np.uint64(0x27D4EB2F165667C5)
+
+
+@njit(cache=True, nogil=True)
+def _column_scan_njit(M, B, j0, j1, n_nan, n_fin, varies, lanes):
+    """Columns ``j0 .. j1 - 1`` of the row-major ``(n, k)`` float matrix ``M`` (``B`` is the same memory as unsigned integers of its width), one pass over their rows in order: the NaN count,
+    the finite count, whether a non-NaN value differs from the first one (as floats: ``-0.0 == 0.0``, an infinity equals itself), and two 64-bit hash lanes of the bit patterns."""
+    n = M.shape[0]
+    w = j1 - j0
+    first = np.zeros(w)
+    seen = np.zeros(w, dtype=np.bool_)
+    var = np.zeros(w, dtype=np.bool_)
+    cn = np.zeros(w, dtype=np.int64)
+    cf = np.zeros(w, dtype=np.int64)
+    a = np.empty(w, dtype=np.uint64)
+    b = np.empty(w, dtype=np.uint64)
+    for q in range(w):
+        a[q] = _H_P5
+        b[q] = _H_P1
+    # rows in order, the columns of the range across each row with their state in arrays: 128 independent hash chains a row. Rejected: row tiles of 64 with each column's state in
+    # registers (83 ms against 63 ms for 128 columns x 100000 rows), latency-bound on the multiply chain of one column
+    for i in range(n):
+        for q in range(w):
+            x = M[i, j0 + q]
+            if x != x:
+                cn[q] += 1
+            else:
+                if x - x == 0.0:
+                    cf[q] += 1
+                if not seen[q]:
+                    first[q] = x
+                    seen[q] = True
+                elif x != first[q]:
+                    var[q] = True
+            u = np.uint64(B[i, j0 + q])
+            ta = a[q] + u * _H_P2
+            a[q] = ((ta << np.uint64(31)) | (ta >> np.uint64(33))) * _H_P1
+            tb = b[q] ^ (u * _H_P1)
+            b[q] = ((tb << np.uint64(27)) | (tb >> np.uint64(37))) * _H_P2 + _H_P5
+    for q in range(w):
+        n_nan[j0 + q] = cn[q]
+        n_fin[j0 + q] = cf[q]
+        varies[j0 + q] = var[q]
+        lanes[j0 + q, 0] = a[q]
+        lanes[j0 + q, 1] = b[q]
+
+
+def _scan_float_block(M: np.ndarray) -> "tuple | None":
+    """``(n_nan, n_finite, varies, lanes)`` per column of the C-contiguous ``(n, k)`` float32 / double-precision matrix ``M`` (a 1-D array is one column): :func:`_column_scan_njit` over it in place,
+    column ranges on the edge-jobs pool. ``None`` for another dtype or layout."""
+    A = M.reshape(-1, 1) if M.ndim == 1 else M
+    if A.ndim != 2 or A.dtype not in (np.float32, np.float64) or not A.flags.c_contiguous:  # Intentional float64: the two float widths the scan kernel reads
+        return None
+    from ._edge_pool import map_on_edge_pool
+
+    k = int(A.shape[1])
+    bits = A.view(np.uint32 if A.dtype == np.float32 else np.uint64)
+    n_nan = np.empty(k, dtype=np.int64)
+    n_fin = np.empty(k, dtype=np.int64)
+    varies = np.empty(k, dtype=np.bool_)
+    lanes = np.empty((k, 2), dtype=np.uint64)
+    ranges = [(j, min(k, j + _FUSED_SCAN_COLUMNS)) for j in range(0, k, _FUSED_SCAN_COLUMNS)]
+    map_on_edge_pool(lambda r: _column_scan_njit(A, bits, r[0], r[1], n_nan, n_fin, varies, lanes), ranges, min_items=2)
+    return n_nan, n_fin, varies, lanes
+
+
+def _lanes_key(values: np.ndarray):
+    """The content key of the fused block scan for one column: the two hash lanes of :func:`_column_scan_njit` over its bit patterns (the same key a block column with the same bytes gets), for
+    a 1-D float, integer or boolean column; :func:`_content_key` for any other."""
+    arr = np.ascontiguousarray(values)
+    if arr.ndim != 1 or arr.dtype.kind not in "fiub" or arr.dtype.itemsize not in (1, 2, 4, 8) or arr.shape[0] == 0:
+        return _content_key(values)
+    bits = arr.view(np.dtype(f"uint{8 * arr.dtype.itemsize}"))
+    vals = bits if arr.dtype.kind == "b" else arr
+    lanes = np.empty((1, 2), dtype=np.uint64)
+    _column_scan_njit(vals.reshape(-1, 1), bits.reshape(-1, 1), 0, 1, np.empty(1, dtype=np.int64), np.empty(1, dtype=np.int64), np.empty(1, dtype=np.bool_), lanes)
+    return int(lanes[0, 0]), int(lanes[0, 1])
+
+
+def _scan_one_column(item: tuple, key_of: "Callable[[np.ndarray], Any] | None" = None) -> tuple:
+    """``(name, values, verdict, content key, finite count)`` of one column: ``verdict`` is ``"all_nan"`` / ``"constant"`` or ``None``; the finite count is -1 for a non-numeric column.
+    ``key_of`` makes the content key (:func:`_content_key` when not given; :func:`_lanes_key` beside the fused block scan, whose keys it must match)."""
     name, values = item
     if _is_all_nan(values):
         return name, values, "all_nan", None, -1
     if _is_constant(values):
         return name, values, "constant", None, -1
-    key = _content_key(values)
+    key = (key_of or _content_key)(values)
     n_finite = -1
     if values.dtype.kind in "fiu":
         n_finite = (_finite_count_njit(values) if values.ndim == 1 else int(np.isfinite(values).sum())) if values.dtype.kind == "f" else int(values.shape[0])
@@ -954,10 +1036,11 @@ def _contiguous_chunk(chunk: list) -> list:
     return [(name, block[i]) for i, (name, _v) in enumerate(chunk)]
 
 
-def _scan_columns(columns: Any) -> "Iterator[tuple]":
+def _scan_columns(columns: Any, key_of: "Callable[[np.ndarray], Any] | None" = None) -> "Iterator[tuple]":
     """:func:`_scan_one_column` of every column, in column order; the columns are independent reductions that release the GIL, so each chunk of ``_SCAN_CHUNK_COLUMNS`` columns is scanned on the edge-jobs pool
     (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded.
     """
+    from functools import partial
     from itertools import islice
 
     from ._edge_pool import map_on_edge_pool
@@ -967,7 +1050,62 @@ def _scan_columns(columns: Any) -> "Iterator[tuple]":
         chunk = list(islice(it, _SCAN_CHUNK_COLUMNS))
         if not chunk:
             return
-        yield from map_on_edge_pool(_scan_one_column, _contiguous_chunk(chunk), min_items=16)
+        one = _scan_one_column if key_of is None else partial(_scan_one_column, key_of=key_of)
+        yield from map_on_edge_pool(one, _contiguous_chunk(chunk), min_items=16)
+
+
+#: Columns of a block per task of the fused block scan (:func:`_fused_block_scan`).
+_FUSED_SCAN_COLUMNS = 128
+
+
+def _fused_block_scan(X: Any) -> dict:
+    """``{column position: (verdict, content key, finite count)}`` for the columns of a pandas frame (unique names) that sit in a float32 / double-precision numpy block of at least 16 columns, laid out
+    row-major: :func:`_column_scan_njit` over the block in place, column ranges on the edge-jobs pool. The verdicts and finite counts are :func:`_scan_one_column`'s; the key is
+    :func:`_lanes_key`'s. The per-column scan copied each run of 64 columns out of the row-major matrix and hashed and tested the copies one by one (4.4 s at 100000 x 10000, the block read in
+    1.5 s here). Other columns are not in the result."""
+    if not isinstance(X, pd.DataFrame) or X.shape[0] == 0 or not X.columns.is_unique:
+        return {}
+    from ._fe_frame_ops import fe_numpy_blocks
+
+    out: dict = {}
+    for locs, M in fe_numpy_blocks(X) or ():
+        if len(locs) < 16:
+            continue
+        got = _scan_float_block(M)
+        if got is None:
+            continue
+        n = M.shape[0]
+        n_nan, n_fin, varies, lanes = got
+        for q, j in enumerate(locs.tolist()):
+            if n_nan[q] == n:
+                out[j] = ("all_nan", None, -1)
+            elif not varies[q]:
+                out[j] = ("constant", None, -1)
+            else:
+                out[j] = (None, (int(lanes[q, 0]), int(lanes[q, 1])), int(n_fin[q]))
+    return out
+
+
+def _scan_items(X: Any) -> "Iterator[tuple]":
+    """``(name, verdict, content key, finite count, length)`` of every column of ``X`` in column order: the fused block scan for the columns of wide float blocks, the per-column scan for the rest
+    (with the fused scan's keys, so a column outside a block still matches its byte-identical copy inside one)."""
+    fused = _fused_block_scan(X)
+    if not fused:
+        for item in _scan_columns(_column_arrays(X)):
+            yield item[0], item[2], item[3], item[4], int(item[1].shape[0])
+        return
+    from ._fe_frame_ops import fe_column_values
+
+    n = int(X.shape[0])
+    names = list(X.columns)
+    rest = _scan_columns(((names[j], fe_column_values(X, names[j])) for j in range(len(names)) if j not in fused), key_of=_lanes_key)
+    for j, name in enumerate(names):
+        if j in fused:
+            verdict, key, n_finite = fused[j]
+            yield name, verdict, key, n_finite, n
+        else:
+            item = next(rest)
+            yield item[0], item[2], item[3], item[4], int(item[1].shape[0])
 
 
 def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> dict:
@@ -1011,10 +1149,8 @@ def _audit_degenerate_columns_split(X: Any, max_collinearity_cols: int = _COLLIN
         degenerate, numeric_cols, n_rows, dev_matrix = dev_scan
         dev_names = list(X.columns)
 
-    for item in (() if dev_scan is not None else _scan_columns(_column_arrays(X))):
-        # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
-        name, verdict, key, n_finite, length = item[0], item[2], item[3], item[4], int(item[1].shape[0])
-        del item
+    # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
+    for name, verdict, key, n_finite, length in (() if dev_scan is not None else _scan_items(X)):
         if verdict is not None:
             degenerate[name] = verdict
             continue
