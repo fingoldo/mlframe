@@ -184,6 +184,18 @@ def _permuted_label_blocks(spec: dict, y_raw: np.ndarray, y_codes: np.ndarray, r
             yield block
 
 
+def _column_blocks_pipelined(run_block: Callable[[int], Any], starts: "list[int]") -> list:
+    """``[run_block(s) for s in starts]``, two blocks in flight: a block's host stages (the column gathers, the redo of the accepted pairs) run while the other's device stages (the presort, the
+    acceptance scan) do, instead of the device idling through every block's host part. The blocks are independent (their own columns, the shared labels read only), so the results, taken in
+    order, are the sequential ones. ``MLFRAME_HONEST_BLOCK_PIPELINE=0`` runs them one after another."""
+    if len(starts) < 2 or os.environ.get("MLFRAME_HONEST_BLOCK_PIPELINE", "1").strip() == "0":
+        return [run_block(s) for s in starts]
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="honest_block") as pool:
+        return list(pool.map(run_block, starts))
+
+
 def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_idx: int, cols, n_permutations: int, seed_key: int, eval_rows=None):
     """Per-permutation null MI of ``cols`` (no cache): ``(plain, corrected)`` each ``(n_permutations, len(cols))``, from ``honest_null_columns``.
 
@@ -205,7 +217,10 @@ def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_id
     rng = np.random.default_rng(seed_key)
     by_perm = []
     for blk in _permuted_label_blocks(spec, np.asarray(spec["y_enc"]), y_codes, rng, n, int(n_permutations), seed_key):
-        col_parts = [_njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk]) for start in range(0, len(cols), width)]
+        col_parts = _column_blocks_pipelined(
+            lambda start, blk=blk: _njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk]),
+            list(range(0, len(cols), width)),
+        )
         by_perm.append((np.concatenate([p[0] for p in col_parts], axis=1), np.concatenate([p[1] for p in col_parts], axis=1)))
     if len(by_perm) == 1:
         return by_perm[0]
