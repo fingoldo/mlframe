@@ -44,7 +44,9 @@ def test_biz_val_relaxmrmr_fit_still_completes_and_selects():
         )
         sel.fit(df, ys)
     names = [str(n) for n in sel.get_feature_names_out()]
-    assert names == ["x0", "x0*x1*x2__T1_T1_T1"], names
+    # y = x0 ^ x1 ^ x2 is the triple itself: a raw operand rides along only when it adds information beyond the engineered feature holding it (the never-empty
+    # stand-in's conditional probe), and no single operand of a parity does, so the selection is the triple alone and never a noise column.
+    assert names == ["x0*x1*x2__T1_T1_T1"], names
 
 
 def test_relaxmrmr_fit_deterministic_same_seed():
