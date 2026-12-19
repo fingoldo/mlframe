@@ -151,6 +151,18 @@ def _rebin_continuous_targets(self, _binning, target_indices, cols, _x_for_cat, 
             _t_finite = _t_raw[np.isfinite(_t_raw.astype(_crit_np_dtype()))] if _t_raw.dtype.kind == "f" else _t_raw
             if np.unique(_t_finite).size <= int(self.quantization_nbins):
                 continue  # discrete / classification target: keep its native classes
+            if _t_raw.dtype.kind in "iub":
+                from ._post_selection import _is_classification_target
+
+                if _is_classification_target(self, _t_finite):
+                    # a class target with more classes than quantile bins keeps one code per class: merging its classes into quantile bins lost what told them
+                    # apart (24 classes of y = 6*a + 2*b + c folded into 10 bins: b's gain fell from 1.10 to 0.82 nats and c, worth 0.34, was never selected)
+                    _cls_codes = np.unique(_t_raw, return_inverse=True)[1].reshape(-1)
+                    _cls_nb = int(_cls_codes.max()) + 1
+                    if int(nbins[int(_ti)]) != _cls_nb or not np.array_equal(data[:, int(_ti)], _cls_codes):
+                        data[:, int(_ti)] = _cls_codes
+                        nbins[int(_ti)] = _cls_nb
+                    continue
             _t_codes = _t_discretize(
                 arr=_t_raw.astype(_crit_np_dtype()),
                 n_bins=int(self.quantization_nbins),
