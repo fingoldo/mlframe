@@ -2,7 +2,8 @@
 
 The default MRMR binning (quantile partition, ``rice_capped``) gives every finite column the same bin count, and the host builds the inner edges of each column on its own: the distinct values and counts,
 a radix sort and numpy's linear quantiles, one column per pool thread (45 s of a 500000 x 1000 fit, the GPU idle). Here a block of columns goes up as float32, ONE 64-bit radix sort (``column | value bits |
-row id``) orders every column of the block, and only the order statistics the edges read (two per quantile) and the distinct count of each column come back. The edges are made on the host from those order
+row id``) orders every column of the block, and only the order statistics the edges read (two per quantile) and the distinct count of each column come back. The order statistics come from a radix select
+(``_quantile_select_gpu``: four histogram passes a column, no sort; ``MLFRAME_QUANTILE_SELECT=0`` keeps the sort). The edges are made on the host from those order
 statistics with numpy's own ``_lerp`` arithmetic (the host builder's ``_quantiles_of_sorted_njit``), so they are the host edges to the last bit. A column the plain recipe does not cover (at most
 ``low_card_cap`` distinct values: midpoint edges; repeated quantiles: de-duplication and the sparse-dominance fallback) is built by the host builder, so the result is the host's list for every column.
 Host or device is chosen by the kernel-tuning entry ``partition_edges_backend`` (work = rows x columns).
@@ -35,7 +36,7 @@ DEVICE_FALLBACK_ROWS = 4_000_000
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
 _SWEEP_COLS = 100
-_SALT = 1
+_SALT = 2  # 2: the radix select replaced the sort, the device side of the crossover moved
 
 
 def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarray:
@@ -52,10 +53,31 @@ def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int,
     return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
 
 
+def _sorted_order_stats(cp: Any, device_sort: Any, xd: Any, n: int, row_bits: int, lo_d: Any, hi_d: Any, mask_low: Any, distinct: np.ndarray, j0: int, j1: int) -> "tuple[np.ndarray, np.ndarray]":
+    """The sort path of one block: ONE 64-bit radix sort (``column | value bits | row id``) of the ``(b, n)`` rows ``xd``; writes the exact distinct counts into ``distinct[j0:j1]`` and returns the
+    ``(lower, upper)`` order statistics (double) of every quantile."""
+    b = j1 - j0
+    bits = (xd + cp.float32(0.0)).view(cp.uint32)  # + 0.0 reads -0.0 as 0.0, as the comparisons do
+    flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
+    key = (bits ^ flip).astype(cp.uint64)
+    cols = (cp.arange(b, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
+    packed = device_sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
+    del key, cols
+    ordered = packed >> cp.uint64(row_bits)  # column | value bits: equal values share it
+    distinct[j0:j1] = cp.asnumpy((ordered[:, 1:] != ordered[:, :-1]).sum(axis=1)) + 1
+    del ordered
+    rows_lo = (packed[:, lo_d] & mask_low).astype(cp.int64)
+    rows_hi = (packed[:, hi_d] & mask_low).astype(cp.int64)
+    del packed
+    lower = cp.take_along_axis(xd, rows_lo, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
+    upper = cp.take_along_axis(xd, rows_hi, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
+    return lower, upper
+
+
 @releases_cached_blocks
 @oom_resilient
 def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[dict]" = None, low_card_cap: int = 32) -> "Optional[tuple[np.ndarray, np.ndarray]]":
-    """``(full edges (k, n_bins + 1), distinct finite value counts (k,))`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
+    """``(full edges (k, n_bins + 1), distinct finite value counts (k,): exact up to ``low_card_cap``, a lower bound above it)`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
     numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room).
 
     ``fused`` (a dict with the host int8 matrix ``"codes"`` (n, k) and the boolean ``"done"`` (k,)) asks for the codes of the plain columns (more than ``low_card_cap`` distinct values, distinct quantiles: their edges are the
@@ -69,17 +91,21 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
         n, k = int(arr.shape[0]), int(arr.shape[1])
         row_bits = max(1, (n - 1).bit_length())
         from .._device_sort_safe import device_room, device_sort
+        from ._quantile_select_gpu import SELECT_BYTES_PER_CELL, order_stats_select, select_applies
 
-        free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        col_block = fit_items(free, n * _BYTES_PER_CELL, k, slack=3.4)
-        if 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
-            col_block = max(1, 1 << (64 - 32 - row_bits))
         q = np.linspace(0.0, 100.0, n_bins + 1) / 100.0
         v = q * (n - 1)
         lo = np.floor(v).astype(np.int64)
         t = v - lo  # a quantile at the last position has t = 0, so the interpolation is the maximum itself, as numpy's
         lo = np.minimum(lo, n - 1)
         hi = np.minimum(lo + 1, n - 1)
+        ranks = np.unique(np.concatenate([lo, hi]))
+        use_select = select_applies(n, int(ranks.shape[0]), int(low_card_cap))
+        lo_at, hi_at = np.searchsorted(ranks, lo), np.searchsorted(ranks, hi)
+        free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
+        col_block = fit_items(free, n * (SELECT_BYTES_PER_CELL if use_select else _BYTES_PER_CELL), k, slack=3.4)
+        if not use_select and 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
+            col_block = max(1, 1 << (64 - 32 - row_bits))
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         full = np.empty((k, n_bins + 1), dtype=np.float64)  # Intentional float64: the edges are double, as the host builder's
         distinct = np.empty(k, dtype=np.int64)
@@ -91,20 +117,13 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
             xd = _block_rows(cp, arr, rows_in, j0, j1)  # (b, n), one contiguous row per column
             if not bool(cp.isfinite(xd).all()):
                 return None
-            bits = (xd + cp.float32(0.0)).view(cp.uint32)  # + 0.0 reads -0.0 as 0.0, as the comparisons do
-            flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
-            key = (bits ^ flip).astype(cp.uint64)
-            cols = (cp.arange(b, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
-            packed = device_sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
-            del key, cols
-            ordered = packed >> cp.uint64(row_bits)  # column | value bits: equal values share it
-            distinct[j0:j1] = cp.asnumpy((ordered[:, 1:] != ordered[:, :-1]).sum(axis=1)) + 1
-            del ordered
-            rows_lo = (packed[:, lo_d] & mask_low).astype(cp.int64)
-            rows_hi = (packed[:, hi_d] & mask_low).astype(cp.int64)
-            del packed
-            lower = cp.take_along_axis(xd, rows_lo, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
-            upper = cp.take_along_axis(xd, rows_hi, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
+            got = order_stats_select(cp, xd, ranks, int(low_card_cap)) if use_select else None
+            if got is not None:
+                vals, distinct[j0:j1] = got
+                lower = vals[:, lo_at].astype(np.float64)  # Intentional float64: numpy's interpolation is double
+                upper = vals[:, hi_at].astype(np.float64)  # Intentional float64: numpy's interpolation is double
+            else:
+                lower, upper = _sorted_order_stats(cp, device_sort, xd, n, row_bits, lo_d, hi_d, mask_low, distinct, j0, j1)
             part = _lerp_edges(lower, upper, t[None, :])
             full[j0:j1] = part
             if fused is not None:
