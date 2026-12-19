@@ -1,5 +1,5 @@
-"""The honest spec reads the float32 columns of a frame built from a row-major matrix in blocks: the finite pass over the matrix and the block copies the pooled edge search sorts give the
-spec the per-column reads gave (a column of such a frame strides the whole matrix when read on its own)."""
+"""The honest spec reads the float32 columns of a frame built from a row-major matrix in blocks: the finite pass over the matrix and the row copies each task of the pooled edge search makes
+of its columns give the spec the per-column reads gave (a column of such a frame strides the whole matrix when read on its own)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mlframe.feature_selection.filters import _adaptive_nbins, _honest_spec
+from mlframe.feature_selection.filters import _adaptive_nbins
 from mlframe.feature_selection.filters._fast_host_ops import columns_all_finite
 from mlframe.feature_selection.filters._honest_spec import build_honest_spec
 
@@ -45,18 +45,17 @@ def test_block_reads_give_the_per_column_spec(monkeypatch, jobs):
     y = (X["c0"].to_numpy() + rng.normal(size=n) > 0).astype(int)
     cols = [*X.columns, "missing"]
     monkeypatch.setattr(_adaptive_nbins, "_resolve_edge_jobs", lambda *a, **kw: jobs)
-    monkeypatch.setattr(_honest_spec, "_EDGE_BLOCK_BYTES", 5 * 4 * n)  # 16 columns per block (the floor), three blocks
     from mlframe.feature_selection.filters import _fast_host_ops
 
-    blocks, finite_passes = [], []
-    real_rows, real_finite = _fast_host_ops.rows_of_columns, _fast_host_ops.columns_all_finite
-    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", lambda columns: blocks.append(len(columns)) or real_rows(columns))
+    tasks, finite_passes = [], []
+    real_rows, real_finite = _fast_host_ops.column_run_rows, _fast_host_ops.columns_all_finite
+    monkeypatch.setattr(_fast_host_ops, "column_run_rows", lambda columns: tasks.append(len(columns)) or real_rows(columns))
     monkeypatch.setattr(_fast_host_ops, "columns_all_finite", lambda columns: finite_passes.append(len(columns)) or real_finite(columns))
     got = build_honest_spec(X, cols, y, 3)
     assert finite_passes == [k]  # one finite pass over every float32 column
-    # the pooled search copies the float32-exact columns (all but the NaN one) in blocks of 16; the serial path reads them one by one
-    assert blocks == ([16, 16, 4] if jobs > 1 else [])
-    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", real_rows)
+    # the pooled search copies the float32-exact columns (all but the NaN one) as rows, 16 per task, each task on its own thread; the serial path reads them one by one
+    assert sorted(tasks) == ([4, 16, 16] if jobs > 1 else [])
+    monkeypatch.setattr(_fast_host_ops, "column_run_rows", real_rows)
     want = build_honest_spec(Xc, cols, y, 3)
     assert got is not None and _same(got, want)
 

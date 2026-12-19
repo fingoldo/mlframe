@@ -330,6 +330,124 @@ def radix_sorted_f32(values: np.ndarray) -> np.ndarray:
     return col
 
 
+@njit(nogil=True, cache=True, inline="always")
+def _float_of_key(k):
+    """The float32 value of the order-preserving key ``k`` of :func:`_radix_sort_f32` (its inverse map)."""
+    bits = (k & np.uint32(0x7FFFFFFF)) if k & np.uint32(0x80000000) else ~k
+    return np.array([bits], dtype=np.uint32).view(np.float32)[0]
+
+
+@njit(nogil=True, cache=True)
+def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int, out: np.ndarray) -> bool:
+    """``True`` when the NaN-free float32 vector ``col`` has at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); else ``False``, with ``out`` set to its linear quantiles at the fractions
+    ``quantiles``, bit-identical to ``_quantiles_of_sorted_njit`` of the radix-sorted column widened to double.
+
+    The order statistics the quantiles read are selected, not sorted: the keys of :func:`_radix_sort_f32` (so a zero's sign at a rank is the sort's), one histogram of their top 16 bits, then only
+    the keys of the bins that hold a wanted rank are gathered and sorted (0.29 ms against 1.0 ms of the radix sort for 100000 normal values)."""
+    n = col.shape[0]
+    seen = np.empty(cap + 1, dtype=np.float32)
+    m = 0
+    for i in range(n):
+        x = col[i]
+        hit = False
+        for k in range(m):
+            if seen[k] == x:
+                hit = True
+                break
+        if not hit:
+            if m == cap:
+                m = cap + 1
+                break
+            seen[m] = x
+            m += 1
+    if m <= cap:
+        return True
+    # scratch kept small (a 256 KB histogram, a 64 KB bin map, the gathered bins): the selections run one per pool thread, and larger per-call allocations (the stored keys, an int64 start per
+    # bin) were fresh pages every call, which held 8 threads to 1.8 times one
+    u = col.view(np.uint32)
+    hist = np.zeros(65536, dtype=np.int32)
+    for i in range(n):
+        x = u[i]
+        key = ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
+        hist[key >> np.uint32(16)] += 1
+    nq = quantiles.shape[0]
+    want = np.empty(2 * nq, dtype=np.int64)
+    w = 0
+    for qi in range(nq):
+        lo = math.floor(quantiles[qi] * (n - 1))
+        if lo >= n - 1:
+            want[w] = n - 1
+            w += 1
+        else:
+            want[w] = lo
+            want[w + 1] = lo + 1
+            w += 2
+    kths = np.unique(want[:w])
+    nk = kths.shape[0]
+    kbin = np.empty(nk, dtype=np.int64)
+    kstart = np.empty(nk, dtype=np.int64)
+    bb = 0
+    acc = 0
+    for t in range(nk):
+        while acc + hist[bb] <= kths[t]:
+            acc += hist[bb]
+            bb += 1
+        kbin[t] = bb
+        kstart[t] = acc
+    slot = np.full(65536, 255, dtype=np.uint8)
+    bins = np.empty(nk, dtype=np.int64)
+    nb = 0
+    for t in range(nk):
+        if slot[kbin[t]] == 255:
+            slot[kbin[t]] = nb
+            bins[nb] = kbin[t]
+            nb += 1
+    off = np.empty(nb + 1, dtype=np.int64)
+    off[0] = 0
+    for q in range(nb):
+        off[q + 1] = off[q] + hist[bins[q]]
+    buf = np.empty(off[nb], dtype=np.uint32)
+    fill = off[:nb].copy()
+    for i in range(n):
+        x = u[i]
+        key = ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
+        q = slot[key >> np.uint32(16)]
+        if q != 255:
+            buf[fill[q]] = key
+            fill[q] += 1
+    for q in range(nb):
+        buf[off[q] : off[q + 1]].sort()
+    picked = np.empty(nk, dtype=np.uint32)
+    for t in range(nk):
+        picked[t] = buf[off[slot[kbin[t]]] + kths[t] - kstart[t]]
+    for qi in range(nq):
+        v = quantiles[qi] * (n - 1)
+        lo = math.floor(v)
+        if lo >= n - 1:
+            out[qi] = np.float64(_float_of_key(picked[np.searchsorted(kths, n - 1)]))  # Intentional float64: the interpolation runs in double, as numpy's
+        else:
+            a = np.float64(_float_of_key(picked[np.searchsorted(kths, lo)]))  # Intentional float64: operands widened exactly before the interpolation
+            b = np.float64(_float_of_key(picked[np.searchsorted(kths, lo + 1)]))  # Intentional float64: operands widened exactly before the interpolation
+            t = v - lo
+            diff = b - a
+            if t >= 0.5:
+                out[qi] = b - diff * (1.0 - t)
+            else:
+                out[qi] = a + diff * t
+    return False
+
+
+def edge_quantiles_f32(col: np.ndarray, quantiles: np.ndarray, cap: int) -> "tuple[bool, np.ndarray] | None":
+    """``(at most cap distinct values, quantiles)`` of the NaN-free float32 vector ``col`` (fractions ``quantiles``; the quantiles are unset when the first item is ``True``): what
+    ``quantiles_of_sorted`` of the radix-sorted column widened to double and the distinct count of the sorted vector give, bit for bit, without the sort (:func:`_select_quantiles_f32_njit`).
+    ``None`` for a vector that ``radix_sorted_f32`` hands to numpy's sort (shorter than ``_RADIX_SORT_MIN_SIZE``: a zero's sign at a rank could differ) or another dtype or shape."""
+    if col.dtype != np.float32 or col.ndim != 1 or col.shape[0] < _RADIX_SORT_MIN_SIZE:
+        return None
+    out = np.empty(int(quantiles.shape[0]), dtype=np.float64)  # Intentional float64: the quantile kernels work in double precision
+    low = bool(_select_quantiles_f32_njit(np.ascontiguousarray(col), np.ascontiguousarray(quantiles, dtype=np.float64), int(cap), out))  # Intentional float64: quantile fractions in double
+    return low, out
+
+
 def quantiles_of_sorted(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """Float64 quantiles (fractions in ``[0, 1]``) of a NaN-free vector already sorted ascending, as ``np.quantile`` gives them (method ``linear``)."""
     found: np.ndarray = _quantiles_of_sorted_njit(

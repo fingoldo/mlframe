@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.feature_selection.filters.discretization import quantiles_of_sorted, radix_sorted_f32
+from mlframe.feature_selection.filters.discretization._quantile_radix import edge_quantiles_f32
 
 _LOW_CARD_CAP = 32  # compute_col_edges default (kwargs 'low_card_cap')
 _FALLBACK_NBINS = 5  # collapsed_fallback_nbins default
@@ -203,18 +204,32 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
         v = np.sort(raw[:, j]).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
         return _edges_of_sorted(v)
 
+    fractions = np.linspace(0.0, 100.0, _FALLBACK_NBINS + 1) / 100.0
+
     def _edges_of_f32(col: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
-        """:func:`_edges_of` of a column that is float32 in value, given as float32."""
-        return _edges_of_sorted(radix_sorted_f32(col).astype(np.float64, copy=False))  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+        """:func:`_edges_of` of a column that is float32 in value, given as float32: the distinct-count test and the quantiles by selection (``edge_quantiles_f32``, the same numbers as from the
+        sorted column, 0.29 ms against 1.0 ms of the radix sort a column of 100000 rows), the sorted column for a short one."""
+        got = edge_quantiles_f32(col, fractions, _LOW_CARD_CAP)
+        if got is None:
+            return _edges_of_sorted(radix_sorted_f32(col).astype(np.float64, copy=False))  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+        low, full = got
+        return _no_edges() if low else _edges_of_quantiles(full)
+
+    def _no_edges() -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a low-cardinality column: none (its observed values are its codes)."""
+        return False, np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width
 
     def _edges_of_sorted(v: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
         """The edge sets of a column from its sorted values."""
         if 1 + int(np.count_nonzero(v[1:] != v[:-1])) <= _LOW_CARD_CAP:
-            return False, np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width
-        # Both edge sets are the inner values of the same quantiles of the finite sorted column; they differ only in where the duplicates are removed (``_edges_from_quantiles`` takes the distinct values of
-        # all the quantiles and drops the two ends, ``_fallback_edges`` drops the ends and takes the distinct values). The quantiles are read off the sorted vector once, with numpy's own interpolation
-        # (``quantiles_of_sorted``; ``np.percentile`` twice was two partitions of the column, 7 ms of 500000 values, the second most expensive step of the scan).
-        full = quantiles_of_sorted(v, np.linspace(0.0, 100.0, _FALLBACK_NBINS + 1) / 100.0)
+            return _no_edges()
+        # The quantiles are read off the sorted vector once, with numpy's own interpolation (``quantiles_of_sorted``; ``np.percentile`` twice was two partitions of the column, 7 ms of 500000
+        # values, the second most expensive step of the scan).
+        return _edges_of_quantiles(quantiles_of_sorted(v, fractions))
+
+    def _edges_of_quantiles(full: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a continuous column from its quantiles. Both are the inner values of the same quantiles of the finite column; they differ only in where the duplicates are removed
+        (``_edges_from_quantiles`` takes the distinct values of all the quantiles and drops the two ends, ``_fallback_edges`` drops the ends and takes the distinct values)."""
         distinct = np.unique(full)
         # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
         ranked = np.asarray(distinct[1:-1], dtype=np.float64) if distinct.size > 2 else np.empty(0, dtype=np.float64)
@@ -231,35 +246,34 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
 # on runs of frame-matrix columns; bit-identical edge sets, row- and column-major frames). 100000 rows x 1000 columns: host pool 0.59 s, device
 # alone 0.66 s, and a device share on a side thread next to the host pool slower still (share 0.3: 0.74 s, 0.5: 1.05 s): the device route's own
 # host work, the parallel column copy and the upload, takes the cores the host sort needs. The host radix path stays.
-#: Bytes of one block of float32 columns copied out of the frame for the pooled edge search (the copy of the next block is made while the pool sorts the current one).
-_EDGE_BLOCK_BYTES = 64 * 1024**2
+#: Float32 columns per task of the pooled edge search: a run of adjacent frame-matrix columns is copied as rows by the task itself (16 float32 columns are one cache line of a row).
+_EDGE_TASK_COLUMNS = 16
 
 
 def _pooled_edge_sets(pool: Any, raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]", edges_of: Any, edges_of_f32: Any) -> list:
-    """:func:`_column_edge_sets` on ``pool``. The float32 columns are copied in blocks into the rows of one contiguous array (``rows_of_columns``: the tiled transpose of the frame matrix the columns are
-    views of) and the pool sorts those rows: a column of a frame built from a row-major matrix strides the whole matrix, and the radix sort read it strided twice as slowly (2.4 ms against 0.1 ms of the
-    block copy and 1.0 ms of the sort, 100000 rows of a 1000-column matrix). The other columns are sorted from the frame as before."""
-    from ._fast_host_ops import rows_of_columns
+    """:func:`_column_edge_sets` on ``pool``. The float32 columns go in tasks of ``_EDGE_TASK_COLUMNS``: a task copies its run of adjacent columns of the frame matrix as rows on its own thread
+    (``column_run_rows``; a column of a frame built from a row-major matrix strides the whole matrix, and the radix sort read it strided twice as slowly) and searches each row. The main thread copied
+    the blocks (``rows_of_columns``, 64 MB at a time) while the pool searched the previous one, and with the search by selection the copy was most of the stage (0.26 of 0.35 s at 100000 x 1000).
+    Other columns are searched one task each, from the frame."""
+    from ._fast_host_ops import column_run_rows
 
     f32_js = [j for j in numeric_js if f32_exact[j]]
     other = [j for j in numeric_js if not f32_exact[j]]
-    done: dict = {}
+
+    def _run(chunk: "list[int]") -> list:
+        """The edge sets of the float32 columns ``chunk``."""
+        cols = [raw.column(j, np.float32) for j in chunk]
+        rows = column_run_rows(cols)
+        if rows is None:
+            return [edges_of_f32(np.ascontiguousarray(c)) for c in cols]
+        return [edges_of_f32(rows[r]) for r in range(len(chunk))]
+
+    chunks = [f32_js[b0 : b0 + _EDGE_TASK_COLUMNS] for b0 in range(0, len(f32_js), _EDGE_TASK_COLUMNS)]
+    f32_futures = [pool.submit(_run, chunk) for chunk in chunks]
     futures = {j: pool.submit(edges_of, j) for j in other}
-    n = int(raw.shape[0])
-    step = max(16, _EDGE_BLOCK_BYTES // max(1, 4 * n))
-    pending: list = []
-    for b0 in range(0, len(f32_js), step):
-        chunk = f32_js[b0 : b0 + step]
-        block = rows_of_columns([raw.column(j, np.float32) for j in chunk])
-        # the futures hold their row of ``block``; the block before the previous one is released once its rows are sorted
-        pending.append([(j, pool.submit(edges_of_f32, block[r])) for r, j in enumerate(chunk)])
-        del block
-        if len(pending) > 2:
-            for j, f in pending.pop(0):
-                done[j] = f.result()
-    for group in pending:
-        for j, f in group:
-            done[j] = f.result()
+    done: dict = {}
+    for chunk, f in zip(chunks, f32_futures):
+        done.update(zip(chunk, f.result()))
     for j, f in futures.items():
         done[j] = f.result()
     return [done[j] for j in numeric_js]
