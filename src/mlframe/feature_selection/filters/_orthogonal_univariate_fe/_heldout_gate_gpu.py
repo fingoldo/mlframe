@@ -18,7 +18,7 @@ import numpy as np
 
 from .._ktc_fallback import scaled_rows
 
-from mlframe.feature_selection.filters._device_sort_safe import sort_room
+from mlframe.feature_selection.filters._device_sort_safe import sort_room, value_sort_need_bytes
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
 
@@ -143,12 +143,12 @@ def _sorted_keys(cp: Any, xs: Any, tag: Any = None) -> Any:
     if 32 + cb + rb > 64:  # too wide to pack the column: sort the rows one by one
         keys = (mono << cp.uint64(32)) | rows[None, :]
         for j in range(k):
-            with sort_room(keys[j]):  # a short pool raises out of memory here instead of aborting inside thrust
+            with sort_room(keys[j], value_sort_need_bytes(keys[j], in_place=True)):  # a short pool raises out of memory here instead of aborting inside thrust
                 keys[j].sort()
         return keys
     flat = (cp.arange(k, dtype=cp.uint64)[:, None] << cp.uint64(32 + rb)) | (mono << cp.uint64(rb)) | rows[None, :]
     flat = flat.ravel()
-    with sort_room(flat):  # a short pool raises out of memory here instead of aborting inside thrust
+    with sort_room(flat, value_sort_need_bytes(flat, in_place=False)):  # a short pool raises out of memory here instead of aborting inside thrust
         flat = cp.sort(flat)
     out = (((flat >> cp.uint64(rb)) & cp.uint64(0xFFFFFFFF)) << cp.uint64(32)) | (flat & cp.uint64((1 << rb) - 1))
     return out.reshape(k, n)

@@ -25,7 +25,7 @@ import numpy as np
 from ._device_budget import fit_items
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
-from ._device_sort_safe import device_argsort, device_room, sort_room, device_exclusive
+from ._device_sort_safe import device_argsort, device_exclusive, device_room, sort_room, value_sort_need_bytes
 from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
@@ -140,7 +140,7 @@ def _block_counts_packed(cp, x, vflag, n: int, hi: float, lo: float) -> np.ndarr
     keys = cp.empty(total, dtype=cp.uint64)
     threads = block_size_for(pack, work_items=total)
     pack(((total + threads - 1) // threads,), (threads,), (cp.ascontiguousarray(x), vflag, np.int64(n), np.int64(total), keys))
-    with sort_room(keys):
+    with sort_room(keys, value_sort_need_bytes(keys, in_place=True)):
         keys.sort()  # in place: the unsorted keys are not needed again, so no copy of the array is made
     sorted_keys = keys
     kernel = module.get_function("tail_counts")
