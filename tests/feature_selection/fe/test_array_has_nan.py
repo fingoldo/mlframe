@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from mlframe.feature_selection.filters import _fast_host_ops as fho
+from mlframe.feature_selection.filters import _fast_host_finite as fho
 
 
 @pytest.mark.parametrize("order", ["C", "F"])

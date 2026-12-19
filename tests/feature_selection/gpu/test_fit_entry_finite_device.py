@@ -75,7 +75,7 @@ def test_small_or_mixed_frame_takes_host_route():
 def test_the_device_finite_flags_match_host_and_feed_the_honest_pass(monkeypatch, dtype):
     """``inf_and_finite_columns_device`` gives the host inf and all-finite flags; inside a fit, the fit-entry check records the finite ones and ``columns_all_finite`` over the
     same frame reads no matrix."""
-    from mlframe.feature_selection.filters import _fast_host_ops, _fit_finite_memo
+    from mlframe.feature_selection.filters import _fast_host_finite, _fast_host_ops, _fit_finite_memo
     from mlframe.feature_selection.filters._fe_frame_ops import _pandas_column_array
     from mlframe.feature_selection.filters._mrmr_validate_transform import _check_input_columns
 
@@ -102,8 +102,8 @@ def test_the_device_finite_flags_match_host_and_feed_the_honest_pass(monkeypatch
             """A rescan of the frame matrix."""
             raise AssertionError("the frame matrix was scanned again")
 
-        monkeypatch.setattr(_fast_host_ops, "_finite_columns_rowmajor_at", _boom)
-        monkeypatch.setattr(_fast_host_ops, "_finite_columns_colmajor_at", _boom)
+        monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at", _boom)
+        monkeypatch.setattr(_fast_host_finite, "_finite_columns_colmajor_at", _boom)
         arrays = [_pandas_column_array(Y, c) for c in Y.columns]
         flags = _fast_host_ops.columns_all_finite(arrays)
         assert flags.tolist() == [bool(np.isfinite(a).all()) for a in arrays]

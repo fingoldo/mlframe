@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mlframe.feature_selection.filters import _fast_host_ops, _fit_finite_memo
+from mlframe.feature_selection.filters import _fast_host_finite, _fit_finite_memo
 from mlframe.feature_selection.filters._fast_host_ops import columns_all_finite
 from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
 
@@ -45,8 +45,8 @@ def _forbid_rescans(monkeypatch) -> None:
         """A rescan of the frame matrix."""
         raise AssertionError("the frame matrix was scanned again")
 
-    monkeypatch.setattr(_fast_host_ops, "_finite_columns_rowmajor_at", _boom)
-    monkeypatch.setattr(_fast_host_ops, "_finite_columns_colmajor_at", _boom)
+    monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at", _boom)
+    monkeypatch.setattr(_fast_host_finite, "_finite_columns_colmajor_at", _boom)
 
 
 @pytest.mark.parametrize("order", ["C", "F"])
@@ -111,14 +111,14 @@ def test_recorded_columns_serve_a_subset_and_an_unrecorded_column_is_scanned(mon
     assert got.tolist() == [bool(np.isfinite(a).all()) for a in _arrays(X, pick)]
     calls = []
     for nm in ("_finite_columns_rowmajor_at", "_finite_columns_colmajor_at"):
-        orig = getattr(_fast_host_ops, nm)
+        orig = getattr(_fast_host_finite, nm)
 
         def _spy(*a, _o=orig, **k):
             """Count the scan and run it."""
             calls.append(1)
             return _o(*a, **k)
 
-        monkeypatch.setattr(_fast_host_ops, nm, _spy)
+        monkeypatch.setattr(_fast_host_finite, nm, _spy)
     more = [*pick, "c1"]
     got = columns_all_finite(_arrays(X, more))
     assert calls, "an unrecorded column must be read from the matrix"
