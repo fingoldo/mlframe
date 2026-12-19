@@ -111,9 +111,9 @@ def _finalize_fit_results(
     # Refresh the params slot with POST-fit values before storing: fit resolves some params in place (``scoring=None -> make_scorer(...)``, ``force_parallel`` thread
     # pinning on the wrapped estimator), so the entry-time params fingerprint would never match the NEXT fit's ``get_params`` and identical refits would never skip.
     # The data slots (shapes/hashes/columns) stay as computed at fit entry.
-    from ._fit_init import _current_params_signature
+    from ._fit_init import with_post_fit_params
 
-    self.signature = (*signature[:-1], _current_params_signature(self))
+    self.signature = with_post_fit_params(self, signature)
 
     # Cache resolved column list so transform() avoids per-call reconstruction.
     self._selected_cols_cache = None

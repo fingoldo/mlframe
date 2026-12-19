@@ -232,7 +232,9 @@ _MRMR_HARNESS_FIXED_KWARGS = dict(
     dcd_enable=False,
     fe_unary_preset="minimal",
     fe_binary_preset="minimal",
-    fe_max_steps=1,
+    # Off: a single FE step also runs the extra families (random Fourier features, rank-gauss), and on an 800-row signal scenario five random-feature columns of
+    # rel_0, rel_1 and the noise replaced both raws (as good out of fold, 0.866 against 0.870 linear CV R2), which read as zero recall and no downstream score.
+    fe_max_steps=0,
     verbose=0,
     n_jobs=1,
 )
@@ -240,8 +242,8 @@ _MRMR_HARNESS_FIXED_KWARGS = dict(
 
 def run_mrmr_selection(X: pd.DataFrame, y: np.ndarray, method: str, random_seed: int = 0):
     """Fit the real ``mrmr._mrmr_class.MRMR`` (not an isolated column-level binning call) with the given binning method wired in, and return the set of ORIGINAL
-    (non-engineered) column names it selected. Engineered/composite feature names from FE are excluded from the returned set (FE is held at 'minimal' + 1 step
-    precisely so it stays a minor factor, not the object under test) -- they are neither counted as a ground-truth hit nor a false positive."""
+    (non-engineered) column names it selected. Engineered/composite feature names from FE are excluded from the returned set (FE is off
+    so the binning method, not FE, is the object under test) -- they are neither counted as a ground-truth hit nor a false positive."""
     from typing import Any
 
     from mlframe.feature_selection.filters.mrmr import MRMR

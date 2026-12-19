@@ -8,7 +8,7 @@ Moved here so the parent module stays below the 1k-LOC monolith threshold; ranke
 from __future__ import annotations
 
 import threading
-from typing import cast
+from typing import Any, cast
 
 import torch
 import torch.nn.functional as F
@@ -140,7 +140,11 @@ def ranknet_pairwise_loss(scores: torch.Tensor, relevance: torch.Tensor) -> torc
     return cast(torch.Tensor, F.softplus(-score_diff_pairs).mean())
 
 
-@torch.jit.script
+# The torch 2.16 wheel the CI matrices install exposes no torch.jit.script: the kernel then runs eagerly, same result, a few microseconds slower.
+_script: Any = getattr(torch.jit, "script", None) or (lambda fn: fn)
+
+
+@_script
 def _ranknet_loss_precomputed_core(
     scores: torch.Tensor,
     i_idx: torch.Tensor,

@@ -122,9 +122,9 @@ def _prescreen(X: Any, y_codes: np.ndarray, idx: np.ndarray, names: "list[str]",
         del block
         finite = np.isfinite(sub).all(axis=1)
         fresh: dict = {}
-        for j in np.flatnonzero(~finite):
-            unjudged.add(part[todo[j]])
-            fresh[keys[todo[j]]] = (True, 0.0, 1.0)
+        for row in np.flatnonzero(~finite).tolist():
+            unjudged.add(part[todo[row]])
+            fresh[keys[todo[row]]] = (True, 0.0, 1.0)
         keep = np.flatnonzero(finite)
         if keep.size:
             v = sub if keep.size == sub.shape[0] else np.ascontiguousarray(sub[keep])
@@ -132,10 +132,10 @@ def _prescreen(X: Any, y_codes: np.ndarray, idx: np.ndarray, names: "list[str]",
             nx = np.empty(v.shape[0], dtype=np.int64)
             quantile_codes_block_auto(v, int(n_bins), codes, nx, host_kernel=quantile_codes_block)
             mi, p = marginal_mi_pvalues(codes, nx, ys)
-            for j, k in enumerate(keep):
-                name = part[todo[k]]
-                mi_by[name], p_by[name] = float(mi[j]), float(p[j])
-                fresh[keys[todo[k]]] = (False, float(mi[j]), float(p[j]))
+            for pos, row in enumerate(keep.tolist()):
+                name = part[todo[row]]
+                mi_by[name], p_by[name] = float(mi[pos]), float(p[pos])
+                fresh[keys[todo[row]]] = (False, float(mi[pos]), float(p[pos]))
         _remember_prescreen(fresh)
     return unjudged, mi_by, p_by
 

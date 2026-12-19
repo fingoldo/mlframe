@@ -338,3 +338,16 @@ def test_rfecv_identical_refit_still_skips():
     rfecv.fit(X, y)  # bit-identical inputs + unchanged params
     assert CountingLR.n_fits == 0, "RFECV identity skip regressed: identical refit re-ran estimator fits"
     assert _selected_names(rfecv, X) == names_1
+
+
+def test_rfecv_post_fit_params_refresh_keeps_the_extras_slot():
+    """Regression: the post-fit refresh replaced the LAST slot of the signature, which is the sample-weight/groups/timestamps extras since they were appended, so the
+    stored signature kept the entry-time params, lost the extras, and an identical refit never skipped. Only the params slot may change."""
+    from mlframe.feature_selection.wrappers.rfecv._fit_init import _PARAMS_SLOT, _current_params_signature, with_post_fit_params
+
+    rfecv = _new_rfecv()
+    entry = ("shape_x", "shape_y", ("x1",), "y_hash", "x_hash", ("stale_params",), ("w", "g", "t"))
+    refreshed = with_post_fit_params(rfecv, entry)
+    assert refreshed[:_PARAMS_SLOT] == entry[:_PARAMS_SLOT]
+    assert refreshed[_PARAMS_SLOT] == _current_params_signature(rfecv)
+    assert refreshed[_PARAMS_SLOT + 1 :] == (("w", "g", "t"),)

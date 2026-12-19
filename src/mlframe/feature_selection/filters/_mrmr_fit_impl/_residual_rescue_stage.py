@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
-from typing import Any
+from typing import Any, Optional
 
 from time import perf_counter
 
@@ -35,7 +35,28 @@ def _raw_sources(name: str, raw_cols: "frozenset[str]") -> "frozenset[str]":
     engineered operands that no longer exist as recipes, so the name is the one reliable record of the sources."""
     if name in raw_cols:
         return frozenset({name})
+    rff = _rff_sources(name, raw_cols)
+    if rff:
+        return rff
     return frozenset(tok for tok in _TOKEN_SPLIT.split(name) if tok in raw_cols)
+
+
+def _rff_sources(name: str, raw_cols: "frozenset[str]") -> "frozenset[str]":
+    """The sources of a random-Fourier column ``rff__<c1>_<c2>..._<ck>__<idx>``: the block joins the column names with ``_``, which the names themselves may hold
+    (``rff__rel_0_rel_1__3``), so the block is split back into raw names by the first segmentation that uses only raw columns. Empty for any other name."""
+    if not name.startswith("rff__") or name.count("__") < 2:
+        return frozenset()
+    parts = name[len("rff__") : name.rindex("__")].split("_")
+    # ends[i]: a list of raw names covering parts[:i], or None when no segmentation exists
+    ends: "list[Optional[list[str]]]" = [[]] + [None] * len(parts)
+    for i in range(1, len(parts) + 1):
+        for j in range(i):
+            head = ends[j]
+            if head is not None and "_".join(parts[j:i]) in raw_cols:
+                ends[i] = [*head, "_".join(parts[j:i])]
+                break
+    found = ends[len(parts)]
+    return frozenset(found) if found else frozenset()
 
 
 def _is_refinement(sources: "frozenset[str]", design_sources: "list[frozenset[str]]") -> bool:

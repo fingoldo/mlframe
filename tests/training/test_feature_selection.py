@@ -77,8 +77,9 @@ class TestMRMRFeatureSelection:
         n_selected = int(support.sum()) if support.dtype == bool else int(support.size)
         assert n_selected >= 1
         X_transformed = selector.transform(X)
-        assert X_transformed.shape == (X.shape[0], n_selected)
-        assert X_transformed.shape[1] <= X.shape[1]
+        # transform() emits the selected raw columns followed by the engineered features (get_feature_names_out documents that order), so the width is the
+        # number of output names, not the raw support size
+        assert X_transformed.shape == (X.shape[0], len(selector.get_feature_names_out()))
 
     def test_mrmr_with_classification(self, sample_classification_data):
         """Test MRMR on classification data."""

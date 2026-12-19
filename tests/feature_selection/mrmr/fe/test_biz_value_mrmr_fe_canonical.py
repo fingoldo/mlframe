@@ -439,8 +439,8 @@ def test_user_case_rejects_spurious_cross_signal_feature():
     # b-only legs) or the log(c)*sin(d) product (a mul of a c-only and d-only leg). A spurious artefact instead pulls one operand from EACH group into a single binary
     # node (a&c, a&d, b&c, b&d) -- the two groups are entangled with no term preserved.
     def _bare(s):
-        """Helper that bare."""
-        return set(_re.findall(r"(?<![A-Za-z_])([a-e])(?![A-Za-z_])", s))
+        """Bare a-e variables of ``s``; ``__`` separates a family prefix from its source (``rankgauss__c`` reads ``c``), as in ``_bare_vars``."""
+        return _bare_vars(s)
 
     def _top_args(inner):
         # Split a binary call's argument list ``"<arg1>,<arg2>"`` at the TOP-LEVEL comma (depth 0), ignoring commas nested inside the args' own parens.

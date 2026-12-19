@@ -81,6 +81,28 @@ def _as_working_float(vals: np.ndarray) -> np.ndarray:
     return vals
 
 
+def _call_registry_unary(func: Any, vals: np.ndarray) -> np.ndarray:
+    """Call a registry unary; when its compiled dispatcher raises, run the plain Python function it wraps (``py_func``) instead.
+
+    A numba on-disk cache entry can load broken: ``rint`` on a read-only column raised ``NRT_adapt_ndarray_to_python: 'descr' is NULL`` in every process once
+    ``cbrt`` or ``neg`` had been called first, while the same calls compiled into a fresh cache worked. The replay check then dropped every recipe using
+    ``rint`` as not replayable, and a fit kept only random Fourier features. The Python function computes the same values with numpy.
+    """
+    try:
+        return cast(np.ndarray, func(vals))
+    except Exception as exc:
+        py_func = getattr(func, "py_func", None)
+        if py_func is None:
+            raise
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(
+            logger, "recipe_unary_binary.compiled_unary_failed", logging.WARNING, "compiled unary %s raised (%s: %s); its Python function runs instead",
+            getattr(py_func, "__qualname__", py_func), type(exc).__name__, exc,
+        )
+        return cast(np.ndarray, py_func(vals))
+
+
 def _apply_unary_side(recipe: EngineeredRecipe, side: str, uname: str, vals: Any, unary_funcs: "dict[str, Callable]") -> Any:
     """Apply the ``uname`` unary to one operand side, dispatching between the closed-form pseudo-unaries
     (``gate_med``, ``poly_<coef>``, ``prewarp``), the frozen-anchor ``log`` replay, and the plain preset registry lookup."""
@@ -117,7 +139,7 @@ def _apply_unary_side(recipe: EngineeredRecipe, side: str, uname: str, vals: Any
         if uname == "log" and _skey in recipe.extra:
             _shift = float(recipe.extra[_skey])
             return np.log(np.asarray(vals, dtype=np.float64) + _shift) if _shift != 0.0 else np.log(np.asarray(vals, dtype=np.float64))  # Intentional float64: fit-side selection gates are calibrated on float64 fits (kept off the crit dtype)
-        return unary_funcs[uname](vals)
+        return _call_registry_unary(unary_funcs[uname], vals)
     # Reconstruct the pre-warp spec from the flat ``extra`` fields and replay it closed-form (no y) so the warped operand is bit-identical to fit.
     import orjson as _orjson
     from ..hermite_fe import apply_operand_prewarp

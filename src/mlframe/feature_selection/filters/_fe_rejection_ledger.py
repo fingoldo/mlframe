@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging as _logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -175,8 +175,16 @@ def drain_pair_records(mrmr_self: Any, records: Any, step: int) -> None:
             )
 
 
-def record_raw_redundancy_drop(mrmr_self: Any, name: str, cmi: float, floor: float, excess: float, marginal_excess: float) -> None:
-    """Ledger row for a raw operand the redundancy sweep dropped: ``observed`` is its debiased conditional excess, ``threshold`` the share of its own marginal excess it had to retain."""
+def record_raw_redundancy_drop(
+    mrmr_self: Any, name: str, cmi: float, floor: float, excess: float, marginal_excess: float, subsumers: "Optional[list[str]]" = None
+) -> None:
+    """Ledger row for a raw operand the redundancy sweep dropped: ``observed`` is its debiased conditional excess, ``threshold`` the share of its own marginal excess it had to retain.
+
+    ``subsumers`` (the engineered children the verdict rests on) are kept in ``_raw_redundancy_subsumers_``: when a later pass removes all of them, the verdict no longer holds."""
+    if subsumers:
+        held = dict(getattr(mrmr_self, "_raw_redundancy_subsumers_", None) or {})
+        held[str(name)] = [str(s) for s in subsumers]
+        mrmr_self._raw_redundancy_subsumers_ = held
     record_fe_rejection(
         mrmr_self, gate="raw_redundancy_drop", candidate=name, operator="raw", observed=excess, threshold=marginal_excess,
         reason=f"conditional MI {cmi:.5f} against permutation floor {floor:.5f}: subsumed by a surviving engineered child",

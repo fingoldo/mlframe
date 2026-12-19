@@ -89,19 +89,27 @@ def _conditioning_codes(nm: str, srcs, raw: dict, X, src_bins, cache: dict) -> l
     On ``y = sign(x1**2 - 1)`` ten of sixteen aggregates of pure-noise columns over ``qbin(x1)`` cleared the null that way (CMI 0.07-0.09 against ceilings near
     0.07); one of them displaced ``x1__He2`` and the held-out AUC of a linear model fell from 0.99 to 0.54."""
     codes = [src_bins(c) for c in srcs]
-    r = raw.get(nm) or {}
-    gcol, edges = r.get("group_col"), r.get("edges")
-    if gcol is not None and edges is not None and gcol in X.columns:
-        key = (gcol, len(edges), float(np.sum(edges)) if len(edges) else 0.0)
-        own = cache.get(key)
-        if own is None:
-            from ._binned_numeric_agg_fe import searchsorted_right
-
-            # Intentional float64: the group column is binned against the recipe's float64 edges, as the replay does
-            own = np.asarray(searchsorted_right(np.asarray(edges, dtype=np.float64), np.asarray(X[gcol].to_numpy(), dtype=np.float64)), dtype=np.int64)
-            cache[key] = own
+    own = _own_cells(nm, raw, X, cache)
+    if own is not None:
         codes.append(own)
     return codes
+
+
+def _own_cells(nm: str, raw: dict, X, cache: dict) -> "np.ndarray | None":
+    """The cell of the group column each row falls in under the candidate's OWN edges (the recipe's), or ``None`` without edges."""
+    r = raw.get(nm) or {}
+    gcol, edges = r.get("group_col"), r.get("edges")
+    if gcol is None or edges is None or gcol not in X.columns:
+        return None
+    key = (gcol, len(edges), float(np.sum(edges)) if len(edges) else 0.0)
+    own = cache.get(key)
+    if own is None:
+        from ._binned_numeric_agg_fe import searchsorted_right
+
+        # Intentional float64: the group column is binned against the recipe's float64 edges, as the replay does
+        own = np.asarray(searchsorted_right(np.asarray(edges, dtype=np.float64), np.asarray(X[gcol].to_numpy(), dtype=np.float64)), dtype=np.int64)
+        cache[key] = own
+    return own
 
 
 def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
@@ -236,13 +244,18 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
             pass
 
 
-def _pair_usability_tasks(cands, rejected, by_pair, nbins_base, src_bins):
-    """Yield ``(names, source columns, host codes, cell ids, pair key)`` of each (group, agg) pair, building the pair's device codes when it is asked for."""
+def _pair_usability_tasks(cands, rejected, by_pair, nbins_base, src_bins, raw=None, X=None):
+    """Yield ``(names, source columns, host codes, cell ids, pair key)`` of each (group, agg) pair, building the pair's device codes when it is asked for.
+
+    The cell ids are the candidates' own cells of the group column (the recipe's edges) when known: the replayed column is constant on those, so its gain and
+    the null of permuted cells are taken over them, not over the gate's finer quantile bins of the group."""
+    own_cache: dict = {}
     for (group_col, agg_col), names in by_pair.items():
         # the codes stay where ``cands`` built them (the test reads only its subsampled rows, so a device array is indexed there); copying every full column to the host
         # here held 80 MB per column of every pair in flight at 10 million rows
         codes = {nm: cands.codes(nm, nbins_base) for nm in names}
-        yield names, rejected[names[0]][0], codes, src_bins(group_col), f"{group_col}|{agg_col}"
+        own = _own_cells(names[0], raw, X, own_cache) if raw is not None and X is not None else None
+        yield names, rejected[names[0]][0], codes, own if own is not None else src_bins(group_col), f"{group_col}|{agg_col}"
 
 
 def _keep_linearly_usable(cands, raw, X, _src_bins, nbins_base, y_cls, rejected, kept_cols) -> None:
@@ -279,7 +292,7 @@ def _keep_linearly_usable(cands, raw, X, _src_bins, nbins_base, y_cls, rejected,
     from ._binned_agg_linear_usability_batch_gpu import observed_gains_batches
 
     # lazy: the device codes of a chunk of pairs are built and their states computed in one device pass while the pool tests the previous chunk's pairs
-    tasks = observed_gains_batches(X, _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins), y_cls)
+    tasks = observed_gains_batches(X, _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins, raw, X), y_cls)
     jobs = _resolve_edge_jobs(None, len(by_pair))
     if jobs > 1 and len(by_pair) > 3:
         with ThreadPoolExecutor(max_workers=jobs) as pool:

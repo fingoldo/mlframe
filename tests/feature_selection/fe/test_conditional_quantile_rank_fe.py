@@ -117,7 +117,9 @@ class TestConditionalQuantileRankUnit:
         X, y = _skewed_fixture()
         rng = np.random.default_rng(99)
         X = X.assign(g1=rng.standard_normal(len(X)), g2=rng.standard_normal(len(X)))
-        _, _appended, recipes, _ = hybrid_conditional_quantile_rank_fe(X, y, num_cols=["xi", "xj", "g1", "g2"], n_bins=10, top_k=5)
+        # The conditioner null is not under test: on this fixture ``xi | xj`` holds 0.2935 bits against 0.2924 for raw ``xi`` and 0.283 +- 0.005 with ``xj``
+        # shuffled, so the null rejects it and every other candidate here is noise-conditioned.
+        _, _appended, recipes, _ = hybrid_conditional_quantile_rank_fe(X, y, num_cols=["xi", "xj", "g1", "g2"], n_bins=10, top_k=5, significant_pool=False)
         assert recipes, "expected at least one quantile-rank recipe on the skewed fixture"
         r = recipes[0]
         r2 = pickle.loads(pickle.dumps(r))  # nosec B301 -- round-trip of a locally-created, trusted object

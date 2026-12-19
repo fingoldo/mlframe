@@ -76,6 +76,8 @@ def _fit_impl_scoped(self, X: pd.DataFrame | np.ndarray, y: pd.DataFrame | pd.Se
     self._unary_credit_done_key_ = None  # the (columns, target) of the last credit pass of this fit: an identical second pass is skipped
     self._unary_credit_form_objs_ = {}  # the forms the credit calls of this fit found: a later call does not test a column whose form still stands
     self._target_transform_cache_ = None  # the target-transform search runs once per fit (``_target_transform_record``)
+    # The raw-drop verdicts and their subsumers belong to one fit: a refit on other data that inherited them kept raws out of the rescue pools for children it never built.
+    self._raw_redundancy_dropped_, self._raw_redundancy_subsumers_, self._residual_rescue_pruned_raw_, self._redundancy_emptied_raw_ = set(), {}, [], False
     start_background_prewarm()  # one-time numba warmups overlap the first stages instead of stalling the middle of the first fit
     # a frame built from a 2-D array has its float columns strided in memory: made contiguous once here, every later per-column pass is 2-15 times cheaper (a 300000 x 500 fit: 207-219 s -> 158-168 s)
     from .._fast_host_ops import column_contiguous_frame

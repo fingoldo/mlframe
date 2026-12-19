@@ -260,8 +260,22 @@ def _compute_fit_signature(self: Any, X: Any, y: Any, groups: Any = None, timest
         _hash_optional_vector(groups),
         _hash_optional_vector(timestamps),
     )
-    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self), _extras)
+    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self), _extras)  # the params slot is _PARAMS_SLOT: with_post_fit_params rewrites it
     return signature
+
+
+#: Index of the selector-params entry in the fit signature tuple (see ``_compute_fit_signature``).
+_PARAMS_SLOT = 5
+
+
+def with_post_fit_params(self: Any, signature: tuple) -> tuple:
+    """``signature`` with its params slot re-read after the fit; every other slot (shapes, hashes, columns, the weight/group/time extras) is kept.
+
+    Fit resolves some params in place (``scoring=None -> make_scorer(...)``), so the entry-time params would never match the next fit's. The store sites replaced
+    the LAST slot, which became the extras tuple once it was appended: the stored signature then carried the entry-time params and lost the extras, never equalled
+    the next fit's, and an identical refit re-ran every estimator fit.
+    """
+    return (*signature[:_PARAMS_SLOT], _current_params_signature(self), *signature[_PARAMS_SLOT + 1 :])
 
 
 def _validate_fit_sample_weight(self, X, y):

@@ -395,6 +395,7 @@ def quantile_codes_columns(cols: Sequence[np.ndarray], bins: Any) -> list:
                 missing.append(j)
                 continue
             for o, h, b in zip(outs, hits, bin_list):
+                assert h is not None
                 o[j] = h
                 _CODES_MEMO.move_to_end((key, b))
     if not missing:

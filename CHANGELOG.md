@@ -137,11 +137,20 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR brings back a raw column dropped as covered by engineered columns when a later stage removes all of those columns.
+- MRMR no longer carries raw-drop decisions from one `fit` into the next on the same instance.
+- MRMR keeps raw columns on small samples where the final subsumption pass cannot check their held-out linear value.
+- Binned aggregates of pure-noise columns are kept less often: the linear-usability check now scores the replayed per-cell column as well.
+- MRMR no longer picks a high-cardinality noise column as the stand-in when every engineered candidate is rejected.
+- MRMR no longer keeps correlated copies of signal columns, or several transformed forms of one copy, beside the signal columns' own forms.
 - MRMR pair FE: out-of-fold target-encoded columns (ordinal patterns, k-fold target encoding) are no longer composite operands, so a composite admitted on out-of-fold values cannot serve a different full-data replay.
 - MRMR binned-aggregate FE: the redundancy gate also conditions on the column's own cells of its group column, so an aggregate of a noise column no longer passes as a relabelling of the group's bins and displaces the real basis feature.
 - MRMR: an unseeded fit draws its permutation-null shuffles from a fixed base seed on the host path too, as the device paths already did, so the null floors no longer change from run to run.
 - MRMR cross-basis triplets need every leg to add information beyond the other two, so a noise column riding on a signal pair no longer reaches the output.
 - MRMR ordinal-pattern, conditional-residual and conditional-quantile-rank features no longer take a pure-noise column as reference, so `emit_both` no longer puts that noise column into the output.
+- RFECV skips an identical refit again: the stored fit signature kept its sample-weight, group and timestamp slot instead of overwriting it with the params.
+- Recipe replay runs a registry unary's Python function when its compiled form raises, so a broken numba cache entry no longer drops every recipe using it.
+- MRMR conditional-residual and conditional-quantile-rank features keep a conditioner that says nothing about the target alone (`income` given `age`); it enters the pool through its joint gain with a significant column.
 - MRMR no longer gains fitted attributes it never computed (such as `multioutput_supports_` under `multioutput_strategy=None`) when its FE stages run concurrently.
 - MRMR with `verbose` no longer raises `KeyError` at the end of a fit whose screen made a DCD swap.
 - MRMR on a frame with integer column labels (`pd.DataFrame(ndarray)`) kept only one raw feature; it now keeps every selected column.
