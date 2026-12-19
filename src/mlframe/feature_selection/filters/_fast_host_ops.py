@@ -923,29 +923,61 @@ def _finite_columns_rowmajor_at(base: np.ndarray, idx: np.ndarray, out: np.ndarr
                     out[j] = False
 
 
+def _column_in_fmatrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
+    """``(matrix, column index)`` when the contiguous 1-D ``c`` is a column of an F-contiguous ``(n, K)`` matrix (the frame of a pandas that copies the array it is built from keeps its block so: every
+    column contiguous), else ``None``."""
+    base = c.base
+    if not (isinstance(base, np.ndarray) and base.ndim == 2 and base.flags.f_contiguous and c.ndim == 1 and base.shape[0] == c.shape[0] and base.dtype == c.dtype and c.flags.c_contiguous):
+        return None
+    off = c.__array_interface__["data"][0] - base.__array_interface__["data"][0]
+    step = base.dtype.itemsize * int(base.shape[0])
+    if off < 0 or step == 0 or off % step or off // step >= base.shape[1]:
+        return None
+    return base, off // step
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _finite_columns_colmajor_at(base: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[j]``: every row of column ``idx[j]`` of the column-major ``base`` is finite (the picked columns in parallel, each read down its contiguous memory until its first non-finite value)."""
+    n = base.shape[0]
+    for j in prange(idx.shape[0]):
+        c = idx[j]
+        ok = True
+        for i in range(n):
+            if not np.isfinite(base[i, c]):
+                ok = False
+                break
+        out[j] = ok
+
+
 def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
     """``[np.isfinite(c).all() for c in columns]`` of 1-D arrays. Float columns that are views of one C-contiguous ``(n, K)`` frame matrix are checked by one row-major pass over it: a column read on its
-    own strides ``K * itemsize`` bytes per value, a cache line (and at 10000 columns a page) per element."""
+    own strides ``K * itemsize`` bytes per value, a cache line (and at 10000 columns a page) per element. Columns of one F-contiguous matrix are checked in parallel, each down its own memory (one
+    after another on the calling thread they were 0.12 s for 1000 columns of 100000 rows)."""
     k = len(columns)
     out = np.empty(k, dtype=np.bool_)
     groups: dict = {}
     for j, c in enumerate(columns):
         a = np.asarray(c)
-        w = _column_in_matrix(a) if a.ndim == 1 and a.dtype.kind == "f" else None
+        w, major = None, "C"
+        if a.ndim == 1 and a.dtype.kind == "f":
+            w = _column_in_matrix(a)
+            if w is None:
+                w, major = _column_in_fmatrix(a), "F"
         if w is None:
             out[j] = finite_any_all(a)[1] if a.size else True
         else:
-            g = groups.setdefault(id(w[0]), (w[0], [], []))
-            g[1].append(j)
-            g[2].append(w[1])
-    for base, js, idx in groups.values():
+            g = groups.setdefault((id(w[0]), major), (w[0], major, [], []))
+            g[2].append(j)
+            g[3].append(w[1])
+    for base, major, js, idx in groups.values():
         if len(js) < 8:
             for j, i in zip(js, idx):
                 out[j] = finite_any_all(base[:, i])[1]
             continue
         res = np.empty(len(js), dtype=np.bool_)
         with parallel_kernel_entry():
-            _finite_columns_rowmajor_at(base, np.asarray(idx, dtype=np.int64), res)
+            (_finite_columns_rowmajor_at if major == "C" else _finite_columns_colmajor_at)(base, np.asarray(idx, dtype=np.int64), res)
         out[np.asarray(js, dtype=np.int64)] = res
     return out
 
@@ -978,3 +1010,77 @@ def put_columns(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
             _put_columns_njit(dst, cols, src)
         return
     dst[:, cols] = src
+
+
+#: Elements per task of :func:`_flat_has_nan_njit`.
+_NAN_SCAN_CHUNK = 1 << 18
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _flat_has_nan_njit(v):
+    """Whether the 1-D float array ``v`` holds a NaN: chunks of ``_NAN_SCAN_CHUNK`` on all cores, each stopping at its first NaN."""
+    m = v.shape[0]
+    chunks = (m + _NAN_SCAN_CHUNK - 1) // _NAN_SCAN_CHUNK
+    hit = np.zeros(chunks, dtype=np.bool_)
+    for c in prange(chunks):
+        lo = c * _NAN_SCAN_CHUNK
+        hi = min(m, lo + _NAN_SCAN_CHUNK)
+        for i in range(lo, hi):
+            x = v[i]
+            if x != x:
+                hit[c] = True
+                break
+    for c in range(chunks):
+        if hit[c]:
+            return True
+    return False
+
+
+def array_has_nan(arr: np.ndarray, tile_rows: int = 65536) -> bool:
+    """Whether the float array ``arr`` holds a NaN, with no temporary of its size. A C- or F-contiguous float32 / double-precision array of at least ``_NAN_SCAN_CHUNK`` elements is read as its flat memory on
+    all cores (a 100000 x 167 float32 block of a column-major code matrix: 10 ms for ``np.isnan`` of strided row tiles); another is read by ``np.isnan`` in row tiles. A non-float array has none."""
+    if arr.dtype.kind != "f" or arr.size == 0:
+        return False
+    if arr.dtype in (np.float32, np.float64) and arr.size >= _NAN_SCAN_CHUNK and (arr.flags.c_contiguous or arr.flags.f_contiguous):  # Intentional float64: the two float widths the flat scan reads
+        flat = arr.reshape(-1, order="C" if arr.flags.c_contiguous else "F")  # the memory in its own order: a view, no copy
+        with parallel_kernel_entry():
+            return bool(_flat_has_nan_njit(flat))
+    for r0 in range(0, int(arr.shape[0]), tile_rows):
+        if np.isnan(arr[r0 : r0 + tile_rows]).any():
+            return True
+    return False
+
+
+@njit(cache=True, nogil=True)
+def _column_rows_serial_njit(base, idx, out):
+    """``out[j, i] = base[i, idx[j]]`` on the calling thread: the columns ``idx`` of the C-contiguous ``base`` as rows, in row tiles, each row of ``base`` read once across the picked columns (16
+    near float32 columns share one or two cache lines a row). For tasks that already run on a pool, where the parallel transpose would serialise them on the parallel-kernel lock."""
+    n = base.shape[0]
+    w = out.shape[0]
+    for r0 in range(0, n, _ROW_INNER_TILE):
+        r1 = min(n, r0 + _ROW_INNER_TILE)
+        for j in range(w):
+            c = idx[j]
+            for i in range(r0, r1):
+                out[j, i] = base[i, c]
+
+
+def column_run_rows(columns: "list[np.ndarray]") -> "np.ndarray | None":
+    """The 1-D ``columns`` as the rows of one C-contiguous array, copied on the calling thread by :func:`_column_rows_serial_njit` when they are all columns of one C-contiguous matrix; ``None``
+    otherwise."""
+    if not columns:
+        return None
+    first = _column_in_matrix(columns[0])
+    if first is None:
+        return None
+    base = first[0]
+    idx = np.empty(len(columns), dtype=np.int64)
+    idx[0] = first[1]
+    for t, c in enumerate(columns[1:], 1):
+        got = _column_in_matrix(c)
+        if got is None or got[0] is not base:
+            return None
+        idx[t] = got[1]
+    out = np.empty((len(columns), int(base.shape[0])), dtype=base.dtype)
+    _column_rows_serial_njit(base, idx, out)
+    return out

@@ -299,13 +299,10 @@ def _assign_nan_bin_codes(
 
 
 def _array_has_nan(arr: np.ndarray, tile_rows: int = 65536) -> bool:
-    """Whether the float array ``arr`` holds a NaN, read in row tiles (no temporary of the array's size); a non-float array has none."""
-    if arr.dtype.kind != "f" or arr.size == 0:
-        return False
-    for r0 in range(0, int(arr.shape[0]), tile_rows):
-        if np.isnan(arr[r0 : r0 + tile_rows]).any():
-            return True
-    return False
+    """Whether the float array ``arr`` holds a NaN, with no temporary of the array's size (:func:`array_has_nan`); a non-float array has none."""
+    from .._fast_host_ops import array_has_nan
+
+    return array_has_nan(arr, tile_rows)
 
 
 def _narrow_code_dtype(dtype: type, max_bins: int) -> type:
