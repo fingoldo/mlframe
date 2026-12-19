@@ -642,6 +642,8 @@ def _strip_pseudo_remix_aggregate_members(self, _ca_final_excl, _cm_final):
 def _collect_engineered_operands(_eb_recipes, _eb_raw_names, _eb_cols_idx, _eb_sel_set):
     """Raw operands of the selected engineered features, and for each operand the columns of those features that contain it."""
     from mlframe.feature_selection.filters._confirm_predictor_engineered import _PARENT_TOKEN_SPLIT as _EB_TOK_SPLIT
+    from ._finalise import raw_operands_of_token
+
     _eb_operands: list[str] = []
     _eb_owners: dict[str, list[int]] = {}  # operand -> columns (in ``data``) of the selected engineered features that contain it
     for _enm, _erec in _eb_recipes.items():
@@ -650,10 +652,10 @@ def _collect_engineered_operands(_eb_recipes, _eb_raw_names, _eb_cols_idx, _eb_s
         if _eb_cols_idx[_enm] not in _eb_sel_set:
             continue  # only SELECTED engineered features
         _src = getattr(_erec, "src_names", None)
-        _eb_toks = list(_src) if _src else [t for t in _EB_TOK_SPLIT.split(str(_enm)) if t]
-        for _t in _eb_toks:
-            _base = _t if _t in _eb_raw_names else (_t.split("__", 1)[0] if "__" in _t else None)
-            if _base is not None and _base in _eb_raw_names:
+        # a source name may itself be engineered (``(a__add__b)``): its raw operands come from its tokens, as for the recipe name
+        _eb_toks = [t for _s in (list(_src) if _src else [str(_enm)]) for t in ([str(_s)] if str(_s) in _eb_raw_names else _EB_TOK_SPLIT.split(str(_s))) if t]
+        for _base in [b for _t in _eb_toks for b in raw_operands_of_token(_t, _eb_raw_names)]:
+            if _base in _eb_raw_names:
                 if _base not in _eb_operands:
                     _eb_operands.append(_base)
                 _eb_owners.setdefault(_base, [])
