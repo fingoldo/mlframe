@@ -145,7 +145,8 @@ def _bycol_null_block(args: Any, nan_cont: np.ndarray):
         on_device = honest_null_columns_device(*full_args)
         if on_device is not None:
             return on_device
-    return honest_null_columns_bycol(*args, nan_cont, os.environ.get("MLFRAME_HONEST_ROOT_PRECHECK", "1") != "0")
+    with parallel_kernel_entry():  # prange kernels, reached from the column-block pool
+        return honest_null_columns_bycol(*args, nan_cont, os.environ.get("MLFRAME_HONEST_ROOT_PRECHECK", "1") != "0")
 
 
 _PERM_LABELS_BLOCK_BYTES = 256 * 1024 * 1024  # one block of permuted labels when the whole draw is too large to keep

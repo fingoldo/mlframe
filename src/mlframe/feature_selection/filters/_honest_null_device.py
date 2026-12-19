@@ -728,26 +728,28 @@ def honest_null_columns_device(
 
     def host_prep() -> None:
         """The host side of the MI pass (fallback codes, label bitsets, column bitset groups, class counts), run while the device scans for the acceptance when there are continuous columns."""
-        _t = perf_counter()
-        codes, nx, kx = _fallback_codes_tiled(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont)
-        prep_box["codes"], prep_box["nx"], prep_box["kx"] = codes, nx, kx
-        if int(nx.max()) > MAX_BINS:
-            return
-        # the permuted codes keep their own narrow integer type (int8 for a binary target): widening them to int64 made an 8x copy of the (permutations, rows) matrix
-        ys = y_codes_perm if (eval_rows.shape[0] == y_codes_perm.shape[1] and bool(np.array_equal(eval_rows, np.arange(eval_rows.shape[0])))) else _labels_at_rows(np.ascontiguousarray(y_codes_perm), np.ascontiguousarray(eval_rows, dtype=np.int64))
-        ny = int(ys.max()) + 1
-        prep_box["ys"], prep_box["ny"] = ys, ny
-        if ny > MAX_CLASSES:
-            return
-        words = (m + 63) // 64
-        prep_box["cls"] = label_bitsets_batch(ys, ny, words)
-        prep_box["prep"] = bitset_groups(np.ascontiguousarray(codes), nx)
-        if ys is y_codes_perm:
-            # every row of the full permuted-label matrix is a permutation of the same labels: one class-count vector serves all (256 serial bincounts of 2000000 labels were 2.4 s of a 14 s call)
-            prep_box["counts_b"] = np.broadcast_to(np.bincount(ys[0], minlength=ny), (n_perm, ny))
-        else:
-            prep_box["counts_b"] = _class_counts_rows(ys, ny)  # one parallel pass; a bincount per permutation was 0.23 s for 999 permutations of 30000 rows
-        record_fe_family_wall("stage:honest_host_prep", perf_counter() - _t)
+        # prange kernels, run beside the device scan and, with two column blocks in flight, beside the other block's host side
+        with parallel_kernel_entry():
+            _t = perf_counter()
+            codes, nx, kx = _fallback_codes_tiled(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont)
+            prep_box["codes"], prep_box["nx"], prep_box["kx"] = codes, nx, kx
+            if int(nx.max()) > MAX_BINS:
+                return
+            # the permuted codes keep their own narrow integer type (int8 for a binary target): widening them to int64 made an 8x copy of the (permutations, rows) matrix
+            ys = y_codes_perm if (eval_rows.shape[0] == y_codes_perm.shape[1] and bool(np.array_equal(eval_rows, np.arange(eval_rows.shape[0])))) else _labels_at_rows(np.ascontiguousarray(y_codes_perm), np.ascontiguousarray(eval_rows, dtype=np.int64))
+            ny = int(ys.max()) + 1
+            prep_box["ys"], prep_box["ny"] = ys, ny
+            if ny > MAX_CLASSES:
+                return
+            words = (m + 63) // 64
+            prep_box["cls"] = label_bitsets_batch(ys, ny, words)
+            prep_box["prep"] = bitset_groups(np.ascontiguousarray(codes), nx)
+            if ys is y_codes_perm:
+                # every row of the full permuted-label matrix is a permutation of the same labels: one class-count vector serves all (256 serial bincounts of 2000000 labels were 2.4 s of a 14 s call)
+                prep_box["counts_b"] = np.broadcast_to(np.bincount(ys[0], minlength=ny), (n_perm, ny))
+            else:
+                prep_box["counts_b"] = _class_counts_rows(ys, ny)  # one parallel pass; a bincount per permutation was 0.23 s for 999 permutations of 30000 rows
+            record_fe_family_wall("stage:honest_host_prep", perf_counter() - _t)
 
     order = np.zeros((0, n), dtype=np.int32)
     tie = np.zeros((0, n), dtype=np.uint8)
@@ -791,31 +793,32 @@ def honest_null_columns_device(
 
             group_j, group_ptr, group_b = _pair_groups(items_b, items_j)
             order = host_order_rows(cp, order, col_slot[group_j])  # the redo reads only the accepted columns' rows of a device order
-            _redo_accepted_by_column(
-                raw_cont,
-                order,
-                y_raw_perm,
-                y_codes_perm,
-                group_j,
-                group_ptr,
-                group_b,
-                col_slot,
-                n_classes_total,
-                min_split_size,
-                max_depth,
-                alpha,
-                n_permutations,
-                seed,
-                analytic_min_n,
-                analytic_min_cell,
-                q_fallback,
-                q_fallback_len,
-                q_refine,
-                q_refine_len,
-                eval_rows,
-                plain,
-                corrected,
-                nan_cont,
-                log_table(n),
-            )
+            with parallel_kernel_entry():  # a prange kernel, reached from the column-block pool
+                _redo_accepted_by_column(
+                    raw_cont,
+                    order,
+                    y_raw_perm,
+                    y_codes_perm,
+                    group_j,
+                    group_ptr,
+                    group_b,
+                    col_slot,
+                    n_classes_total,
+                    min_split_size,
+                    max_depth,
+                    alpha,
+                    n_permutations,
+                    seed,
+                    analytic_min_n,
+                    analytic_min_cell,
+                    q_fallback,
+                    q_fallback_len,
+                    q_refine,
+                    q_refine_len,
+                    eval_rows,
+                    plain,
+                    corrected,
+                    nan_cont,
+                    log_table(n),
+                )
     return plain, corrected

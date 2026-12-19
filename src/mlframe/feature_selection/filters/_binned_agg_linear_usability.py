@@ -128,7 +128,7 @@ def _fold_cross_sums(base: np.ndarray, Y: np.ndarray, cand: np.ndarray, starts: 
     p = base.shape[1]
     k = Y.shape[1]
     u = np.zeros((n_f, p), dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
-    cc = np.zeros(n_f, dtype=np.float64)
+    cc = np.zeros(n_f, dtype=np.float64)  # Intentional float64: double-precision accumulator of the normal equations
     cy = np.zeros((n_f, k), dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for f in range(n_f):
         hi = starts[f + 1] if f + 1 < n_f else m
@@ -158,9 +158,9 @@ def _fold_grams(base: np.ndarray, Y: np.ndarray, starts: np.ndarray) -> tuple:
     m, p = base.shape
     k = Y.shape[1]
     gram = np.zeros((n_f, p, p), dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
-    rhs = np.zeros((n_f, p, k), dtype=np.float64)
+    rhs = np.zeros((n_f, p, k), dtype=np.float64)  # Intentional float64: double-precision accumulator of the normal equations
     yy = np.zeros(n_f, dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
-    sst = np.zeros(n_f, dtype=np.float64)
+    sst = np.zeros(n_f, dtype=np.float64)  # Intentional float64: double-precision accumulator of the normal equations
     col_sum = np.zeros(k, dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for f in range(n_f):
         lo = starts[f]
@@ -251,7 +251,7 @@ def _cell_sums_kernel(base: np.ndarray, Y: np.ndarray, starts: np.ndarray, cells
     m, p = base.shape
     k = Y.shape[1]
     count = np.zeros((n_f, n_cells), dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
-    sb = np.zeros((n_f, n_cells, p), dtype=np.float64)
+    sb = np.zeros((n_f, n_cells, p), dtype=np.float64)  # Intentional float64: double-precision accumulator of the normal equations
     sy = np.zeros((n_f, n_cells, k), dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for f in range(n_f):
         hi = starts[f + 1] if f + 1 < n_f else m
@@ -302,10 +302,10 @@ def _cell_level_keep(prep: dict, sums: dict, cell_means: np.ndarray, oof_per_fol
     noise column over ``qbin(s1)`` (0.0125 of out-of-fold R2, against no gain from its cell means), a gain no cell permutation reproduces. The cell-mean gain
     alone is not enough either: it sits on the permutation null exactly, and a ten-cell coding of an informative group that happens to line up with the target
     then clears the level at the Monte Carlo resolution of the draws (three panel runs of ten). Taking the smaller of the two keeps a column only when both say so."""
-    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])
+    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])  # Intentional float64: gains compared in double precision with their host twin
     if cell is None or oof_per_fold is None:
         return cell
-    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))
+    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))  # Intentional float64: gains compared in double precision with their host twin
     return None if oof is None else min(cell, oof)
 
 
