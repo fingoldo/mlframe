@@ -227,6 +227,10 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
     return [_edges_of(j) for j in numeric_js]
 
 
+# bench-attempt-rejected (2026-12-19): the float32 columns' edge sets from the device quantile order statistics (``quantile_order_stats_device``
+# on runs of frame-matrix columns; bit-identical edge sets, row- and column-major frames). 100000 rows x 1000 columns: host pool 0.59 s, device
+# alone 0.66 s, and a device share on a side thread next to the host pool slower still (share 0.3: 0.74 s, 0.5: 1.05 s): the device route's own
+# host work, the parallel column copy and the upload, takes the cores the host sort needs. The host radix path stays.
 #: Bytes of one block of float32 columns copied out of the frame for the pooled edge search (the copy of the next block is made while the pool sorts the current one).
 _EDGE_BLOCK_BYTES = 64 * 1024**2
 
