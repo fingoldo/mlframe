@@ -157,6 +157,13 @@ _RECIPES: dict = {
         for r in _REAL_TYPES
         for ny1, pb, cap in ((1, 4, 8), (2, 2, 8), (1, 2, 2), (3, 2, 5), (4, 2, 4), (2, 4, 4), (1, 4, 4))
     ],
+    "_family_maxt_cuda_bits.py::_SOURCE_V5": lambda s: [
+        (f"{r} NY1={ny1} PB={pb}", _fill(s, **{"{REAL}": r, "{ACC}": "double"}), (f"-DNY1={ny1}", f"-DPB={pb}")) for r in _REAL_TYPES for ny1, pb in ((1, 4), (2, 4), (3, 2), (4, 2))
+    ],
+    "_permutation_null_bits.py::_PACK_SRC": lambda s: [
+        (f"{x}/{y} CAP={cap} B0={b0} CAPT={capt}", _fill(s, **{"{XT}": x, "{YT}": y}), (f"-DCAP={cap}", f"-DB0={b0}", f"-DCAPT={capt}", "-DWPT=8"))
+        for x, y, cap, b0, capt in (("unsigned char", "int", 20, 0, 20), ("unsigned char", "unsigned char", 64, 32, 32), ("unsigned short", "int", 40, 0, 32), ("long long", "long long", 2, 0, 2))
+    ],
     "_permutation_shuffle_cuda.py::_SRC_TIGHT": lambda s: [(c, _fill(s, **{"{DT}": c}), ()) for c in ("unsigned char", "short", "int", "long long")],
     "_family_maxt_cuda_bits.py::_SOURCE_V4": lambda s: [(f"{r} TC={tc}", _fill(s, **{"{REAL}": r, "{ACC}": "double"}), (f"-DTC={tc}",)) for r in _REAL_TYPES for tc in (1, 4, 12)],
     "_fe_accuracy_gate_kernel.py::_SRC_TEMPLATE": lambda s: [

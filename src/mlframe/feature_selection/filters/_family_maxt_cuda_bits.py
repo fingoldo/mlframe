@@ -294,6 +294,96 @@ extern "C" __global__ void family_null_bits_v4(const unsigned long long* __restr
 _kernels_v4: dict = {}
 
 
+# v5: v2's loop (bins outer, a column's words inner, the class words of whole permutations in shared memory) with ``PB`` permutations a block, so each bin word of a column is loaded ONCE for
+# ``PB`` permutations instead of once per permutation. v3 does that too but keeps the counters of every bin (``CAP * PB * NY1`` registers), so a column of more than eight bins (the 18-bin pool of the
+# 100000 x 10000 fit's maxT floor) left it for v2. v2 there: 75 percent of issue stalls on memory dependency, occupancy 0.75 (nvprof). Same sums in v2's order per permutation: bit-identical to v2.
+# 3000 columns x 18 bins x 999 shuffles x 30000 rows, two classes (GTX 1050 Ti): v2 0.349 s; v5 PB 2 0.250, PB 3 0.184, PB 4 0.201, PB 5 0.193, PB 8 0.247 s at 256 threads (64-thread blocks 0.40 to 0.60 s);
+# deriving the last bin from the class totals (as v3 does) and register caps of 40 or 48 measured slower.
+_SOURCE_V5 = r"""
+// coalescing-ok: the only strided read is px[j * cap + a], once per bin of a column; the word loop reads the bit sets coalesced (as v2)
+extern "C" __global__ void family_null_bits_v5(const unsigned long long* __restrict__ bits, const long long* __restrict__ n_x, const unsigned long long* __restrict__ cls,
+                                               const {REAL}* __restrict__ table, const {REAL}* __restrict__ c_a, const long long* __restrict__ px,
+                                               const {REAL}* __restrict__ const_b, const long long n, const int cap, const int words, const int n_y, const int K, const int B,
+                                               {REAL}* __restrict__ out) {
+    extern __shared__ unsigned long long sh_cls[];
+    const int b0 = blockIdx.x * PB;
+    const int j = blockIdx.y * blockDim.x + threadIdx.x;
+    const int per = NY1 * words;
+    for (int i = threadIdx.x; i < PB * per; i += blockDim.x) {
+        const int p = i / per;
+        const int rem = i - p * per;
+        const int bp = b0 + p;
+        sh_cls[i] = bp < B ? cls[(long long)bp * n_y * words + rem] : 0ULL;
+    }
+    __syncthreads();
+    if (j >= K) return;
+    {ACC} s[PB];
+    #pragma unroll
+    for (int p = 0; p < PB; ++p) s[p] = 0.0;
+    const int nb = (int)n_x[j];
+    for (int a = 0; a < nb; ++a) {
+        const unsigned long long* row = bits + (long long)a * words * K + j;
+        int cnt[PB][NY1];
+        #pragma unroll
+        for (int p = 0; p < PB; ++p)
+            #pragma unroll
+            for (int c = 0; c < NY1; ++c) cnt[p][c] = 0;
+        for (int w = 0; w < words; ++w) {
+            const unsigned long long r = row[(long long)w * K];
+            #pragma unroll
+            for (int p = 0; p < PB; ++p)
+                #pragma unroll
+                for (int c = 0; c < NY1; ++c) cnt[p][c] += __popcll(r & sh_cls[p * per + c * words + w]);
+        }
+        const long long tot = px[(long long)j * cap + a];
+        #pragma unroll
+        for (int p = 0; p < PB; ++p) {
+            long long rest = tot;
+            #pragma unroll
+            for (int c = 0; c < NY1; ++c) { s[p] += ({ACC})table[cnt[p][c]]; rest -= cnt[p][c]; }
+            s[p] += ({ACC})table[rest];
+        }
+    }
+    #pragma unroll
+    for (int p = 0; p < PB; ++p)
+        if (b0 + p < B) out[(long long)(b0 + p) * K + j] = ({REAL})((s[p] + ({ACC})const_b[b0 + p] - ({ACC})c_a[j]) / ({ACC})n);
+}
+"""
+
+_kernels_v5: dict = {}
+_V5_MAX_PB = 4  # permutations a block (3 to 5 measured alike, 8 slower)
+_V5_COUNTERS = 8  # PB * NY1 int counters a thread
+_V5_WIDTH = 256  # threads a block (64 measured 2x slower: the class words staged per block are shared by fewer columns)
+# bins x (classes - 1) up to which v3 stays ahead of v5 (v5 / v3 time: 8 cells 1.18 and 6 cells 1.38, v3's counters of every bin in registers win; 10 cells 0.85, 12 cells 0.44, 16 cells 0.85)
+_V3_OVER_V5_CELLS = 8
+
+
+def _v5_plan(cp: Any, n_y: int, words: int) -> "int | None":
+    """Permutations a block of the v5 kernel, or ``None`` when it does not apply (``MLFRAME_FAMILY_BITS_V5=0``, or under two permutations of class words fit a block's shared memory or the counters)."""
+    import os
+
+    if os.environ.get("MLFRAME_FAMILY_BITS_V5", "1").strip() == "0" or n_y < 2:
+        return None
+    try:
+        limit = int(cp.cuda.Device().attributes.get("MaxSharedMemoryPerBlock", 48 * 1024))
+    except Exception as e:
+        log_throttle(logger, "family_maxt_cuda_bits.max_shared_v5", logging.WARNING, "Could not read MaxSharedMemoryPerBlock (%s: %s); assuming 48 KiB", type(e).__name__, e)
+        limit = 48 * 1024
+    ny1 = n_y - 1
+    pb = min(_V5_MAX_PB, _V5_COUNTERS // ny1, (limit - _SHARED_MARGIN) // max(1, ny1 * words * 8))
+    return int(pb) if pb >= 2 else None
+
+
+def _get_kernel_v5(cp: Any, ny1: int, pb: int, real: str) -> Any:
+    """Compile the v5 kernel for ``ny1`` stored classes, ``pb`` permutations a block and one element type."""
+    with _KERNEL_CACHE_LOCK:
+        kern = _kernels_v5.get((ny1, pb, real))
+        if kern is None:
+            kern = cp.RawModule(code=_SOURCE_V5.replace("{REAL}", real).replace("{ACC}", "double"), options=(f"-DNY1={int(ny1)}", f"-DPB={int(pb)}")).get_function("family_null_bits_v5")
+            _kernels_v5[(ny1, pb, real)] = kern
+    return kern
+
+
 def _v4_tile_classes(cp: Any, n_y: int, words: int) -> int:
     """Classes per tile of the v4 kernel: as many as fit a block's shared memory (at most ``_MAX_CLASSES_V2`` for the register counters, at most ``n_y``); 0 when not even one class fits."""
     if n_y < 2:
@@ -345,13 +435,15 @@ def fill_block_width(width: int, columns: int, other_blocks: int, sms: int) -> i
 
 
 def family_null_launcher(cp: Any, n_y: int, words: int, table: Any, cls: Any, n: int, cap: int, b: int) -> Any:
-    """The kernel of the shared-memory family null (v3 when it applies, else v2) for ``b`` permutations, resolved ONCE, as a function ``launch(bits, n_x, c_a, px, const_b, k, out)`` for one
+    """The kernel of the shared-memory family null (v3 for tables of at most ``_V3_OVER_V5_CELLS`` bin x stored-class cells, else v5, else v4 or v2) for ``b`` permutations, resolved ONCE, as a function ``launch(bits, n_x, c_a, px, const_b, k, out)`` for one
     column group of ``k`` columns whose ``(b, k)`` output is ``out``.
 
     Resolving the kernel (a cached compile) is the only cupy work besides the launch itself, so a loop over column groups calls this once and then only launches. The kernel's element
     type follows the resident MI ``table``."""
     real = "float" if table.dtype == cp.float32 else "double"
     pb = _v3_plan(n_y, cap)
+    if pb is not None and int(cap) * (n_y - 1) > _V3_OVER_V5_CELLS and _v5_plan(cp, n_y, words) is not None:
+        pb = None  # v5 is faster from here
     if pb is not None:
         kern = kernel_v3(cp, real, n_y - 1, pb, cap)
 
@@ -365,6 +457,22 @@ def family_null_launcher(cp: Any, n_y: int, words: int, table: Any, cls: Any, n:
             )
 
         return launch_v3
+    pb5 = _v5_plan(cp, n_y, words)
+    if pb5 is not None:
+        kern5 = _get_kernel_v5(cp, n_y - 1, pb5, real)
+        shared5 = pb5 * (n_y - 1) * words * 8
+
+        def launch_v5(bits, n_x, c_a, px, const_b, k: int, out) -> None:
+            """Launch the v5 kernel over one column group."""
+            width = fill_block_width(_V5_WIDTH, k, (b + pb5 - 1) // pb5, _sm_count())
+            kern5(
+                ((b + pb5 - 1) // pb5, (k + width - 1) // width),
+                (width,),
+                (bits, n_x, cls, table, c_a, px, const_b, np.int64(n), np.int32(cap), np.int32(words), np.int32(n_y), np.int32(k), np.int32(b), out),
+                shared_mem=shared5,
+            )
+
+        return launch_v5
     if not _v2_applies(cp, n_y, words):
         tc = _v4_tile_classes(cp, n_y, words)
         if tc < 1:

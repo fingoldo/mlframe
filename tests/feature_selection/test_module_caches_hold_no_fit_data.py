@@ -23,6 +23,7 @@ CACHES = [
     ("mlframe.feature_selection.filters._extra_fe_families_dispersion_resident", "_CODES_KERNELS"),
     ("mlframe.feature_selection.filters._extra_fe_families_dispersion_resident", "_COLUMN_KERNELS"),
     ("mlframe.feature_selection.filters._family_maxt_cuda_bits", "_kernels_v3"),
+    ("mlframe.feature_selection.filters._family_maxt_cuda_bits", "_kernels_v5"),
     ("mlframe.feature_selection.filters._fe_batched_mi", "_MI_FROM_CODES_TILE_KERNELS"),
     ("mlframe.feature_selection.filters._fe_batched_mi_cmi", "_BATCHED_JOINT_ENTROPY_KERNEL"),
     ("mlframe.feature_selection.filters._fe_batched_mi_mm_values", "_COL_MINMAX_KERNELS"),
