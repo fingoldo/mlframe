@@ -271,3 +271,49 @@ def test_weighted_ties_change_nothing_on_columns_without_ties():
         outs.append([cp.asnumpy(a) for a in (g, c, i)])
     for a, b in zip(*outs):
         np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize(
+    "n,kc,n_perm,p1,ties,qcap",
+    [(20011, 12, 130, 0.4, True, 512), (64001, 6, 70, 0.3, True, 512), (5003, 8, 40, 0.07, False, 512), (200003, 3, 36, 0.5, False, 512), (30011, 8, 60, 0.4, True, 2)],
+)
+def test_the_cut_bar_scan_keeps_every_verdict_of_the_exact_coalesced_scan(monkeypatch, n, kc, n_perm, p1, ties, qcap):
+    """The default scan (the word bound against a single-precision bar, a per-cut bar before the double gain) gives the coalesced kernel's verdicts, the candidate count of every pair, and
+    the gain and index of every accepted pair, while it drops cuts the coalesced kernel scans (a rejected pair loses its below-bar winner): the bars ran. A queue of two words sends the
+    surviving words through the in-thread overflow path, which has its own per-cut bar."""
+    import mlframe.feature_selection.filters._honest_null_accept_bits as A
+    from mlframe.feature_selection.filters._honest_null_device import _accepted
+    from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
+
+    cp, order, tie, yperm, h_full, tab, _ref = _setup(n, kc, n_perm, p1, ties, 5, seed=n + 1)
+    if qcap != 512:
+        src = A._SRC_PRE_CO.replace("#define QCAP 512", f"#define QCAP {qcap}")
+        monkeypatch.setattr(A, "_MODULE_PRE_CO", RawModuleCache(src))
+        monkeypatch.setattr(A, "_MODULE_PRE_CF", RawModuleCache("#define ACCEPT_CUT_BAR 1\n" + src))
+    monkeypatch.setenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "coalesced")
+    want = _scan(cp, A, order, tie, yperm, n, kc, n_perm, h_full, tab)
+    monkeypatch.delenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN")
+    assert A.pre_scan_mode() == "cutbar"
+    got = _scan(cp, A, order, tie, yperm, n, kc, n_perm, h_full, tab)
+
+    def accepted(gain, ncand, idx):
+        """The host acceptance rule on (permutations, columns) arrays."""
+        return _accepted(gain.reshape(kc, n_perm).T.copy(), ncand.reshape(kc, n_perm).T.copy(), idx.reshape(kc, n_perm).T.copy(), n, 2, 0.05)
+
+    want_ok, got_ok = accepted(*want), accepted(*got)
+    assert want_ok.any(), "the planted signal must make some pairs accepted, else the comparison is empty"
+    np.testing.assert_array_equal(got_ok, want_ok)
+    np.testing.assert_array_equal(got[1], want[1])
+    sel = np.flatnonzero(want_ok.T.reshape(-1))
+    np.testing.assert_array_equal(got[0][sel], want[0][sel])
+    np.testing.assert_array_equal(got[2][sel], want[2][sel])
+    assert ((got[2] < 0) & (want[2] >= 0)).any(), "no rejected pair lost a scanned cut: the cut bar did not run"
+
+
+def test_the_scan_mode_defaults_to_the_cut_bar_kernel(monkeypatch):
+    """``MLFRAME_HONEST_ACCEPT_PRE_SCAN`` unset or unknown selects the cut-bar build; ``coalesced`` and ``block`` keep the exact kernels."""
+    import mlframe.feature_selection.filters._honest_null_accept_bits as A
+
+    for value, want in (("", "cutbar"), ("bogus", "cutbar"), ("coalesced", "coalesced"), ("BLOCK", "block")):
+        monkeypatch.setenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN", value)
+        assert A.pre_scan_mode() == want

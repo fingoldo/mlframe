@@ -300,8 +300,14 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
     const int ncand = s_ncand;
     {ACC} bg = -1e300;
     int bi = -1;
+#ifdef ACCEPT_CUT_BAR
+    // the bar in single precision, rounded down: q >= bar_f holds whenever the double test q * 1.001 + 1e-12 >= th does (thr[0] is infinite, so is bar_f)
+    const float bar_f = __double2float_rd((thr[ncand] - 1e-12) / 1.001) * 0.999999f;
+#endif
     if (ncand > 0) {
+#ifndef ACCEPT_CUT_BAR
         const {ACC} th = thr[ncand];
+#endif
         const {REAL} pif = ({REAL})pi;
         const {REAL} pi1mf = ({REAL})(pi * (1.0 - pi));
         const {REAL} nnf = ({REAL})n;
@@ -327,8 +333,12 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                     const {REAL} d = fmaxf(fabsf(dlo), fabsf(dhi)) + 0.5f;
                     const {REAL} nl1 = i0 + 1.0f, nl2 = fminf(i0 + 32.0f, nnf - 1.0f);
                     const {REAL} fmn = fminf(nl1 * (nnf - nl1), nl2 * (nnf - nl2));
+#ifdef ACCEPT_CUT_BAR
+                    if (d * d / (fmn * pi1mf) >= bar_f) {
+#else
                     const {ACC} bound = ({ACC})(d * d / (fmn * pi1mf)) * 1.001 + 1e-12;
                     if (bound >= th) {
+#endif
                         const int slot = atomicAdd(&s_qn, 1);
                         if (slot < QCAP) { q_w[slot] = w; q_l[slot] = Lw; }
                         else {
@@ -341,6 +351,10 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                                 const long long l1 = (long long)Lw + __popc(cur & upto);
                                 const long long n_l = i + 1, n_r = (long long)n - n_l, l0 = n_l - l1;
                                 const long long r1 = (long long)m - l1, r0 = ((long long)n - m) - l0;
+#ifdef ACCEPT_CUT_BAR
+                                const {REAL} dl = ({REAL})l1 - ({REAL})n_l * pif;  // the cut's own phi^2 bound, no 32-row slack
+                                if (dl * dl / (({REAL})n_l * ({REAL})n_r * pi1mf) < bar_f) continue;
+#endif
                                 const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn;
                                 if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
                             }
@@ -354,6 +368,9 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
     {
         const int nq = min(s_qn, QCAP);
         const {ACC} nn2 = ({ACC})n;
+#ifdef ACCEPT_CUT_BAR
+        const {REAL} pif2 = ({REAL})pi, pi1mf2 = ({REAL})(pi * (1.0 - pi));
+#endif
         for (int e = warp; e < nq; e += nw) {
             const int w = q_w[e];
             const int Lw = q_l[e];
@@ -366,8 +383,16 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                 const long long l1 = (long long)Lw + __popc(cur & upto);
                 const long long n_l = i + 1, n_r = (long long)n - n_l, l0 = n_l - l1;
                 const long long r1 = (long long)m - l1, r0 = ((long long)n - m) - l0;
-                const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn2;
-                if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
+#ifdef ACCEPT_CUT_BAR
+                const {REAL} dl = ({REAL})l1 - ({REAL})n_l * pif2;  // the cut's own phi^2 bound, no 32-row slack
+                const bool keep = dl * dl / (({REAL})n_l * ({REAL})n_r * pi1mf2) >= bar_f;
+#else
+                const bool keep = true;
+#endif
+                if (keep) {
+                    const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn2;
+                    if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
+                }
             }
         }
     }
@@ -394,6 +419,26 @@ _MODULE_PRE_CO = RawModuleCache(_SRC_PRE_CO)
 # bench-attempt-rejected (same shape): nvprof 16.5 ms, occupancy 0.53, IPC 1.68, issue slots 36 percent, 55 percent of the stalls on execution dependencies (the shuffle scan and the bound of
 #   every 32-word step, run in two passes). Block widths 32 / 64 / 128 / 256 / 512 against the chosen 64: 21.84 / 16.66 / 16.45 / 19.71 / 26.63 ms against 16.32. The candidate left: the ones and
 #   valid-change counts of pass 1 written per 8-word group by sorted_label_bits8 (memory-bound, 15 percent issue slots) so the scan runs one pass.
+# bench-attempt-rejected (GTX 1050 Ti, 100000 rows x 100 columns x 999 permutations, whole root_split_accept_gpu): launch bounds (64, 16) / (64, 20) / (64,
+#   24) / (64, 28 and 32) at a block of 64 give 56 / 48 / 40 (24 B spilled) / 32 (48 B spilled) registers and 174.6 / 174.3 / 184.8 / 196 ms against 175.7 at
+#   (512, 2): more resident warps do not pay for the spills. 32-byte label rows (256 permutations a chunk, a whole sector a gather) in sorted_label_bits8: 170.8
+#   ms against 173.6, not kept.
+
+#: ``root_split_accept_pre_co`` built with ``ACCEPT_CUT_BAR`` (the default scan): the word bound is compared in single precision with the bar rounded down (no
+#: double-precision operation a word; consumer Pascal runs those at 1/32 of the float rate), and a candidate cut of a surviving word gets its exact double-
+#: precision gain only when its own phi^2 bound (the exact ``l1`` and ``n_l``, without the 32-row slack of the word bound) reaches the bar. Every cut whose gain
+#: can pass the bar is still scanned exactly, so the accepted pairs, their gain and index and every ``ncand`` equal the coalesced kernel's; a rejected pair may
+#: report a smaller below-bar gain or ``idx = -1`` (the caller reads only the verdict: ``_accepted``). A pair kept a median of 23 words (99th percentile 247, at
+#: most 2276) whose 32 cuts all went through the double gain: nvprof 96.4 -> 70.4 ms for the scan of 100 columns x 999 permutations at 100000 rows, the whole
+#: acceptance 175.5 -> 149.3 ms, 4254 of 99900 pairs left with a cut at the bar.
+_MODULE_PRE_CF = RawModuleCache("#define ACCEPT_CUT_BAR 1\n" + _SRC_PRE_CO)
+# bench-attempt-rejected (same shape, after the cut bar; outputs equal in every case): nvprof of the cut-bar scan: occupancy 0.53, IPC 2.33, issue slots 50
+#   percent, stalls 48 percent memory dependency and 28 percent execution dependency. Pass 2 without the valid-word load (the label changes gate the bound, the
+#   queue recomputes the candidates): 144.6 ms against 144.3. The word bound as a multiply against a pre-scaled bar instead of the division: 144.8 against
+#   143.9. The pair's words kept in shared memory by pass 1 for pass 2 and the queue: 207.6 ms at a block of 64, 157.6 at 128, against 144.1 (12.5 KB a block
+#   cuts the resident warps). sorted_label_bits8 with the butterfly stage as a funnel-shift rotate plus a lane-constant bit-select, or with the eight order
+#   loads and gathers issued before any transpose: 4.22 / 4.29 ms against 4.35 for 60 columns x 128 permutations (the build moves 62 GB/s of random sectors and
+#   writes; not ALU-bound).
 
 #: Builds the sorted-space label sequences of every (column, permutation) pair of a chunk from the row-major label bit matrix ``yt`` (row r: one word per 32 permutations, bit b = label of row r under
 #: permutation b): a warp owns 32 sorted positions, gathers the B-bit vector of the row at each position (one sector per position instead of one lookup per position and permutation) and transposes the
@@ -843,11 +888,22 @@ def _transposed_label_bits(cp: Any, yb: Any, n: int, pw: int) -> Any:
     return cp.packbits(padded.reshape(-1), bitorder="little").view(cp.uint32).reshape(n, pw)
 
 
-def coalesced_pre_scan_enabled() -> bool:
-    """Whether the scan over the precomputed tables runs the coalesced kernel (default; ``MLFRAME_HONEST_ACCEPT_PRE_SCAN=block`` runs the reference thread-per-run kernel), read on every call."""
+def pre_scan_mode() -> str:
+    """The scan over the precomputed tables, ``MLFRAME_HONEST_ACCEPT_PRE_SCAN`` read on every call: ``cutbar`` (default: the coalesced kernel with the
+    single-precision word bar and the per-cut bar, ``_MODULE_PRE_CF``), ``coalesced`` (the exact gain of every cut of a surviving word: the same outputs as
+    ``block`` on every pair) or ``block`` (the reference thread-per-run kernel)."""
     import os
 
-    return os.environ.get("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "coalesced").strip().lower() != "block"
+    mode = os.environ.get("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "cutbar").strip().lower()
+    return mode if mode in ("block", "coalesced") else "cutbar"
+
+
+def _pre_scan_kernel(cp: Any) -> Any:
+    """The scan kernel :func:`pre_scan_mode` names."""
+    mode = pre_scan_mode()
+    if mode == "block":
+        return _MODULE_PRE.get(cp).get_function("root_split_accept")
+    return (_MODULE_PRE_CO if mode == "coalesced" else _MODULE_PRE_CF).get(cp).get_function("root_split_accept_pre_co")
 
 
 def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any, runs: Any = None) -> bool:
@@ -856,7 +912,7 @@ def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, th
     columns, whose labels are put in ascending order in every table before its scan (``sort_tied_runs``)."""
     build = _MODULE_SORTED8.get(cp).get_function("sorted_label_bits8")
     sort_runs = _MODULE_SORT_TIED_RUNS.get(cp).get_function("sort_tied_runs") if runs is not None else None
-    scan = _MODULE_PRE_CO.get(cp).get_function("root_split_accept_pre_co") if coalesced_pre_scan_enabled() else _MODULE_PRE.get(cp).get_function("root_split_accept")
+    scan = _pre_scan_kernel(cp)
     width = _block_width(scan, 0, n)
     wp = ((words + 7) // 8) * 8
     g2, c2, i2 = d_gain.reshape(kc, n_perm), d_ncand.reshape(kc, n_perm), d_idx.reshape(kc, n_perm)

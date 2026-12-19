@@ -193,6 +193,17 @@ _RECIPES: dict = {
     "_pair_mi_perm_cuda.py::_SRC": lambda s: [(f"KB={kb}", _fill(s, **{"{ACC}": "double"}), (f"-DKB={kb}",)) for kb in (1, 4, 8)],
     # the weighted root scan of the tied honest-null columns is built once per class count (``_kernel``: ``-DNC``, no fused multiply-add): a binary target, a few classes and the MDLP pseudo-class cap
     "_honest_null_weighted_gpu.py::_SOURCE": lambda s: [(f"NC={nc}", s, ("--fmad=false", f"-DNC={nc}")) for nc in (2, 3, 16)],
+    # the device MDLP root screen is built once per label count (``_kernels``: ``-DNC`` up to ``MAX_CLASSES``, ``-DTHREADS`` the block width its shared
+    # arrays are sized for)
+    "_mdlp_edges_gpu.py::_SOURCE": lambda s: [
+        (f"NC={nc}", s, (f"-DNC={nc}", f"-DTHREADS={_twin_const('discretization._mdlp_edges_gpu', '_THREADS')}"))
+        for nc in (2, 3, int(_twin_const("discretization._mdlp_edges_gpu", "MAX_CLASSES")))
+    ],
+    # the coalesced accept scan over the precomputed tables, as the exact build and as the default cut-bar build (``_MODULE_PRE_CF``: ``ACCEPT_CUT_BAR``
+    # defined in front)
+    "_honest_null_accept_bits.py::_SRC_PRE_CO": lambda s: [
+        (f"{r}{tag}", head + _fill(s, **{"{REAL}": r, "{ACC}": "double"}), ()) for r in _REAL_TYPES for tag, head in (("", ""), (" CUT_BAR", "#define ACCEPT_CUT_BAR 1\n"))
+    ],
     "_pair_mi_perm_cuda_bin.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     "_pair_mi_perm_cuda_bin.py::_SRC_LUT": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     # the warp-transform form is built once per permutations-a-pass (``_kernel_warp``): a cell over 2 lanes, 8, 32, and 32 lanes with 2 or 8 values each
