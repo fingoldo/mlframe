@@ -19,12 +19,14 @@ def test_the_memoised_form_equals_the_computed_one():
             "f": pd.Series(["a", "b", None], dtype="string"),
         }
     )
-    D._NUMPY_CANON.clear()
+    D._numpy_canonical.cache_clear()
     dtypes = list(frame.dtypes) * 2
     assert len(dtypes) == 14
     for dt in dtypes:
         assert D.canonicalise_dtype(dt) == D._canonical(dt), dt
     numpy_kinds = {dt for dt in frame.dtypes if isinstance(dt, np.dtype)}
-    assert set(D._NUMPY_CANON) == numpy_kinds
-    assert D.canonicalise_dtype(np.dtype(np.float32)) is D._NUMPY_CANON[np.dtype(np.float32)]  # served from the memo
+    assert D._numpy_canonical.cache_info().currsize == len(numpy_kinds)  # one entry per numpy dtype, none for the extension dtypes
+    hits = D._numpy_canonical.cache_info().hits
+    assert D.canonicalise_dtype(np.dtype(np.float32)) == "f32"
+    assert D._numpy_canonical.cache_info().hits == hits + 1  # served from the memo
     assert D.canonicalise_dtype("float32") == "f32" and D.canonicalise_dtype(float) == D._canonical(float)  # a non-dtype argument is not memoised

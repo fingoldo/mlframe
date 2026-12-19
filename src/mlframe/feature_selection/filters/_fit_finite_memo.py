@@ -13,7 +13,7 @@ from typing import Any, Optional, Sequence
 
 import numpy as np
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()  # re-entrant: ``_entry`` takes it again under its callers' hold
 _IN_FLIGHT = 0
 _MEMO: dict = {}
 
@@ -51,13 +51,14 @@ def cached_column_flags(base: Any, idx: Optional[np.ndarray] = None) -> Optional
 
 
 def _entry(base: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """The memo entry of ``base`` (created empty when absent); the caller holds ``_LOCK`` and has checked a fit is in flight."""
-    hit = _MEMO.get(id(base))
-    if hit is None or hit[0] is not base:
-        k = int(base.shape[1])
-        hit = (base, np.zeros(k, dtype=np.bool_), np.zeros(k, dtype=np.bool_))
-        _MEMO[id(base)] = hit
-    return hit
+    """The memo entry of ``base`` (created empty when absent); the caller has checked a fit is in flight and holds ``_LOCK`` across reading and filling the entry."""
+    with _LOCK:
+        hit = _MEMO.get(id(base))
+        if hit is None or hit[0] is not base:
+            k = int(base.shape[1])
+            hit = (base, np.zeros(k, dtype=np.bool_), np.zeros(k, dtype=np.bool_))
+            _MEMO[id(base)] = hit
+        return hit
 
 
 def frame_column_flags(base: np.ndarray) -> np.ndarray:

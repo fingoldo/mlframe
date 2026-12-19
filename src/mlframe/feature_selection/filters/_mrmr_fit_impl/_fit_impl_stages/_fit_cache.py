@@ -95,7 +95,8 @@ def _fit_cache_key(self, X, y, _y_hash_for_sig, groups, _x_hash_for_sig=None, _x
         _y_name = _target_name_signature(y)
         # Reuse _y_hash_for_sig computed above; recomputing on 1M-row y costs ~0.5ms per fit and was paid twice pre-fix (A1#15).
         _y_full_hash = _y_hash_for_sig
-        _x_full_hash = _full_x_content_hash(X) if _x_hash_for_sig is None else _x_hash_for_sig
+        # None is this parameter's "not passed" default, not the hash's failure value: a failed hash ('') skips the cache below
+        _x_full_hash = _full_x_content_hash(X) if _x_hash_for_sig is None else _x_hash_for_sig  # audit-exempt: sentinel_guard_mismatch -- None means not passed
         # Under group_aware_mi the relevance MI depends on the GROUP assignment, so two fits on the SAME X/y with DIFFERENT groups must NOT replay one another. Fold a
         # groups content signature into the key (only when group-aware, so the group-naive path stays byte-identical). group_aware_mi itself is already in _params_sig.
         _groups_sig = None
