@@ -40,6 +40,7 @@ import logging
 from typing import Any, Iterable, Optional
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -164,7 +165,7 @@ def _joint_entropies_host(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, 
         out: np.ndarray = _batch_joint_entropy_pairs(fd, a_arr, b_arr, nb_arr)
         return out
     used, inverse = np.unique(np.concatenate([a_arr, b_arr]), return_inverse=True)
-    cols = np.ascontiguousarray(fd[:, used].T)
+    cols = columns_as_rows(fd, used)
     joint: np.ndarray = _batch_joint_entropy_columns(cols, inverse[:k], inverse[k:], nb_arr[a_arr], nb_arr[b_arr])
     return joint
 
@@ -188,7 +189,7 @@ def _warm_marginals_in_blocks(ec: dict, cols: list, fd: np.ndarray, fn_arr: np.n
         block = cols[i0 : i0 + step]
         try:
             idx = np.asarray(block, dtype=np.int64)
-            counts, bad = _batch_column_histograms(np.ascontiguousarray(fd[:, idx].T), np.ascontiguousarray(fn_arr[idx], dtype=np.int64))
+            counts, bad = _batch_column_histograms(columns_as_rows(fd, idx), np.ascontiguousarray(fn_arr[idx], dtype=np.int64))
         except Exception as e:  # nosec B110 - best effort: the serial path does the block
             logger.debug("batched marginal-entropy block failed (%s: %s); serial path", type(e).__name__, e)
             leftover.extend(block)

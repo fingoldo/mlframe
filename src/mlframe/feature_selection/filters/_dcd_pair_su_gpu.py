@@ -18,7 +18,7 @@ import numpy as np
 
 from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
-from ._fast_host_ops import take_columns
+from ._fast_host_ops import columns_as_rows, take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +146,7 @@ def joint_entropies_gpu(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, nb
         if fd_dev is not None:
             cols_d = cp.ascontiguousarray(fd_dev[:, cp.asarray(used)].T).astype(cp.int32)
         else:
-            cols_d = cp.asarray(np.ascontiguousarray(fd[:, used].T, dtype=np.int32))
+            cols_d = cp.asarray(columns_as_rows(fd, used, np.int32))
         a_d = cp.asarray(inverse[:m].astype(np.int32))
         b_d = cp.asarray(inverse[m:].astype(np.int32))
         na_d = cp.asarray(nb_a_all[sel].astype(np.int32))

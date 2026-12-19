@@ -12,6 +12,7 @@ import os
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 
 
 class ChunkCodes:
@@ -66,7 +67,7 @@ class ChunkCodes:
         An unfilled chunk gathers and transposes the columns on the device and moves them in one contiguous transfer; the strided per-column copies of an (n, m) host block
         (38028 of them, 4.8 s of host time in the warm profiling fit) are not made."""
         if self._filled[0]:
-            return np.ascontiguousarray(self.host[:, list(idx)].T)
+            return columns_as_rows(self.host, np.asarray(list(idx), dtype=np.int64))
         import cupy as cp
 
         from mlframe.feature_selection.filters._gpu_resident_select_kernels import transpose_codes_to_cm

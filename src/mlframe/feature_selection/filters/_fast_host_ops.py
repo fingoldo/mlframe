@@ -793,6 +793,42 @@ def take_columns(arr: np.ndarray, idx: Any, rows: Any = None) -> np.ndarray:
     return out
 
 
+def columns_as_rows(arr: np.ndarray, idx: Any, dtype: Any = None) -> np.ndarray:
+    """``np.ascontiguousarray(arr[:, idx].T, dtype=dtype)``: the columns ``idx`` (an integer index or a unit-step slice) of the 2-D ``arr`` as the rows of one C-contiguous ``(k, n)`` array.
+
+    For a C-contiguous ``arr`` the tiled transpose reads each row of a tile across 16 neighbouring columns; numpy's gather and transpose touched a cache line per element. On 100000 x 10009 int8
+    codes: 671 scattered columns 63 ms against 850 ms, a run of them 43 ms against 1304 ms, and with an int32 cast 78 ms against 1389 ms; the same values. Any other layout, dtype or index keeps
+    the numpy expression (and its own ``IndexError``)."""
+    dt = np.dtype(arr.dtype if dtype is None else dtype)
+    start, cols = 0, None
+    if getattr(arr, "ndim", 0) != 2:
+        return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+    if isinstance(idx, slice):
+        if idx.step not in (None, 1):
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+        start, stop, _step = idx.indices(int(arr.shape[1]))
+        width = max(0, stop - start)
+    else:
+        index = np.asarray(idx)
+        if index.ndim != 1 or index.dtype.kind not in "iu":
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+        cols = _wrapped_index(index, int(arr.shape[1]))
+        if cols is None:
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)  # numpy's own IndexError
+        width = int(cols.shape[0])
+        if width and int(cols[-1]) - int(cols[0]) == width - 1 and bool(np.all(np.diff(cols) == 1)):
+            start, cols = int(cols[0]), None
+    if not (arr.flags.c_contiguous and arr.dtype in _GATHER_DTYPES and dt in _GATHER_DTYPES and width >= 8 and arr.shape[0] * width >= 1 << 16):
+        return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+    out = np.empty((width, arr.shape[0]), dtype=dt)
+    with parallel_kernel_entry():
+        if cols is None:
+            _tiled_transpose_run_njit(arr, int(start), out)
+        else:
+            _tiled_transpose_inner(arr, cols, out)
+    return out
+
+
 @njit(parallel=True, nogil=True, cache=True)
 def _finite_columns_colmajor(X: np.ndarray, out: np.ndarray) -> None:
     """``out[j]``: every row of column ``j`` is finite (columns in parallel, each walked down its own contiguous memory; stops at its first non-finite value)."""

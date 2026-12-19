@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -226,7 +227,7 @@ def xi_correlation_batch(X: np.ndarray, y: np.ndarray, *, random_state: int = 0,
 
 def _score_block(X: np.ndarray, js: np.ndarray, seeds: np.ndarray, r_row: np.ndarray, l_row: np.ndarray, out: np.ndarray) -> None:
     """Score the columns ``js`` of ``X`` with their tie seeds ``seeds`` into ``out[js]``."""
-    cols = np.ascontiguousarray(X[:, js].T)
+    cols = columns_as_rows(X, js)
     from ._orthogonal_xi_gpu import use_device, xi_columns_device
 
     if use_device(int(cols.shape[1])):

@@ -44,6 +44,7 @@ import math
 
 import numpy as np
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -331,7 +332,7 @@ def _copula_mi_batch(
             cols_idx = fast[s0 : s0 + block]
             vals = _stored_block_values(X_arr, cols_idx, vi_fast, nb_fast)
             if vals is None:
-                rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
+                rows = columns_as_rows(X_arr, cols_idx)
                 vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
             done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip

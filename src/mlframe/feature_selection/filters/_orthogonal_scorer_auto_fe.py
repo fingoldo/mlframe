@@ -49,6 +49,7 @@ from typing import cast, Optional, Sequence
 
 import numpy as np
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -248,10 +249,7 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
             30000 x 2000, in each scorer thread) ran out of host RAM."""
             return (
                 np.concatenate(
-                    [
-                        tail_dependence_columns(np.ascontiguousarray(sub[:, j0 : j0 + _TAIL_BLOCK_COLS].T), y_arr)
-                        for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)
-                    ]
+                    [tail_dependence_columns(columns_as_rows(sub, slice(j0, j0 + _TAIL_BLOCK_COLS)), y_arr) for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)]
                 )
                 if sub.shape[1]
                 # Intentional float64: scorer inputs in double, as the scorers compute

@@ -21,6 +21,7 @@ import logging
 import os
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from numba import njit, prange
@@ -615,7 +616,7 @@ def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarra
         for c0 in range(0, k, block):
             c1 = min(k, c0 + block)
             dev = device_block(arr[:, c0:c1])
-            v_dev = cp.ascontiguousarray(dev.T) if dev is not None else cp.asarray(np.ascontiguousarray(arr[:, c0:c1].T))
+            v_dev = cp.ascontiguousarray(dev.T) if dev is not None else cp.asarray(columns_as_rows(arr, slice(c0, c1)))
             del dev
             quantile_codes_resident_f32(cp, v_dev, int(n_bins), codes[c0:c1], nx[c0:c1])
             del v_dev
