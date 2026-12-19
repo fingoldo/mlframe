@@ -192,13 +192,16 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
     soft = set(getattr(self, "_unary_credit_soft_", None) or ())  # single forms credited only through a product
     # a raw column is a candidate for removal when some engineered column is a function of it alone (a credited form, or the same form an MI-greedy family emitted under its own name): the two legs decide
     credited_sources = {r.src_names[0] for r in recipes if len(r.src_names) == 1}
+    # a raw the residual rescue admitted was judged against the design of that pass; once columns it was measured beside are gone it must hold its place on its own (a noise
+    # column admitted beside the cell table ``oofcell(a,zn)`` stayed after the table was dropped here)
+    rescued_raws = set(getattr(self, "_residual_rescue_raws_", None) or ())
     columns: list[Any] = []
     labels: list[Any] = []
     removable: list[Any] = []
     drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
     for nm in raw_names:
         if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-            if drop_raw and nm in credited_sources:
+            if drop_raw and (nm in credited_sources or nm in rescued_raws):
                 removable.append(len(columns))
             # Intentional float64: held-out error statistics of the parsimony pass
             columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
