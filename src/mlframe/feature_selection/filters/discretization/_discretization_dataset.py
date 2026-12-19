@@ -610,18 +610,42 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
     return out
 
 
-def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:
+def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int, stack_of: "Callable[[list], Any] | None" = None) -> np.ndarray:
     """The code matrix of ``cols`` made in blocks of ``block_cols`` columns, each written into the final matrix as it is made (``np.concatenate`` of the list held the blocks AND the result, 2 x 477 MB of
     int8 codes at 500000 x 1000); the matrix takes the widest code type any block needed, the one a single pass would have chosen, and is widened only when a later block needs more than the first.
+
+    ``stack_of``: the host copy of a block's columns, made on a worker thread for the next block while ``codes_of(block, stacked)`` bins the current one (its edges run on the device). Serial, the
+    copy of each block waited for the previous block's binning: 1.0 s of the 7.9 s at 100000 x 10000 with the card idle meanwhile.
     """
     if len(cols) <= block_cols:
         return codes_of(cols)  # type: ignore[no-any-return]
+    blocks = [cols[c0 : c0 + block_cols] for c0 in range(0, len(cols), block_cols)]
+    if stack_of is None:
+        return _write_blocks((codes_of(b) for b in blocks), len(cols))
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _parts() -> Any:
+        """The codes of each block, the next block stacked meanwhile."""
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-codes-stack") as ex:
+            nxt = ex.submit(stack_of, blocks[0])
+            for i, b in enumerate(blocks):
+                stacked = nxt.result()
+                if i + 1 < len(blocks):
+                    nxt = ex.submit(stack_of, blocks[i + 1])
+                part = codes_of(b, stacked)
+                del stacked
+                yield part
+
+    return _write_blocks(_parts(), len(cols))
+
+
+def _write_blocks(parts: Any, width: int) -> np.ndarray:
+    """The column blocks of ``parts`` (an iterable of ``(n, k_i)`` code arrays, ``width`` columns in all) written side by side into one matrix of the widest code type any of them needed."""
     data = None
     at = 0
-    for c0 in range(0, len(cols), block_cols):
-        part = codes_of(cols[c0 : c0 + block_cols])
+    for part in parts:
         if data is None:
-            data = np.empty((part.shape[0], len(cols)), dtype=part.dtype)
+            data = np.empty((part.shape[0], width), dtype=part.dtype)
         elif np.result_type(data.dtype, part.dtype) != data.dtype:
             data = data.astype(np.result_type(data.dtype, part.dtype))
         data[:, at : at + part.shape[1]] = part
@@ -686,8 +710,18 @@ def categorize_dataset(
     _dt = _discretize_input_dtype()
     with fe_family_timer("stage:categorize_exact_integer_scan"):
         df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
-    def _codes_of(cols: list) -> np.ndarray:
-        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own)."""
+    def _stack_of(cols: list) -> "np.ndarray | None":
+        """The float copy ``_codes_of`` makes of a pandas block of more than 8 columns (``None`` for other frames and narrow blocks, which ``_codes_of`` reads itself)."""
+        if _is_polars or len(cols) <= 8:
+            return None
+        from .._fast_host_ops import rows_of_columns
+
+        with fe_family_timer("stage:categorize_stack_columns"):
+            return rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
+
+    def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
+        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).
+        ``stacked``: that copy made ahead by ``_stack_of`` (on a worker thread, beside the previous block's binning)."""
         if _is_polars:
             # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
             # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
@@ -700,10 +734,7 @@ def categorize_dataset(
             if len(cols) > 8:
                 # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
                 # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-                from .._fast_host_ops import rows_of_columns
-
-                with fe_family_timer("stage:categorize_stack_columns"):
-                    arr = rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
+                arr = stacked if stacked is not None else _stack_of(cols)
             else:
                 arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
 
@@ -755,7 +786,7 @@ def categorize_dataset(
         numerical_cols = [c for c in numerical_cols if c not in pooled]
     block_cols = max(1, int(_NUMERIC_BLOCK_BYTES // max(1, _row_count(df) * np.dtype(_dt).itemsize)))
     with fe_family_timer("stage:categorize_codes_in_blocks"):
-        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
+        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols, None if _is_polars else _stack_of)
     if pooled:
         data = _merge_pooled_codes(data, numerical_cols, pooled, all_numerical_cols, _row_count(df), dtype)
         numerical_cols = all_numerical_cols
