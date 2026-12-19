@@ -85,7 +85,7 @@ from ..feature_engineering import UNIFIED_FE_SUBSAMPLE_N
 # dependency (cupy/torch imports inside these modules are already themselves lazy, function-local) at module scope, so hoisting is safe in a GPU-less/minimal
 # environment. ``import polars as _pl`` at the polars-Struct-column check stays local: it is genuinely conditional on an optional dependency (a caller who never
 # passes polars input should never pay for - or require - a polars import).
-from .._mrmr_degenerate import record_degenerate_column_audit
+from .._mrmr_degenerate import PENDING_DEGENERATE_KEY, finish_degenerate_column_audit, record_degenerate_column_audit
 from .._meta_fe_recommender import recommend_fe_flags_by_rules
 from .._synergy_detector import detect_synergy
 from .._fourier_detect_cap import clear_fourier_detect_cap, set_fourier_detect_cap  # noqa: F401 - re-exported facade names
@@ -159,6 +159,7 @@ from ._mrmr_class_shared import _mrmr_y_columns  # noqa: F401 - re-exported for 
 from ._mrmr_class_config import _MRMRConfigMixin
 from ._mrmr_class_transform import _MRMRTransformMixin
 from ._mrmr_class_ledger import _MRMRRejectionLedgerMixin
+from ._mrmr_class_degenerate import _MRMRDegenerateAuditMixin
 from ._mrmr_class_fit_helpers import _MRMRFitHelpersMixin
 from ._mrmr_class_fit_body_blocks import _MRMRFitBodyBlocksMixin, _safe_restore
 from ._mrmr_class_fit_stages import _MRMRFitStagesMixin
@@ -202,6 +203,7 @@ def _warn_seed_arguments(random_state: int | None, random_seed: int | None) -> N
 class MRMR(
     _MRMRTransformMixin,
     _MRMRRejectionLedgerMixin,
+    _MRMRDegenerateAuditMixin,
     SelectorMixin,
     TransformerMixin,
     BaseEstimator,
@@ -2351,6 +2353,8 @@ class MRMR(
 
         if PENDING_LEDGER_KEY in self.__dict__:
             _ = self.fe_rejection_ledger_  # a pending ledger is built before pickling: the unpickle defaults would otherwise read it as None
+        if PENDING_DEGENERATE_KEY in self.__dict__:
+            finish_degenerate_column_audit(self)  # a thread does not pickle; its verdicts do
         state = self.__dict__.copy()
         state.pop("_fit_reentrancy_lock_", None)
         # Transient or fit-local: the partial_fit marker, and the per-row sample weights (consumed during fit, read by nothing afterwards).
@@ -2452,9 +2456,11 @@ class MRMR(
                         _fitted = self._fit_body(X, y, groups=groups, sample_weight=sample_weight, **fit_params)
                 else:
                     _fitted = self._fit_body(X, y, groups=groups, sample_weight=sample_weight, **fit_params)
+                finish_degenerate_column_audit(self)  # the audit's collinearity pass ran beside the fit: the fit's wall includes waiting for it
                 log_mrmr_fit_summary(self, time.perf_counter() - _t_fit0)
                 return _fitted
             finally:
+                finish_degenerate_column_audit(self)  # a failed fit leaves no audit thread running either
                 self._exit_active_fit_scope()
         finally:
             self._fit_reentrancy_lock.release()

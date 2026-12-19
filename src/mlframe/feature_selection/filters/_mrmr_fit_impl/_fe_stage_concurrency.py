@@ -99,9 +99,10 @@ def private_copy(estimator: Any) -> Any:
     cls: Any = type(estimator)
     clone = cls.__new__(cls)  # not object.__new__: a class with its own C-level __new__ (types.SimpleNamespace) refuses it
     clone.__dict__.update(vars(estimator))
-    for name, value in vars(clone).items():
+    d = clone.__dict__
+    for name, value in list(d.items()):
         if isinstance(value, (list, dict, set)):
-            setattr(clone, name, type(value)(value))
+            d[name] = type(value)(value)  # into ``__dict__`` as the copy above: a property's setter (``degenerate_columns_`` drops a pending pass) is not a copy
     return clone
 
 

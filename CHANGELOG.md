@@ -96,6 +96,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Changed
 
+- On a wide frame, the collinearity pass of MRMR's degenerate-column audit runs beside the fit; `degenerate_columns_` is complete when `fit` returns. `MLFRAME_DEGENERATE_AUDIT_BACKGROUND=0` runs it before the fit goes on.
 - Additive fusion keeps a fused sum only when it does not worsen the out-of-fold error (`MLFRAME_FE_FUSION_OOF_GATE=0` restores), reads the continuous target, and is offered the finished selection.
 - Dense projections are no longer pair-search operands (`MLFRAME_FE_PROJECTION_OPERANDS=1` keeps them); a pair whose winner is an honest 1-D summary of an interaction is admitted (`MLFRAME_FE_PAIR_INTERACTION_GATE=0` off).
 - The FE pair stage codes engineered columns at the raw operands' resolution; `MLFRAME_FE_PAIR_NBINS_LEGACY=1` restores `quantization_nbins`.

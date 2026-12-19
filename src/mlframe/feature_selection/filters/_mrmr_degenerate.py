@@ -862,7 +862,16 @@ def _scan_columns(columns: Any) -> "Iterator[tuple]":
 
 
 def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> dict:
-    """Cheap O(p) degenerate-column scan. Returns ``{column: reason}``.
+    """Cheap O(p) degenerate-column scan. Returns ``{column: reason}``: :func:`_audit_degenerate_columns_split` with its streamed collinearity pass run here."""
+    degenerate, streamed = _audit_degenerate_columns_split(X, max_collinearity_cols, max_collinearity_bytes)
+    if streamed is not None:
+        degenerate.update(streamed())
+    return degenerate
+
+
+def _audit_degenerate_columns_split(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> "tuple[dict, Callable[[], dict] | None]":
+    """The degenerate-column scan as ``(verdicts, streamed)``: ``streamed`` is ``None``, or the streamed collinearity pass still to run, which returns the ``collinear_with`` verdicts
+    to append to ``verdicts`` in order (the pass only flags live columns, none of which has a verdict yet, so it reads nothing ``verdicts`` holds and the merged dict is the one-pass result).
 
     Order of precedence per column: all_nan > constant > duplicate_of > collinear_with. A column flagged for an earlier reason is NOT also tested for a later one
     (an all-NaN column is reported as ``all_nan``, never as a duplicate of another all-NaN column). Duplicate / collinear are reported relative to the FIRST
@@ -939,8 +948,15 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         )
         # the tolerance of the Gram branch: an exact linear copy reads |corr| = 1 within the rounding of the criterion dtype
         stream_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(_crit_np_dtype()).eps) * float(np.sqrt(n_rows)))
-        good_stream, hits_stream = _collinear_hits_streaming(X, live, n_rows, stream_tol)
-        _flag_collinear(live, good_stream, lambda j: hits_stream.get(j, ()), degenerate)
+
+        def _streamed() -> dict:
+            """The ``collinear_with`` verdicts of the live columns."""
+            good_stream, hits_stream = _collinear_hits_streaming(X, live, n_rows, stream_tol)
+            found: dict = {}
+            _flag_collinear(live, good_stream, lambda j: hits_stream.get(j, ()), found)
+            return found
+
+        return degenerate, _streamed
     elif len(live) >= 2:
         names = live
         # ROW-major (K, n_rows), not (n_rows, K): writing ``M[k, :] = col`` fills a CONTIGUOUS row, while the previous ``M[:, k] = col`` wrote a column of a C-order
@@ -955,7 +971,42 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         collinear_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(_crit_np_dtype()).eps) * float(np.sqrt(n_rows)))
         _flag_collinear(names, good, lambda j: np.where(np.abs(abs_corr[j, :j] - 1.0) <= collinear_tol)[0], degenerate)
 
-    return degenerate
+    return degenerate, None
+
+
+#: ``MRMR.__dict__`` key of the streamed collinearity pass still running beside the fit (see :func:`record_degenerate_column_audit`).
+PENDING_DEGENERATE_KEY = "_degenerate_audit_pending_"
+
+
+class _PendingCollinearPass:
+    """The streamed collinearity pass of one audit on its own thread: :meth:`result` waits for it and returns its verdicts, or the exception it raised."""
+
+    def __init__(self, streamed: "Callable[[], dict]") -> None:
+        import contextvars
+
+        self._out: list = []
+        ctx = contextvars.copy_context()  # the fit's context variables, as the inline pass saw them
+        self._thread = threading.Thread(target=ctx.run, args=(self._run, streamed), name="mrmr_degenerate_collinear", daemon=True)
+        self._thread.start()
+
+    def _run(self, streamed: "Callable[[], dict]") -> None:
+        """Runs the pass and keeps its verdicts or its exception."""
+        try:
+            self._out.append(streamed())
+        except BaseException as exc:  # audit-exempt: broad_except_swallow -- kept and handed to the reader by ``result``, which records the failure on the estimator
+            self._out.append(exc)
+
+    def result(self) -> "dict | BaseException":
+        """The verdicts (or the exception) once the thread has finished."""
+        self._thread.join()
+        return self._out[0] if self._out else RuntimeError("the collinearity pass thread ended without a result")
+
+
+def _background_collinear_pass() -> bool:
+    """Whether the streamed collinearity pass runs beside the fit (``MLFRAME_DEGENERATE_AUDIT_BACKGROUND=0`` runs it inline, before the fit goes on)."""
+    import os
+
+    return os.environ.get("MLFRAME_DEGENERATE_AUDIT_BACKGROUND", "1").strip() != "0"
 
 
 def record_degenerate_column_audit(self: Any, X: Any) -> None:
@@ -964,6 +1015,10 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
     Lives here rather than on the class so ``_mrmr_class`` stays inside its LOC ceiling. The audit is diagnostic only: it removes no
     column and changes no selection, so a failure inside it must never break a fit that would otherwise succeed. What the failure must
     NOT do is look like a clean result, which is why the flag is recorded alongside the (empty) mapping.
+
+    The streamed collinearity pass of a wide frame (5.9 s of a 100000 x 10000 fit's start, the fit waiting on it) runs on its own thread beside the fit: the scan's verdicts are recorded
+    at once, and the first read of ``degenerate_columns_`` (or the end of the fit, :func:`finish_degenerate_column_audit`) waits for the pass and appends its ``collinear_with`` verdicts.
+    The fit's only earlier reader takes the constant / all-NaN verdicts (:func:`degenerate_verdicts_so_far`), which the pass never adds.
 
     Args:
         self: the estimator the results are recorded on.
@@ -975,7 +1030,11 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
     try:
         # the audit runs before the fit records its shape, so the AUTO STRICT gate is given the frame's own (else the device scan never ran on an unforced fit)
         with auto_fit_shape_unless_set(int(shape[0]) if shape else None, int(shape[1]) if shape is not None and len(shape) > 1 else None):
-            self.degenerate_columns_ = audit_degenerate_columns(X)
+            degenerate, streamed = _audit_degenerate_columns_split(X, _COLLINEARITY_PASS_MAX_COLS)  # read when called, so a test can lower it
+            if streamed is not None and not _background_collinear_pass():
+                degenerate.update(streamed())
+                streamed = None
+        self.degenerate_columns_ = degenerate
         self.degenerate_audit_failed_ = False
     except Exception as exc:
         # WARNING, not DEBUG: an empty mapping alone cannot be told apart from "audited, found nothing", which is the answer a reader
@@ -983,3 +1042,34 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
         logger.warning("mrmr: degenerate-column audit failed, so degenerate_columns_ is empty for lack of a result: %r", exc, exc_info=True)
         self.degenerate_columns_ = {}
         self.degenerate_audit_failed_ = True
+        return
+    if streamed is not None:
+        self.__dict__[PENDING_DEGENERATE_KEY] = _PendingCollinearPass(streamed)
+
+
+def resolve_degenerate_columns(self: Any) -> dict:
+    """``degenerate_columns_`` with a pending collinearity pass waited for and merged (``AttributeError`` on an estimator that has none, as an unfitted one reads)."""
+    d = self.__dict__
+    pending = d.pop(PENDING_DEGENERATE_KEY, None)
+    if pending is not None:
+        got = pending.result()
+        if isinstance(got, BaseException):
+            # as an inline audit failure: logged and flagged, never raised, since the diagnostic must not fail the fit
+            logger.warning("mrmr: the degenerate-column collinearity pass failed, so degenerate_columns_ holds no collinear_with verdicts: %r", got, exc_info=got)
+            d["degenerate_audit_failed_"] = True
+        else:
+            d.setdefault("degenerate_columns_", {}).update(got)
+    if "degenerate_columns_" not in d:
+        raise AttributeError("degenerate_columns_")
+    return d["degenerate_columns_"]
+
+
+def finish_degenerate_column_audit(self: Any) -> None:
+    """Wait for a pending collinearity pass and merge it (nothing to do without one): the fit ends with the audit complete, so no thread outlives it."""
+    if PENDING_DEGENERATE_KEY in getattr(self, "__dict__", {}):
+        resolve_degenerate_columns(self)
+
+
+def degenerate_verdicts_so_far(self: Any) -> dict:
+    """The verdicts recorded so far, without waiting for a pending collinearity pass: complete for ``all_nan``, ``constant`` and ``duplicate_of`` (the pass adds only ``collinear_with``)."""
+    return self.__dict__.get("degenerate_columns_") or {}
