@@ -331,9 +331,10 @@ def _make_null_binner(self: Any, binning: BinningSpec, x_for_cat: Any, cols: Any
 
 def _install_honest_null_hook(
     self: Any, *, categorize_dataset: Any, _x_for_cat: Any, cols: Any, data: Any, nbins: Any, _y_for_strategy: Any, _binning: BinningSpec,
-    _binning_kwargs: Any, _strategy_for_categorize: Any,
+    _binning_kwargs: Any, _strategy_for_categorize: Any, _early_spec: Any = None,
 ) -> None:
-    """Attach the target-permutation null of supervised binning to ``self``: the codes of each permutation are re-binned on the permuted raw target."""
+    """Attach the target-permutation null of supervised binning to ``self``: the codes of each permutation are re-binned on the permuted raw target. ``_early_spec``: the honest spec started
+    beside the categorisation (``_honest_spec_early``), taken when it was built for these columns."""
     _y_raw_for_null = np.asarray(_y_for_strategy)
 
     # Only the columns whose codes depend on the target are re-binned per permutation; the others keep their observed codes (copied now, so a later in-place
@@ -414,37 +415,19 @@ def _install_honest_null_hook(
 
     _attach_column_hook(_honest_null_codes, _binner, _y_raw_for_null, len(cols))
 
-    # Numba spec for the honest null (see _mdlp_honest_njit): only the plain 'mdlp' (fayyad_irani) strategy with no extra kwargs is covered by the njit chain, whose
-    # identity with categorize_dataset was verified on continuous columns; other strategies keep the categorise-per-permutation path.
-    _kw_keys = set((_binning_kwargs or {}).keys())
-    _strategy_lc = _binning.scheme
-    # ``mdlp_fast_mode=False`` is the production default, so spelling it out selects the same categorisation; only ``True`` (the
-    # depth-capped path) is outside the njit chain.
-    _fast_mode_off = not bool((_binning_kwargs or {}).get("mdlp_fast_mode", False))
-    if (
-        _strategy_lc in ("mdlp", "mdlp_validated")
-        and _kw_keys <= {"max_depth", "max_adaptive_nbins", "mdlp_fast_mode"}
-        and (_fast_mode_off or _kw_keys <= {"max_depth", "max_adaptive_nbins"})
-    ):
-        from mlframe.feature_selection.filters._honest_spec import build_honest_spec
+    # Numba spec for the honest null (see _mdlp_honest_njit): only the strategies the njit chain covers (``honest_spec_args``) get one; the others keep the categorise-per-permutation path.
+    from ._honest_spec_early import honest_spec_args
 
-        _validated = _strategy_lc == "mdlp_validated"
-        # The validated strategy bins against at most 64 target classes: a target with more distinct values is first cut into 64 quantile classes
-        # (mdlp_bin_edges_oos_validated). The class of a row does not depend on the row order, so the permuted target's classes are the permuted
-        # classes of the observed target and the null can run on those.
-        _y_spec = _validated_target_classes(_y_raw_for_null) if _validated else _y_raw_for_null
-        if _y_spec is not None:
-            setattr(  # noqa: B010 - the nested function carries its spec as an attribute
-                _honest_null_codes,
-                "spec",
-                build_honest_spec(
-                    X=_x_for_cat,
-                    cols=list(cols),
-                    y_raw=_y_spec,
-                    max_depth=int((_binning_kwargs or {}).get("max_depth", 8)),
-                    method="oos" if _validated else "mdlp",
-                ),
-            )
+    _spec_args = honest_spec_args(self, _binning, _binning_kwargs, _y_raw_for_null)
+    if _spec_args is not None:
+        _have, _spec = _early_spec.take(cols, _spec_args) if _early_spec is not None else (False, None)
+        if not _have:
+            from mlframe.feature_selection.filters._honest_spec import build_honest_spec
+
+            _spec = build_honest_spec(X=_x_for_cat, cols=list(cols), y_raw=_spec_args[0], max_depth=_spec_args[1], method=_spec_args[2])
+        setattr(_honest_null_codes, "spec", _spec)  # noqa: B010 - the nested function carries its spec as an attribute
+    elif _early_spec is not None:
+        _early_spec.wait()
     self._honest_null_codes_fn = _honest_null_codes
 
 
@@ -535,18 +518,26 @@ def _discretize_inputs_part1(
     _fold_codes = None
     if getattr(self, "categorical_fold_strategy", "frequency") == "target_stat" and target_names:
         _fold_codes = _fold_target(self, np.asarray(_x_for_cat[target_names[0]]))
-    data, cols, nbins = categorize_dataset(
-        df=_x_for_cat,
-        method=self.quantization_method,
-        n_bins=self.quantization_nbins,
-        dtype=_code_alloc_dtype(self),
-        max_categorical_cardinality=getattr(self, "max_categorical_cardinality", None), categorical_fold_min_support=_fold_support(self), categorical_fold_target=_fold_codes,
-        missing_strategy=_strategy_for_categorize,
-        binning=_binning,
-        binning_kwargs=_binning_kwargs,
-        y_for_strategy=_y_for_strategy,
-        cache_dir=getattr(self, "cache_dir", None),
-    )
+    from ._honest_spec_early import start_early_honest_spec
+
+    _early_spec = start_early_honest_spec(self, _binning, _binning_kwargs, _x_for_cat, _y_for_strategy)  # the honest spec of a supervised MDLP fit, built beside the categorisation
+    try:
+        data, cols, nbins = categorize_dataset(
+            df=_x_for_cat,
+            method=self.quantization_method,
+            n_bins=self.quantization_nbins,
+            dtype=_code_alloc_dtype(self),
+            max_categorical_cardinality=getattr(self, "max_categorical_cardinality", None), categorical_fold_min_support=_fold_support(self), categorical_fold_target=_fold_codes,
+            missing_strategy=_strategy_for_categorize,
+            binning=_binning,
+            binning_kwargs=_binning_kwargs,
+            y_for_strategy=_y_for_strategy,
+            cache_dir=getattr(self, "cache_dir", None),
+        )
+    except Exception:
+        if _early_spec is not None:
+            _early_spec.wait()
+        raise
     logger.debug("categorized.")
     # Supervised binning fits its cut points on the target, so the significance null must re-bin on every permuted target with the SAME production categorisation; a
     # null that permutes y over fixed codes cannot see the in-sample bias of those cuts. The closure is stripped from pickles (see MRMR.__getstate__).
@@ -563,7 +554,10 @@ def _discretize_inputs_part1(
             _binning=_binning,
             _binning_kwargs=_binning_kwargs,
             _strategy_for_categorize=_strategy_for_categorize,
+            _early_spec=_early_spec,
         )
     else:
+        if _early_spec is not None:
+            _early_spec.wait()
         self._honest_null_codes_fn = None
     return None if _binning.is_fixed else _binning, _x_for_cat, cols, data, nbins

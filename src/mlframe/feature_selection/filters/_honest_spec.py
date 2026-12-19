@@ -138,16 +138,18 @@ def _scan_columns(X: pd.DataFrame, cols: Sequence[str]) -> "list[tuple] | None":
 
     clean = _clean_float32_columns(X, cols)
 
-    def _scan(j: int) -> tuple:
-        """The scan of ``cols[j]``; a float32 column the finite pass already cleared is clean without a second read."""
-        return ("clean",) if j in clean else _scan_column(X, cols[j])
-
-    jobs = _resolve_edge_jobs(None, len(cols) - len(clean))
-    if jobs > 1 and len(cols) - len(clean) > 1:
+    # a float32 column the finite pass already cleared is clean without a second read; only the others go to the pool (a task per cleared column was 10000 submits of about 60 us each
+    # at 100000 x 10000, for no work)
+    scans: list = [("clean",) if j in clean else None for j in range(len(cols))]
+    todo = [j for j in range(len(cols)) if j not in clean]
+    jobs = _resolve_edge_jobs(None, len(todo))
+    if jobs > 1 and len(todo) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            scans = list(pool.map(_scan, range(len(cols))))
+            for j, scan in zip(todo, pool.map(lambda j: _scan_column(X, cols[j]), todo)):
+                scans[j] = scan
     else:
-        scans = [_scan(j) for j in range(len(cols))]
+        for j in todo:
+            scans[j] = _scan_column(X, cols[j])
     return None if any(scan[0] == "unusable" for scan in scans) else scans
 
 
