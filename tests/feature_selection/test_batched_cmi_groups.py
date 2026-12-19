@@ -142,6 +142,8 @@ def test_device_smem_and_global_xyz_paths_agree_with_the_cpu_twin():
 @pytest.mark.parametrize("dtype", ["int32", "int64"])
 def test_seg_entropy_fused_equals_the_reference_chain(monkeypatch, dtype):
     """The one-reduction entropy and the non-zero count give the reference chain's entropies (to rounding of the summation) and the same occupied-cell counts, empty rows included."""
+    if not _cuda_ready():
+        pytest.skip("no CUDA device visible to cupy")
     import cupy as cp
 
     from mlframe.feature_selection.filters import _fe_batched_cmi_groups as g

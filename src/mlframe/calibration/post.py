@@ -49,9 +49,13 @@ from mlframe.utils.log_throttle import log_throttle
 # get_postcalibrators(); module-level import would crash pytest collection on such boxes even though the rest of the module doesn't need these.
 from sklearn.calibration import CalibratedClassifierCV
 
+# An optional calibrator library counts as unavailable when its import fails for ANY reason a broken install can raise, not only a missing package: netcal pulls pyro,
+# which evaluates torch.jit.script at import and raised AttributeError on the torch 2.16 wheel (a DLL-load failure is an OSError); one such library must skip only its own candidates.
+_OPTIONAL_IMPORT_ERRORS = (ImportError, AttributeError, OSError)
+
 try:
     from dirichletcal.calib.fulldirichlet import FullDirichletCalibrator
-except ImportError:
+except _OPTIONAL_IMPORT_ERRORS:
     FullDirichletCalibrator = None
 
 # -----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -73,7 +77,7 @@ def _try_import_class(module_path: str, class_name: str) -> Optional[type]:
     try:
         module = __import__(module_path, fromlist=[class_name])
         return getattr(module, class_name)  # type: ignore[no-any-return]
-    except ImportError as _exc:
+    except _OPTIONAL_IMPORT_ERRORS as _exc:
         logger.debug("_try_import_class fell back to its default after %s", type(_exc).__name__)
         return None
 
@@ -303,6 +307,15 @@ def named_calibrator(
     )
 
 
+def _safe_named(cls: type, **named_kwargs: Any) -> Optional[Any]:
+    """``named_calibrator(cls(), ...)``, or None when the library's own constructor raises (pycalib passes ``multi_class`` to a scikit-learn that no longer takes it); one such class skips only itself."""
+    try:
+        return named_calibrator(cls(), **named_kwargs)
+    except Exception as exc:  # a third-party constructor may raise anything
+        logger.warning("calibrator %s.%s is unavailable and is skipped: %s: %s", cls.__module__, cls.__name__, type(exc).__name__, exc)
+        return None
+
+
 def should_run(name: str, include: Optional[list[str]] = None, skip: Optional[list[str]] = None) -> bool:
     """Return whether a calibrator ``name`` passes the include/skip regex filters.
 
@@ -328,27 +341,27 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
     try:
         import netcal.binning as _netcal_binning
         import netcal.scaling as _netcal_scaling
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         _netcal_binning = _netcal_scaling = None
     try:
         import pycalib.models as _pycalib_models
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         _pycalib_models = None
     try:
         import ml_insights as mli
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         mli = None
     try:
         from betacal import BetaCalibration
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         BetaCalibration = None
     try:
         import calibration as verified_calibration
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         verified_calibration = None
     try:
         from venn_abers import VennAbersCalibrator
-    except ImportError:
+    except _OPTIONAL_IMPORT_ERRORS:
         VennAbersCalibrator = None
 
     calibrators = [
@@ -376,7 +389,7 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
         calibrators.append(named_calibrator(VennAbersCalibrator(), lib="vaa"))
     if _netcal_binning is not None:
         calibrators.extend(
-            named_calibrator(cls(), lib="netcal")
+            c
             for cls in [
                 _netcal_binning.BBQ,
                 _netcal_binning.HistogramBinning,
@@ -384,10 +397,11 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
                 _netcal_binning.ENIR,
                 _netcal_binning.NearIsotonicRegression,
             ]
+            if (c := _safe_named(cls, lib="netcal")) is not None
         )
     if _netcal_scaling is not None:
         calibrators.extend(
-            named_calibrator(cls(), lib="netcal")
+            c
             for cls in [
                 _netcal_scaling.TemperatureScaling,
                 _netcal_scaling.BetaCalibration,
@@ -395,10 +409,11 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
                 _netcal_scaling.LogisticCalibration,
                 _netcal_scaling.LogisticCalibrationDependent,
             ]
+            if (c := _safe_named(cls, lib="netcal")) is not None
         )
     if _pycalib_models is not None:
         calibrators.extend(
-            named_calibrator(cls(), lib="pycalib", transform_method_name="predict_proba")
+            c
             for cls in [
                 _pycalib_models.IsotonicCalibration,
                 _pycalib_models.SigmoidCalibration,
@@ -406,6 +421,7 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
                 _pycalib_models.LogisticCalibration,
                 _pycalib_models.BetaCalibration,
             ]
+            if (c := _safe_named(cls, lib="pycalib", transform_method_name="predict_proba")) is not None
         )
 
     if FullDirichletCalibrator:

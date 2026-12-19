@@ -141,7 +141,7 @@ def ranknet_pairwise_loss(scores: torch.Tensor, relevance: torch.Tensor) -> torc
 
 
 # The torch 2.16 wheel the CI matrices install exposes no torch.jit.script: the kernel then runs eagerly, same result, a few microseconds slower.
-_script: Any = getattr(torch.jit, "script", None) or (lambda fn: fn)
+_script: Any = getattr(torch.jit, "script", lambda fn: fn)
 
 
 @_script

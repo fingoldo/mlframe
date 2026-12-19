@@ -43,7 +43,7 @@ def _final_design(self: Any, X: Any, selected_vars: Any, cols: Any, engineered_r
         name = str(cols[i])
         if name in X.columns and name not in engineered_recipes and is_number_dtype(X[name].dtype):
             design[name] = np.asarray(X[name].to_numpy(), dtype=_crit_np_dtype())
-    for name, rec in zip([str(f) for f in (self._engineered_features_ or [])], self._engineered_recipes_ or []):
+    for name, rec in zip([str(f) for f in (getattr(self, "_engineered_features_", None) or [])], self._engineered_recipes_ or []):
         design[name] = np.nan_to_num(np.asarray(apply_recipe(rec, X), dtype=_crit_np_dtype()).ravel(), nan=0.0, posinf=0.0, neginf=0.0)
     return design
 
@@ -103,7 +103,7 @@ def _restore_pool(self: Any) -> "tuple[list, list]":
     pruned = []
     if getattr(self, "fe_residual_rescue_enable", False) and getattr(self, "redundancy_policy", "emit_both") == "drop":
         pruned = [n for n in (getattr(self, "_residual_rescue_pruned_raw_", None) or []) if n]
-    orphans = orphaned_redundancy_drops(self, {str(f) for f in (self._engineered_features_ or [])})
+    orphans = orphaned_redundancy_drops(self, {str(f) for f in (getattr(self, "_engineered_features_", None) or [])})
     pruned += [n for n in orphans if n not in pruned]
     return pruned, orphans
 
