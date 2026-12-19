@@ -20,6 +20,7 @@ from ._fe_gpu_vram import pool_column_block
 from mlframe.utils.log_throttle import log_throttle
 from ._gpu_resident_select_kernels import _transpose_to_cm
 from ._oom_retry import oom_resilient, reraise_oom
+from ._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ def _presort_by_keys(cp, raw_cont: np.ndarray, device_order: bool = False) -> "t
     for c0 in range(0, k, block):
         c1 = min(k, c0 + block)
         kc = c1 - c0
-        cm = _transpose_to_cm(cp.asarray(np.ascontiguousarray(raw_cont[:, c0:c1])))  # (kc, n) float32, one row per column
+        cm = _transpose_to_cm(cp.asarray(take_columns(raw_cont, slice(c0, c1))))  # (kc, n) float32, one row per column
         bits = (cm + np.float32(0.0)).view(cp.uint32)  # -0.0 becomes +0.0
         ordered = bits ^ ((bits >> 31) * np.uint32(0xFFFFFFFF) | np.uint32(0x80000000))  # unsigned order of the float order
         key = (cp.arange(kc, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (ordered.astype(cp.uint64) << np.uint64(row_bits)) | rows
@@ -114,7 +115,7 @@ def _presort_by_two_sorts(cp, raw_cont: np.ndarray) -> "tuple[np.ndarray, np.nda
     for c0 in range(0, k, block):
         c1 = min(k, c0 + block)
         kc = c1 - c0
-        cm = _transpose_to_cm(cp.asarray(np.ascontiguousarray(raw_cont[:, c0:c1])))  # (kc, n), one row per column
+        cm = _transpose_to_cm(cp.asarray(take_columns(raw_cont, slice(c0, c1))))  # (kc, n), one row per column
         bits = (cm + raw_cont.dtype.type(0.0)).view(uint_t)  # -0.0 becomes +0.0
         ordered = (bits ^ ((bits >> uint_t(shift)) * full | sign)).ravel()  # unsigned order of the float order
         del cm, bits
@@ -200,7 +201,7 @@ def _presort_by_exact_groups(cp, raw_cont: np.ndarray, device_order: bool = Fals
     rows = cp.arange(n, dtype=cp.uint64)[None, :]
     for c0 in range(0, k, block):
         c1 = min(k, c0 + block)
-        cm = _transpose_to_cm(cp.asarray(np.ascontiguousarray(raw_cont[:, c0:c1])))  # (kc, n) double precision, one row per column
+        cm = _transpose_to_cm(cp.asarray(take_columns(raw_cont, slice(c0, c1))))  # (kc, n) double precision, one row per column
         exact = cp.asnumpy((cm.astype(cp.float32).astype(cp.float64) == cm).all(axis=1))  # Intentional float64: the comparison is against the widened copy
         for group, narrow in ((np.flatnonzero(exact), True), (np.flatnonzero(~exact), False)):
             if group.size == 0:
@@ -260,7 +261,7 @@ def presort_and_ties_gpu(raw_cont: np.ndarray, device_order: bool = False) -> "t
             c1 = min(k, c0 + block)
             cols = idx = sv = tie_dev = None
             try:
-                cols = _transpose_to_cm(cp.asarray(np.ascontiguousarray(raw_cont[:, c0:c1])))  # one contiguous row per column, transposed on the device
+                cols = _transpose_to_cm(cp.asarray(take_columns(raw_cont, slice(c0, c1))))  # one contiguous row per column, transposed on the device
                 idx = device_argsort(cols, axis=1)
                 sv = cp.take_along_axis(cols, idx, axis=1)
                 tie_dev = cp.zeros((c1 - c0, n), dtype=cp.uint8)

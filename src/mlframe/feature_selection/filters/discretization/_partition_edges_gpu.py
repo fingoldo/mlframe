@@ -17,6 +17,7 @@ import numpy as np
 from .._device_budget import fit_items
 
 from .._device_sort_safe import releases_cached_blocks
+from .._fast_host_ops import put_columns, take_columns
 from .._fe_frame_device_store import device_block
 
 from ._partition_codes_gpu import edge_codes_block_device
@@ -48,7 +49,7 @@ def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int,
     dev = device_block(arr[:, j0:j1])
     if dev is not None:
         return cp.ascontiguousarray(dev.T)
-    return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
+    return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
 
 
 @releases_cached_blocks
@@ -112,7 +113,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
                     sel = np.flatnonzero(plain_b)
                     rows_d = xd if sel.size == b else xd[cp.asarray(sel)]
                     codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(part[sel, 1:-1]), np.int8)
-                    fused["codes"][:, j0 + sel] = cp.ascontiguousarray(codes_d.T).get()
+                    put_columns(fused["codes"], j0 + sel, cp.ascontiguousarray(codes_d.T).get())  # numpy's fancy column assignment was 0.33 s a block
                     fused["done"][j0 + sel] = True
                     del rows_d, codes_d
         return full, distinct

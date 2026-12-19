@@ -28,6 +28,7 @@ from numba import njit, prange
 
 from .._device_budget import fit_items
 from .._device_sort_safe import releases_cached_blocks
+from .._fast_host_ops import put_columns, take_columns
 from .._fe_frame_device_store import device_block
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 from .._numba_utils_gamma import _analytic_p_value
@@ -293,7 +294,7 @@ def _block_rows(cp: Any, arr: np.ndarray, j0: int, j1: int) -> Any:
         return cp.ascontiguousarray(dev.T)
     from .._gpu_resident_select_kernels import _transpose_to_cm
 
-    return _transpose_to_cm(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])))
+    return _transpose_to_cm(cp.asarray(take_columns(arr, slice(j0, j1))))
 
 
 @releases_cached_blocks
@@ -363,7 +364,7 @@ def mdlp_root_screen_device(arr: np.ndarray, y: np.ndarray, kwargs: dict, fused:
                 if plain.size:
                     rows_d = rows if plain.size == b else rows[cp.asarray(plain)]
                     codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(full[plain, 1:-1]), np.int8)
-                    fused["codes"][:, j0 + plain] = cp.ascontiguousarray(codes_d.T).get()
+                    put_columns(fused["codes"], j0 + plain, cp.ascontiguousarray(codes_d.T).get())  # numpy's fancy column assignment was 0.33 s a block
                     fused["done"][j0 + plain] = True
                     del rows_d, codes_d
             del rows, stats_d, left_d, q_d
@@ -395,7 +396,6 @@ def mdlp_edges_device(arr: np.ndarray, y: np.ndarray, kwargs: dict, fused: "Opti
     rest = np.flatnonzero(~rejected)
     if rest.size:
         from .._adaptive_nbins import per_feature_edges
-        from .._fast_host_ops import take_columns
 
         searched = per_feature_edges(take_columns(arr, rest), y=y, method="mdlp", base=base, **kwargs)
         for j, e in zip(rest, searched):

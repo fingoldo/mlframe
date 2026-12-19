@@ -745,12 +745,38 @@ def _take_rows_columns(arr: np.ndarray, idx: Any, rows: Any) -> np.ndarray:
     return out
 
 
+@njit(parallel=True, nogil=True, cache=True)
+def _copy_column_run_njit(arr: np.ndarray, c0: int, out: np.ndarray) -> None:
+    """``out[i, t] = arr[i, c0 + t]``: the consecutive columns ``c0 .. c0 + out.shape[1] - 1`` of the C-contiguous ``arr``, tiles of 256 rows in parallel, one contiguous run of each row copied."""
+    n = out.shape[0]
+    m = out.shape[1]
+    for bt in prange((n + 255) // 256):
+        for i in range(bt * 256, min(n, (bt + 1) * 256)):
+            for t in range(m):
+                out[i, t] = arr[i, c0 + t]
+
+
 def take_columns(arr: np.ndarray, idx: Any, rows: Any = None) -> np.ndarray:
     """``np.ascontiguousarray(arr[:, idx])`` for a 2-D ``arr``: an integer index gathers the columns on all cores (8 to 14 times faster than ``np.take`` along the column axis at 100000 x 500 float32, the same
-    bytes; on int8 codes 100000 x 10000, 3000 columns: 0.07 s against 1.1 s for ``np.take`` and 11.5 s for ``arr[:, idx]``); a mask, slice, other dtype or other index keeps the numpy path.
+    bytes; on int8 codes 100000 x 10000, 3000 columns: 0.07 s against 1.1 s for ``np.take`` and 11.5 s for ``arr[:, idx]``), and so does a slice of unit step whose view is not C-contiguous; a mask,
+    another slice, other dtype or other index keeps the numpy path.
     ``rows``: only those rows, ``np.ascontiguousarray(arr[rows][:, idx])`` without copying the rows of the columns not taken."""
     if rows is not None:
         return _take_rows_columns(arr, idx, rows)
+    if isinstance(idx, slice) and getattr(arr, "ndim", 0) == 2 and idx.step in (None, 1):
+        # a run of columns: the view itself when it is already C-contiguous (as ``np.ascontiguousarray`` returns it), else the parallel gather (the single-threaded copy of a strided block was
+        # 16 ms for 82 float32 columns of 100000 rows, paid before every device upload)
+        view = arr[:, idx]
+        if view.flags.c_contiguous:
+            return view
+        start, stop, _step = idx.indices(int(arr.shape[1]))
+        width = max(0, stop - start)
+        if arr.flags.c_contiguous and arr.dtype in _GATHER_DTYPES and arr.shape[0] * width >= 1 << 20:
+            out = np.empty((arr.shape[0], width), dtype=arr.dtype)
+            with parallel_kernel_entry():
+                _copy_column_run_njit(arr, start, out)  # one contiguous run a row, no column index: 6.4 ms against 10.9 for the gather and 17.3 for numpy (82 of 2000 float32 columns, 100000 rows)
+            return out
+        idx = np.arange(start, stop, dtype=np.int64)
     index = np.asarray(idx) if not isinstance(idx, slice) else None
     if arr.ndim != 2 or index is None or index.ndim != 1 or index.dtype.kind not in "iu":
         return np.ascontiguousarray(arr[:, idx])
@@ -886,3 +912,33 @@ def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
             _finite_columns_rowmajor_at(base, np.asarray(idx, dtype=np.int64), res)
         out[np.asarray(js, dtype=np.int64)] = res
     return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _put_columns_njit(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
+    """``dst[:, cols] = src`` for row-major ``dst`` (n, K) and ``src`` (n, m): row tiles in parallel, every row of ``src`` read once and written within the same row of ``dst``."""
+    n = src.shape[0]
+    m = cols.shape[0]
+    for bt in prange((n + 1023) // 1024):
+        for i in range(bt * 1024, min(n, (bt + 1) * 1024)):
+            for t in range(m):
+                dst[i, cols[t]] = src[i, t]
+
+
+def put_columns(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
+    """``dst[:, cols] = src``, the same values: a slice assignment when ``cols`` is one run of consecutive columns, else the row-parallel scatter for C-contiguous arrays of one dtype, else numpy.
+
+    numpy's advanced-index assignment along the columns writes element by element: 331 ms for 160 int8 columns of 100000 rows, against 3 ms for the slice, and the fused device binning wrote every
+    block of codes that way (60 blocks, 14.6 s of a 100000 x 10000 fit)."""
+    cols = np.asarray(cols, dtype=np.int64)
+    if cols.size == 0:
+        return
+    c0 = int(cols[0])
+    if cols.size == 1 or bool(np.all(np.diff(cols) == 1)):
+        dst[:, c0 : c0 + int(cols.size)] = src
+        return
+    if dst.dtype == src.dtype and dst.ndim == 2 and src.ndim == 2 and dst.flags.c_contiguous and src.flags.c_contiguous and src.shape == (dst.shape[0], cols.size) and int(cols.min()) >= 0:
+        with parallel_kernel_entry():  # the binning blocks run on a thread pool
+            _put_columns_njit(dst, cols, src)
+        return
+    dst[:, cols] = src

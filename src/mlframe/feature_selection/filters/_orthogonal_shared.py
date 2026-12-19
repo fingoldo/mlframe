@@ -86,7 +86,9 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
     if done.all():
         return out
     cols = np.flatnonzero(~done)
-    tied_cols = arr[:, cols]
+    from ._fast_host_ops import put_columns, take_columns
+
+    tied_cols = take_columns(arr, cols)  # the gather on all cores: numpy's column fancy-index reads element by element
     from ._quantile_codes_gpu import _device_wanted
     from ._quantile_tied_codes_gpu import tied_quantile_codes_device
 
@@ -95,7 +97,7 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
     if tied_cols.dtype in (np.float32, np.float64) and _device_wanted(np.float32, int(tied_cols.size), host_consumer=True):
         tied = tied_quantile_codes_device(tied_cols, int(nbins), dtype)
         if tied is not None:
-            out[:, cols] = tied
+            put_columns(out, cols, tied)
             return out
     arr = np.asarray(
         # Intentional float64: the tied-column fits are in double precision
@@ -114,7 +116,7 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
             continue
         inner = col_edges[1:-1]
         out[:, j] = np.searchsorted(inner, arr[:, j], side="right").astype(dtype)
-    out_all[:, cols] = out
+    put_columns(out_all, cols, out)
     return out_all
 
 

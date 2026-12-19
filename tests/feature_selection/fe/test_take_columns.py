@@ -123,3 +123,30 @@ def test_columns_at_rows_equals_the_stack_of_the_gathered_columns():
     assert calls == [1] and got.flags.c_contiguous and got.dtype == np.float32 and np.array_equal(got, want)
     with pytest.raises(IndexError):
         H.columns_at_rows([base[:, 0], base[:, 1]], np.array([0, 3000]), np.float32)
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("bounds", [(3, 40), (0, 64), (60, 64), (10, 10), (-20, None)], ids=["middle", "all", "tail", "empty", "negative"])
+def test_take_columns_slice_equals_ascontiguousarray(order, bounds):
+    """A unit-step slice gives the bytes of ``np.ascontiguousarray(arr[:, a:b])``; a strided C-ordered block takes the parallel run copy, and a view that is already C-contiguous comes back
+    without a copy."""
+    from mlframe.feature_selection.filters import _fast_host_ops as H
+
+    rng = np.random.default_rng(5)
+    arr = np.asarray(rng.normal(size=(40000, 64)).astype(np.float32), order=order)  # 37 middle columns: above the 1 << 20 cells of the parallel run copy
+    sl = slice(*bounds)
+    want = np.ascontiguousarray(arr[:, sl])
+    calls = []
+    real = H._copy_column_run_njit
+    try:
+        H._copy_column_run_njit = lambda *a: (calls.append(1), real(*a))[1]
+        got = take_columns(arr, sl)
+    finally:
+        H._copy_column_run_njit = real
+    assert got.flags.c_contiguous and got.dtype == arr.dtype and np.array_equal(got, want)
+    if arr[:, sl].flags.c_contiguous:
+        assert np.shares_memory(got, arr) or got.size == 0
+    elif order == "C" and want.size >= 1 << 20:
+        assert calls == [1]
+    if order == "C" and bounds == (3, 40):
+        assert calls == [1]  # the case that must take the parallel run copy does
