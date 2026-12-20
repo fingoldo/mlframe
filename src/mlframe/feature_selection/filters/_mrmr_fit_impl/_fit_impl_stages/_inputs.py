@@ -187,18 +187,25 @@ def _prepare_input_frame(self, X, verbose):
     return _with_object_column_index(X)
 
 
-def _with_object_column_index(X):
-    """``X`` with its column labels in an object-dtype index when pandas keeps them as arrow-backed strings: a shallow copy, so the caller's frame keeps its own index and the
-    columns share their buffers. The fit walks the labels many times (about 40 passes and 260000 label lookups at 10000 columns): an arrow string index yields each label through
-    pyarrow (18 ms a pass against 1.7 ms) and looks a label up 3.6 times more slowly. The labels are the same strings, so the names the fit records do not change."""
+def fit_working_frame(X):
+    """The fit's own working frame of the pandas ``X``: a shallow copy (the caller's frame keeps its own index, the columns share their buffers) with a column memo (``enable_column_memo``)
+    and, when pandas keeps the labels as arrow-backed strings, an object-dtype column index. The fit walks the labels many times (about 40 passes and 260000 label lookups at 10000
+    columns): an arrow string index yields each label through pyarrow (18 ms a pass against 1.7 ms) and looks a label up 3.6 times more slowly. The labels are the same strings, so the
+    names the fit records do not change. A frame that is already the working frame is returned as it is."""
     if not isinstance(X, pd.DataFrame):
         return X
-    cols = X.columns
-    if cols.dtype == object or not pd.api.types.is_string_dtype(cols.dtype) or isinstance(cols, pd.MultiIndex):
+    from mlframe.feature_selection.filters._fe_frame_ops import enable_column_memo
+
+    if X.__dict__.get("_mlframe_column_arrays") is not None:  # already the fit's own working frame
         return X
-    out = X.copy(deep=False)
-    out.columns = pd.Index(cols.tolist(), dtype=object, name=cols.name)
-    return out
+    cols = X.columns
+    out = X.copy(deep=False)  # the fit's own frame: its column memo never pins the caller's blocks
+    if not (cols.dtype == object or not pd.api.types.is_string_dtype(cols.dtype) or isinstance(cols, pd.MultiIndex)):
+        out.columns = pd.Index(cols.tolist(), dtype=object, name=cols.name)
+    return enable_column_memo(out)
+
+
+_with_object_column_index = fit_working_frame  # the name the fit stages call it by
 
 
 def _categorical_var_names(_is_polars_input, X):

@@ -13,17 +13,85 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.array_shape import shape_of
-from numba import njit
+from numba import njit, prange
+
+#: Columns of one thread's share of the moment pass, and the fewest elements worth the compiled passes (smaller designs keep numpy's own operations).
+_MOMENT_COLS = 256
+_COMPILED_MIN_ELEMENTS = 1 << 14
+_DESIGN_DTYPES = (np.float32, np.float64)  # Intentional float64: the dtypes the compiled passes read, not a cast
+
+
+@njit(cache=True, nogil=True, parallel=True, error_model="numpy")
+def _column_mean_var_rowmajor(X, mean, var):
+    """``mean = X.mean(axis=0)`` and ``var = X.var(axis=0)`` in double for the C-contiguous ``X``, threads over blocks of columns. Each sum runs over the rows in order, as numpy's axis-0 reduction of a
+    C-contiguous array adds one row after another, so the moments equal numpy's bit for bit (without its double copy of the design and its squared temporary).
+    """
+    n, p = X.shape
+    for b in prange((p + _MOMENT_COLS - 1) // _MOMENT_COLS):
+        j0 = b * _MOMENT_COLS
+        j1 = min(p, j0 + _MOMENT_COLS)
+        for j in range(j0, j1):
+            mean[j] = 0.0
+            var[j] = 0.0
+        for i in range(n):
+            for j in range(j0, j1):
+                mean[j] += float(X[i, j])
+        for j in range(j0, j1):
+            mean[j] = mean[j] / n
+        for i in range(n):
+            for j in range(j0, j1):
+                d = float(X[i, j]) - mean[j]
+                var[j] += d * d
+        for j in range(j0, j1):
+            var[j] = var[j] / n
+
+
+@njit(cache=True, nogil=True, parallel=True, error_model="numpy")
+def _standardised_rowmajor(X, mean, scale, out):
+    """``out = (X - mean) / scale`` in double for the C-contiguous ``X`` in one pass, threads over rows: the same two IEEE operations an element as numpy's, without its double copy and temporaries."""
+    n, p = X.shape
+    for i in prange(n):
+        for j in range(p):
+            out[i, j] = (float(X[i, j]) - mean[j]) / scale[j]
+
+
+def _compiled_design(A: np.ndarray) -> bool:
+    """Whether ``A`` takes the compiled moment and standardisation passes: a C-contiguous non-empty 2-D single or double float array of at least ``_COMPILED_MIN_ELEMENTS`` elements."""
+    shaped = isinstance(A, np.ndarray) and A.ndim == 2 and A.shape[0] > 0 and A.flags.c_contiguous
+    return shaped and A.dtype in _DESIGN_DTYPES and A.size >= _COMPILED_MIN_ELEMENTS
+
+
+def _standardise(X: np.ndarray, mean: np.ndarray, scale: np.ndarray) -> np.ndarray:
+    """``(X - mean) / scale`` in double: the compiled one-pass form for a design :func:`_compiled_design` accepts (the same values bit for bit), numpy's otherwise."""
+    A = np.asarray(X)
+    if _compiled_design(A) and np.ndim(mean) == 1 and np.ndim(scale) == 1 and A.shape[1] == np.shape(mean)[0] == np.shape(scale)[0]:
+        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
+        out = np.empty(A.shape)
+        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
+        m, s = np.ascontiguousarray(mean, dtype=np.float64), np.ascontiguousarray(scale, dtype=np.float64)
+        with parallel_kernel_entry():
+            _standardised_rowmajor(A, m, s, out)
+        return out
+    # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
+    return np.asarray((np.asarray(X, dtype=np.float64) - mean) / scale)
 
 
 def _standardise_fit(X: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
     """Train mean and population standard deviation of the columns of ``X`` (the spread of a column that is constant up to rounding is replaced by 1, as ``StandardScaler`` does)."""
-    # Intentional float64: the normal equations and Newton steps square the conditioning of the columns, so the design is held in double precision
-    A = np.asarray(X, dtype=np.float64)
-    n = A.shape[0]
-    mean = A.mean(axis=0)
-    var = A.var(axis=0)
+    A0 = np.asarray(X)
+    n = A0.shape[0]
+    if _compiled_design(A0):
+        mean = np.empty(A0.shape[1])  # Intentional float64: the moments of the double design
+        var = np.empty(A0.shape[1])  # Intentional float64: the moments of the double design
+        with parallel_kernel_entry():
+            _column_mean_var_rowmajor(A0, mean, var)
+    else:
+        # Intentional float64: the normal equations and Newton steps square the conditioning of the columns, so the design is held in double precision
+        A = np.asarray(X, dtype=np.float64)
+        mean = A.mean(axis=0)
+        var = A.var(axis=0)
     # a column indistinguishable from a constant (its variance within the rounding bounds of the two-pass variance, Chan, Golub and LeVeque) keeps a spread of 1, as StandardScaler decides
     # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
     eps = np.finfo(np.float64).eps
@@ -34,8 +102,7 @@ def _standardise_fit(X: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
 def standardised(X: np.ndarray) -> np.ndarray:
     """``StandardScaler().fit_transform(X)``: the columns minus their mean over their population standard deviation (a constant column keeps a spread of 1, so it comes out as zeros)."""
     mean, scale = _standardise_fit(X)
-    # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-    return np.asarray((np.asarray(X, dtype=np.float64) - mean) / scale)
+    return _standardise(X, mean, scale)
 
 
 class ScaledOLS:
@@ -44,8 +111,7 @@ class ScaledOLS:
     def fit(self, X: np.ndarray, y: np.ndarray) -> "ScaledOLS":
         """Fit on the rows of ``X``; returns ``self``."""
         self.mean_, self.scale_ = _standardise_fit(X)
-        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        A = (np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_
+        A = _standardise(X, self.mean_, self.scale_)
         design = np.concatenate([A, np.ones((A.shape[0], 1))], axis=1)
         # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
         coef = np.linalg.lstsq(design, np.asarray(y, dtype=np.float64).ravel(), rcond=None)[0]
@@ -55,7 +121,7 @@ class ScaledOLS:
     def predict(self, X: np.ndarray) -> np.ndarray:
         """Predictions for the rows of ``X``."""
         # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        return np.asarray(((np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_) @ self.coef_ + self.intercept_)
+        return np.asarray(_standardise(X, self.mean_, self.scale_) @ self.coef_ + self.intercept_)
 
     def score(self, X: np.ndarray, y: np.ndarray) -> float:
         """Coefficient of determination of the predictions for ``X`` against ``y`` (``1 - SSE / SST``; 1.0 for a constant ``y`` fitted exactly and 0.0 otherwise, as scikit-learn returns)."""
@@ -79,8 +145,7 @@ class ScaledRidge(ScaledOLS):
         from ._fe_probe_ridge_ktc import fit_ridge_closed_form_auto as fit_ridge_closed_form
 
         self.mean_, self.scale_ = _standardise_fit(X)
-        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        A = (np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_
+        A = _standardise(X, self.mean_, self.scale_)
         # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
         t = np.asarray(y, dtype=np.float64).ravel()
         solved = fit_ridge_closed_form(A, t, self.alpha)
@@ -135,8 +200,7 @@ class ScaledLogistic:
                 if got is not None:
                     self.coef_, self.intercept_ = got
                     return self
-        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        A = (np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_
+        A = _standardise(X, self.mean_, self.scale_)
         if k == 2 and float(A.shape[0]) * float(A.shape[1]) ** 2 < _LBFGS_MIN_WORK:
             from ._fe_accuracy_gate_newton_ktc import fit_logistic_ridge_newton_auto as fit_logistic_ridge_newton
 
@@ -193,8 +257,7 @@ class ScaledLogistic:
 
     def decision_function(self, X: np.ndarray) -> np.ndarray:
         """Scores of the rows of ``X``: a vector for two classes, a ``(n, k)`` table for more."""
-        # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
-        z = ((np.asarray(X, dtype=np.float64) - self.mean_) / self.scale_) @ self.coef_.T + self.intercept_
+        z = _standardise(X, self.mean_, self.scale_) @ self.coef_.T + self.intercept_
         return np.asarray(z.ravel() if self.coef_.shape[0] == 1 else z)
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:

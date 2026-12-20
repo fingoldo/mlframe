@@ -25,7 +25,7 @@ the frame. The relevance gate has its device form in ``_fe_pure_form_retention_g
 from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
-from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+from mlframe.feature_selection.filters._fe_frame_ops import fe_numeric_names
 
 import logging
 import re
@@ -96,10 +96,8 @@ def _retention_prep(
     ``X.iloc[_idx]`` was being copied twice per fit. Call once at the shared call site and pass the result into both functions via their ``_prep`` kwarg; each
     function still recomputes internally when ``_prep`` is None (standalone / test call), so the public API and behavior of each is unchanged when called alone.
     """
-    import pandas as pd
-
     feat_in = list(getattr(mrmr, "feature_names_in_", []))
-    base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(fe_column_dtype(X, nm))]
+    base_names = fe_numeric_names(X, feat_in)
     base_names_trimmed = base_names
     if len(base_names) > max_base_features:
         base_names_trimmed = _base_trim_select(mrmr, X, base_names, max_base_features)
@@ -132,6 +130,24 @@ def _retention_prep(
 _INSAMPLE_GATE_MIN_ROWS_PER_COL = 10  # in-sample gate scores need at least this many rows per column, else the gate scores held-out
 
 
+def _gate_sample_matrix(X: Any, base_names: list, rows: "np.ndarray | None") -> np.ndarray:
+    """The rows ``rows`` (all when ``None``) of the columns ``base_names`` of ``X`` as a C-contiguous ``(m, k)`` matrix of the criterion dtype, non-finite values zeroed, for the linear-fit gate.
+
+    A pandas frame of numpy columns is read through ``columns_at_rows`` (the picked rows of a frame built from a 2-D array in one parallel pass); ``X.iloc[rows][names].to_numpy()`` copied the picked
+    rows of every column, then built a column-major matrix whose fold rows each fold gathered again (0.42 s at 2000 rows of 10000 columns). Another frame keeps the pandas route."""
+    from ._fe_frame_ops import fe_column_values, is_pandas
+
+    dt = _crit_np_dtype()
+    arrays = [fe_column_values(X, nm) for nm in base_names] if is_pandas(X) else None
+    if arrays is not None and all(a.ndim == 1 and a.dtype.kind in "biuf" for a in arrays):
+        from ._fast_host_ops import columns_at_rows
+
+        out = columns_at_rows(arrays, np.arange(len(X)) if rows is None else rows, dt)
+    else:
+        out = np.array((X if rows is None else X.iloc[rows])[base_names].to_numpy(dtype=dt), dtype=dt, order="C", copy=True)  # its own buffer: zeroed in place below
+    return np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+
+
 def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf: bool, seed: int) -> bool:
     """Cheap gate: ``True`` when a linear / logistic fit on the raw bases already explains the target, so no trapped nonlinear pair form can help."""
     # CHEAP LINEAR-FIT GATE: the trap conditions above are NECESSARY but not sufficient - ``trap_b`` (no pure pair form present) is true on almost every regression
@@ -146,12 +162,11 @@ def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf
         if _ng > 2000:
             _rg = np.random.default_rng(int(seed) + 5)
             _gi = np.sort(_rg.choice(_ng, size=2000, replace=False))
-            _Xg = X.iloc[_gi][base_names].to_numpy(dtype=_crit_np_dtype(), copy=False)
             _yg = y_cont[_gi]
         else:
-            _Xg = X[base_names].to_numpy(dtype=_crit_np_dtype(), copy=False)
+            _gi = None
             _yg = y_cont
-        _Xg = np.nan_to_num(_Xg, nan=0.0, posinf=0.0, neginf=0.0)
+        _Xg = _gate_sample_matrix(X, base_names, _gi)
         # an in-sample score is inflated once the column count nears the row count (pure noise clears 0.92 at p ~ 0.95 n), which would silently skip the pass
         _wide = _Xg.shape[1] * _INSAMPLE_GATE_MIN_ROWS_PER_COL > _Xg.shape[0]
         if is_clf:
@@ -849,7 +864,7 @@ def retain_usable_raw_columns(
         support = np.asarray(_sup_raw, dtype=np.int64).ravel() if _sup_raw is not None else np.array([], dtype=np.int64)
         already = {feat_in[int(i)] for i in support if 0 <= int(i) < len(feat_in)}
 
-        base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(fe_column_dtype(X, nm))]
+        base_names = _prep["base_names"] if _prep is not None else fe_numeric_names(X, feat_in)  # the shared prep holds this very filter of the same frame
         if len(base_names) < 2:
             return []
         # Shared with ``retain_usable_pure_forms`` via ``_prep`` (same seed -> the same row draw) when

@@ -27,7 +27,10 @@ def test_the_working_frame_gets_an_object_index_and_the_callers_keeps_its_own() 
     assert X.columns.dtype == before
     assert np.shares_memory(W["x1"].to_numpy(), X["x1"].to_numpy())
     O = X.set_axis(pd.Index(list(X.columns), dtype=object), axis=1)
-    assert I._with_object_column_index(O) is O  # already object: no copy
+    WO = I._with_object_column_index(O)
+    assert WO is not O and WO.columns.equals(O.columns) and WO.columns.dtype == object  # already object: the working copy keeps the labels and owns the column memo
+    assert "_mlframe_column_arrays" not in O.__dict__ and "_mlframe_column_arrays" in WO.__dict__
+    assert I._with_object_column_index(W) is W  # the working frame itself is not copied again
 
 
 @pytest.mark.slow

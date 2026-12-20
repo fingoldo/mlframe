@@ -86,6 +86,7 @@ from ..feature_engineering import UNIFIED_FE_SUBSAMPLE_N
 # environment. ``import polars as _pl`` at the polars-Struct-column check stays local: it is genuinely conditional on an optional dependency (a caller who never
 # passes polars input should never pay for - or require - a polars import).
 from .._mrmr_degenerate import PENDING_DEGENERATE_KEY, finish_degenerate_column_audit, record_degenerate_column_audit
+from .._mrmr_fit_impl._fit_impl_stages._inputs import fit_working_frame as _fit_working_frame
 from .._meta_fe_recommender import recommend_fe_flags_by_rules
 from .._synergy_detector import detect_synergy
 from .._fourier_detect_cap import clear_fourier_detect_cap, set_fourier_detect_cap  # noqa: F401 - re-exported facade names
@@ -2500,6 +2501,7 @@ class MRMR(
         self._pandas_frame_for_target_cleanup = None
         self._target_names_for_cleanup = None
         X, y = self._validate_and_bridge_polars_input(X, y)
+        X = _fit_working_frame(X)  # the fit's own shallow copy from here on: object labels and a column memo for every pass below, the identity key and degenerate audit included
         self._fit_body_warn_accuracy_params()
         _stab_result = self._fit_body_try_stability_outer(X, y, groups, sample_weight, fit_params)
         if _stab_result is not None:

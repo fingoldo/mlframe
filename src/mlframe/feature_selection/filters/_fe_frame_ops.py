@@ -68,6 +68,37 @@ def _frame_getitem() -> Any:
     return pd.DataFrame.__getitem__
 
 
+#: Attribute of a pandas frame that holds its column memo (``(columns index, blocks tuple, {label: (array, block, block values) | None})``), read by :func:`_column_memo`.
+_COLUMN_MEMO_ATTR = "_mlframe_column_arrays"
+_NOT_SEEN = object()
+
+
+def enable_column_memo(X: Any) -> Any:
+    """Give the pandas frame ``X`` (a working copy the fit owns) a column memo for :func:`_pandas_column_array`; returns ``X``. Only such frames get one, so no memo pins the blocks of a
+    caller's frame after the caller changes it in place."""
+    if is_pandas(X):
+        object.__setattr__(X, _COLUMN_MEMO_ATTR, (None, None, {}))
+    return X
+
+
+def _column_memo(X: Any) -> "dict | None":
+    """The ``{label: (backing array, its block, the block's values) | None}`` memo of a frame given one by :func:`enable_column_memo` (``None`` for any other frame), valid while the frame keeps the
+    same column index and the same tuple of blocks.
+
+    Held in the frame's own ``__dict__`` (dropped with the frame; neither ``copy`` nor pickling carries it). An insert, a delete, a rename, a replaced column or an in-place operation that rebuilds
+    the manager gives a new index or blocks tuple and so a new memo; a copy-on-write set that swaps a block's values is caught per entry by the caller. The fit reads about 150000 columns of a
+    10000-column frame through :func:`_pandas_column_array`, a label lookup and a manager read each (4.5 us against 2 us from the memo)."""
+    entry = X.__dict__.get(_COLUMN_MEMO_ATTR)
+    if entry is None:
+        return None
+    mgr = X._mgr
+    cols, blocks = mgr.axes[0], mgr.blocks
+    if entry[0] is not cols or entry[1] is not blocks:
+        entry = (cols, blocks, {})
+        object.__setattr__(X, _COLUMN_MEMO_ATTR, entry)
+    return entry[2]
+
+
 def _pandas_column_array(X: Any, c: Any) -> Any:
     """Backing array of pandas column ``c`` (an ndarray or an extension array) without building a Series, or ``None`` when the column is absent, its name is duplicated or the frame
     has no direct accessor. ``X[c]`` constructs a Series on every call (30 us with pandas 3, 40 us with ``.to_numpy()``); the FE families read columns about 90000 times in a 100000 x 100 fit.
@@ -75,10 +106,25 @@ def _pandas_column_array(X: Any, c: Any) -> Any:
     try:
         if type(X).__getitem__ is not _frame_getitem():  # a frame class that reads its columns its own way is read through that override
             return None
+        memo = _column_memo(X)
+        if memo is None:  # a frame the fit does not own: no memo is pinned to it
+            i = X.columns.get_loc(c)
+            return X._get_column_array(i) if type(i) is int else None
+        hit = memo.get(c, _NOT_SEEN)
+        if hit is not _NOT_SEEN:
+            if hit is None:
+                return None
+            arr, blk, vals = hit
+            if blk.values is vals:  # the block still holds the array the view was taken from (a copy-on-write set swaps it)
+                return arr
         i = X.columns.get_loc(c)
         if type(i) is not int:
+            memo[c] = None
             return None
-        return X._get_column_array(i)
+        arr = X._get_column_array(i)
+        blk = X._mgr.blocks[X._mgr.blknos[i]]
+        memo[c] = (arr, blk, blk.values)
+        return arr
     except _column_lookup_errors():  # best-effort: absent or unhashable name, a non-unique index or a frame without the accessor; the caller then reads ``X[c]``
         return None
 
@@ -166,6 +212,33 @@ def fe_column_dtype(X: Any, c: Any) -> Any:
     index), and the stages that walk every column of a 10000-column frame read about 20000 dtypes each."""
     arr = _pandas_column_array(X, c)
     return X[c].dtype if arr is None else arr.dtype
+
+
+def fe_numeric_names(X: Any, names: Iterable[Any]) -> list:
+    """``[nm for nm in names if nm in X.columns and is_numeric_dtype(fe_column_dtype(X, nm))]`` of a pandas frame, read from its dtype table once: one numeric check per distinct dtype and
+    a dictionary lookup per name (the per-name form cost 11 us a name, 0.11 s a pass over 10000 columns, twice in the retention tail). A frame with repeated labels keeps the per-name form."""
+    import pandas as pd
+
+    names = list(names)
+    cols = X.columns
+    if not cols.is_unique:
+        return [nm for nm in names if nm in cols and pd.api.types.is_numeric_dtype(fe_column_dtype(X, nm))]
+    dtypes = dict(zip(cols.tolist(), X.dtypes.tolist()))
+    numeric: dict = {}
+    out = []
+    for nm in names:
+        try:
+            dt = dtypes.get(nm)
+        except TypeError:  # an unhashable name is no label of the frame
+            continue
+        if dt is None:
+            continue
+        flag = numeric.get(dt)
+        if flag is None:
+            flag = numeric[dt] = bool(pd.api.types.is_numeric_dtype(dt))
+        if flag:
+            out.append(nm)
+    return out
 
 
 def fe_column_array(X: Any, c: Any) -> Any:
