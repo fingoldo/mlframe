@@ -13,7 +13,7 @@ from pyutilz.numbalib import _generate_combinations_recursive_njit_core  # noqa:
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
 
 from ._internals import LARGE_CONST
-from ._numba_utils import MAX_CONFIRMATION_CAND_NBINS, evaluate_gain
+from ._numba_utils import MAX_CONFIRMATION_CAND_NBINS, evaluate_gain, evaluate_gain_fleuret_i32  # noqa: F401 -- evaluate_gain re-exported
 from ._numba_utils import _EVALUATE_GAIN_DISK_CACHE  # noqa: F401 -- re-exported; read by the disk-cache contract tests
 from .gpu import mi_direct_gpu
 from .info_theory import (
@@ -266,42 +266,19 @@ def _conditional_gain_step(
     if jmim_hit_counter is None:
         jmim_hit_counter = np.zeros(1, dtype=np.int64)
 
-    stopped_early, current_gain, k, sink_reasons = evaluate_gain(
-        current_gain=current_gain,
-        last_checked_k=last_checked_k,
-        direct_gain=direct_gain,
-        X=X,
-        y=y,
-        nexisting=nexisting,
-        best_gain=best_gain,
-        factors_data=factors_data,
-        factors_nbins=factors_nbins,
-        # np.array(...), not the raw list: evaluate_gain is @njit and this function's own docstring/type hint already say `selected_vars: np.ndarray` -- a plain Python
-        # list slipping through here as-is gets numba's "reflected list" typing (silently accepted, no error, since numba infers from the runtime value not the type
-        # hint), which fires a NumbaPendingDeprecationWarning on every call (152 occurrences in one CI run's warning summary) and will stop working once numba removes
-        # reflected-list support. `selected_vars` (the plain list) is still used unconverted below for its own O(1)-membership-set/iteration needs -- this only converts
-        # the copy fed to the njit kernel.
-        selected_vars=np.array(selected_vars, dtype=np.int64) if selected_vars else np.empty(0, dtype=np.int64),
-        mrmr_relevance_algo=mrmr_relevance_algo,
-        mrmr_redundancy_algo=mrmr_redundancy_algo,
-        max_veteranes_interactions_order=max_veteranes_interactions_order,
-        extra_knowledge_multipler=extra_knowledge_multipler,
-        sink_threshold=sink_threshold,
-        entropy_cache=entropy_cache,
-        cached_cond_MIs=cached_cond_MIs,
-        cached_jmim_MIs=cached_jmim_MIs,
-        jmim_hit_counter=jmim_hit_counter,
-        can_use_x_cache=True,
-        can_use_y_cache=True,
-        # every argument is spelled out: a call that leaves a default to numba resolves in the interpreter each time once another kernel with a different default value has run
-        # (the dispatcher keeps one type code for all omitted arguments), 0.3 ms a call here
-        dtype=np.int32,
-        confidence_mode=False,
-        max_confirmation_cand_nbins=MAX_CONFIRMATION_CAND_NBINS,
-        use_su=(_use_su := use_su_normalization()),
-        use_jmim=use_jmim_aggregator(),
-        jmim_discount_only=jmim_exponent_discount_only(),
-        use_mm=(use_mi_miller_madow() and not _use_su),  # MM redundancy when MM relevance is active
+    _use_su = use_su_normalization()
+    _use_jmim = use_jmim_aggregator()
+    # np.array(...), not the raw list: a plain Python list would get numba's deprecated "reflected list" typing; the list itself stays for membership/iteration.
+    # Positional, every argument spelled out: an omitted default resolves in the interpreter on each call once another specialisation has run.
+    stopped_early, current_gain, k, sink_reasons = evaluate_gain_fleuret_i32(
+        current_gain, last_checked_k, direct_gain, X, y, nexisting, best_gain, factors_data, factors_nbins,
+        np.array(selected_vars, dtype=np.int64) if selected_vars else np.empty(0, dtype=np.int64),
+        mrmr_redundancy_algo == "fleuret" or mrmr_relevance_algo == "fleuret",
+        max_veteranes_interactions_order, extra_knowledge_multipler, sink_threshold, entropy_cache, cached_cond_MIs, cached_jmim_MIs, jmim_hit_counter,
+        True, True, False, MAX_CONFIRMATION_CAND_NBINS, _use_su, _use_jmim,
+        # the discount flag is read only by the JMIM branch, so its environment lookup is skipped when JMIM is off
+        _use_jmim and jmim_exponent_discount_only(),
+        use_mi_miller_madow() and not _use_su,  # MM redundancy when MM relevance is active
     )
 
     partial_gains[cand_idx] = current_gain, k
@@ -457,7 +434,11 @@ def evaluate_candidate(
     # stopping/p-value decision relies on. Folding a stable hash of the current ``selected_vars`` content into the seed makes each round's null draw independent of
     # the others for the same candidate. ``random_seed`` is now also threaded in end-to-end (screen_predictors -> confirm_predictor -> evaluate_candidate), so the
     # ``random_seed=`` knob actually moves this component's draws.
-    _cmi_cpt_seed = hash(((int(random_seed) if random_seed is not None else 0), int(cand_idx), tuple(sorted(int(v) for v in selected_vars)))) & 0xFFFFFFFF  # audit-exempt: salted_hash_seed -- hash of an int tuple is not salted (only str/bytes are), so the seed is stable
+    # Only the two permutation knobs read the seed: both are off by default, and sorting the selected set for it ran 30030 times at 100000 x 10000.
+    _cpt_active, _cpt_nperm = get_cpt_test()
+    _cmi_cpt_seed = 0
+    if _cpt_active or get_cmi_perm_stop()[0]:
+        _cmi_cpt_seed = hash(((int(random_seed) if random_seed is not None else 0), int(cand_idx), tuple(sorted(int(v) for v in selected_vars)))) & 0xFFFFFFFF  # audit-exempt: salted_hash_seed -- hash of an int tuple is not salted (only str/bytes are), so the seed is stable
     current_gain = _apply_cmi_perm_stop(current_gain, cand_idx, selected_vars, partial_gains, expected_gains, _knob_columns, _cmi_cpt_seed)
 
     # D10 Conditional Permutation Test (Berrett, Wang, Barber, Samworth 2020). Default off -> skipped (byte-identical).
@@ -465,7 +446,6 @@ def evaluate_candidate(
     # permutation of the candidate, preserving X | selected), giving a valid p-value for H_0: candidate independent of
     # Y given the already-selected set under ARBITRARY confounding by that set. A candidate whose observed conditional
     # MI is not distinguishable from its conditional-permutation null (p >= 0.05) is dropped (gain forced to 0.0).
-    _cpt_active, _cpt_nperm = get_cpt_test()
     current_gain = _evaluate_candidate_mi_distinguishable_its_conditional(_cpt_active, selected_vars, current_gain, _knob_columns, _cpt_nperm, _cmi_cpt_seed, cand_idx, partial_gains, expected_gains)
 
     return current_gain, sink_reasons

@@ -652,6 +652,26 @@ def evaluate_gain(
     return stopped_early, current_gain, k - 1, sink_reasons
 
 
+# The Python-side entry for evaluate_gain. A numba dispatcher types a str or a numpy type class argument in the interpreter on every call (about 14 us each);
+# the kernel only asks whether either algorithm is "fleuret" and always runs int32 codes, so this twin takes that answer as a bool and fixes dtype inside the
+# compiled code. At 100k x 10k the confirmation walk makes 20022 calls: 0.83 s of argument typing.
+@njit(cache=_EVALUATE_GAIN_DISK_CACHE, nogil=True)
+def evaluate_gain_fleuret_i32(
+    current_gain, last_checked_k, direct_gain, X, y, nexisting, best_gain, factors_data, factors_nbins, selected_vars, fleuret_redundancy,
+    max_veteranes_interactions_order, extra_knowledge_multipler, sink_threshold, entropy_cache, cached_cond_MIs, cached_jmim_MIs, jmim_hit_counter,
+    can_use_x_cache, can_use_y_cache, confidence_mode, max_confirmation_cand_nbins, use_su, use_jmim, jmim_discount_only, use_mm,
+):
+    """:func:`evaluate_gain` with int32 codes and the two algorithm names reduced to whether either is ``"fleuret"``; same returns."""
+    algo = "fleuret"
+    if not fleuret_redundancy:
+        algo = "none"
+    return evaluate_gain(
+        current_gain, last_checked_k, direct_gain, X, y, nexisting, best_gain, factors_data, factors_nbins, selected_vars, algo, algo,
+        max_veteranes_interactions_order, extra_knowledge_multipler, sink_threshold, entropy_cache, cached_cond_MIs, cached_jmim_MIs, jmim_hit_counter,
+        can_use_x_cache, can_use_y_cache, np.int32, confidence_mode, max_confirmation_cand_nbins, use_su, use_jmim, jmim_discount_only, use_mm,
+    )
+
+
 # Typed uint64 zero used as the default ``base_seed`` for the njit permutation kernels. Built once as a module-level singleton so the argument default keeps its
 # exact ``np.uint64`` dtype (the kernels do ``state >> np.uint64(..)`` arithmetic) without a function call in the signature default.
 _DEFAULT_BASE_SEED = np.uint64(0)
