@@ -48,3 +48,24 @@ def test_the_pipelined_blocks_give_the_serial_codes(monkeypatch, order, method):
     np.testing.assert_array_equal(got[0], want[0])
     assert list(got[1]) == list(want[1])
     np.testing.assert_array_equal(got[2], want[2])
+
+
+def test_write_blocks_overlaps_and_widens(monkeypatch):
+    """``_write_blocks`` writes each block off the calling thread with the row-parallel writer and gives ``np.concatenate``'s matrix, widened when a later block needs a wider code type."""
+    from mlframe.feature_selection.filters import _fast_host_ops as fho
+
+    rng = np.random.default_rng(7)
+    parts = [rng.integers(0, 100, size=(3001, 16)).astype(np.int8), rng.integers(0, 100, size=(3001, 16)).astype(np.int8), rng.integers(0, 3000, size=(3001, 5)).astype(np.int16)]
+    threads = []
+    real = fho.put_column_run
+
+    def _spy(dst, c0, src):
+        """Record the writing thread, then write."""
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real(dst, c0, src)
+
+    monkeypatch.setattr(fho, "put_column_run", _spy)
+    got = dd._write_blocks(iter(parts), 37)
+    assert got.dtype == np.int16
+    np.testing.assert_array_equal(got, np.concatenate([p.astype(np.int16) for p in parts], axis=1))
+    assert threads == [False, False, False]

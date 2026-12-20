@@ -859,6 +859,29 @@ def _put_columns_njit(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> Non
                 dst[i, cols[t]] = src[i, t]
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _put_column_run_njit(dst: np.ndarray, c0: int, src: np.ndarray) -> None:
+    """``dst[:, c0 : c0 + m] = src`` for row-major ``dst`` (n, K) and ``src`` (n, m) of one dtype: row tiles in parallel, each row one contiguous copy."""
+    n = src.shape[0]
+    m = src.shape[1]
+    for bt in prange((n + 1023) // 1024):
+        for i in range(bt * 1024, min(n, (bt + 1) * 1024)):
+            dst[i, c0 : c0 + m] = src[i]
+
+
+def put_column_run(dst: np.ndarray, c0: int, src: np.ndarray) -> None:
+    """``dst[:, c0 : c0 + src.shape[1]] = src``: row tiles in parallel for C-contiguous arrays of one dtype (numpy's slice assignment is one serial strided copy, 0.6 s for the 1 GB of int8 codes
+    of a 100000 x 10000 fit), else numpy."""
+    if src.ndim == 1:
+        src = src.reshape(-1, 1)
+    m = int(src.shape[1])
+    if m and dst.dtype == src.dtype and dst.ndim == 2 and dst.flags.c_contiguous and src.flags.c_contiguous and src.shape[0] == dst.shape[0] and 0 <= c0 and c0 + m <= dst.shape[1]:
+        with parallel_kernel_entry():  # the writes run on worker threads
+            _put_column_run_njit(dst, int(c0), src)
+        return
+    dst[:, c0 : c0 + m] = src
+
+
 def put_columns(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
     """``dst[:, cols] = src``, the same values: a slice assignment when ``cols`` is one run of consecutive columns, else the row-parallel scatter for C-contiguous arrays of one dtype, else numpy.
 
@@ -869,7 +892,7 @@ def put_columns(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
         return
     c0 = int(cols[0])
     if cols.size == 1 or bool(np.all(np.diff(cols) == 1)):
-        dst[:, c0 : c0 + int(cols.size)] = src
+        put_column_run(dst, c0, src)
         return
     if dst.dtype == src.dtype and dst.ndim == 2 and src.ndim == 2 and dst.flags.c_contiguous and src.flags.c_contiguous and src.shape == (dst.shape[0], cols.size) and int(cols.min()) >= 0:
         with parallel_kernel_entry():  # the binning blocks run on a thread pool

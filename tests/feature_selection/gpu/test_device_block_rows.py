@@ -111,3 +111,22 @@ def test_one_dimensional_value_sort_reserves_its_own_size(monkeypatch):
     b = cp.asarray(np.random.default_rng(2).standard_normal(100_000).astype(np.float32))
     dss.device_sort(b)
     assert needs[-1] == dss.value_sort_need_bytes(b, in_place=False)
+
+
+def test_a_frame_the_store_cannot_hold_skips_the_column_comparison(monkeypatch):
+    """A registered block of a frame too large for the store returns ``None`` before the sampled comparison of its columns (the comparison was 0.49 s of a 100000 x 10000 fit for blocks the store
+    then declined); a frame that fits is still compared."""
+    X = _frame()
+    host = X.to_numpy(dtype=np.float32)
+    store.register_matrix(host, X, list(X.columns))
+    compared = []
+    real = store.matches_frame
+    monkeypatch.setattr(store, "matches_frame", lambda *a: (compared.append(1), real(*a))[1])
+    monkeypatch.setattr(store, "frame_fits", lambda *a: False)
+    assert store.device_block_rows(host[:, 2:7]) is None
+    assert compared == []
+    monkeypatch.undo()
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    monkeypatch.setattr(store, "matches_frame", lambda *a: (compared.append(1), real(*a))[1])
+    assert store.device_block_rows(host[:, 2:7]) is not None
+    assert compared == [1]

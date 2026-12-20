@@ -640,17 +640,31 @@ def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int, stack_of: "Call
 
 
 def _write_blocks(parts: Any, width: int) -> np.ndarray:
-    """The column blocks of ``parts`` (an iterable of ``(n, k_i)`` code arrays, ``width`` columns in all) written side by side into one matrix of the widest code type any of them needed."""
+    """The column blocks of ``parts`` (an iterable of ``(n, k_i)`` code arrays, ``width`` columns in all) written side by side into one matrix of the widest code type any of them needed.
+
+    Each block is written by the row-parallel :func:`put_column_run` on a worker thread while ``parts`` makes the next block (one write in flight): the serial strided copy in the consuming
+    loop was 0.6 s of a 100000 x 10000 fit with the producer, whose binning runs on the device, waiting for it."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .._fast_host_ops import put_column_run
+
     data = None
     at = 0
-    for part in parts:
-        if data is None:
-            data = np.empty((part.shape[0], width), dtype=part.dtype)
-        elif np.result_type(data.dtype, part.dtype) != data.dtype:
-            data = data.astype(np.result_type(data.dtype, part.dtype))
-        data[:, at : at + part.shape[1]] = part
-        at += part.shape[1]
-        del part
+    pending = None
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-codes-write") as ex:
+        for part in parts:
+            if pending is not None:
+                pending.result()
+                pending = None
+            if data is None:
+                data = np.empty((part.shape[0], width), dtype=part.dtype)
+            elif np.result_type(data.dtype, part.dtype) != data.dtype:
+                data = data.astype(np.result_type(data.dtype, part.dtype))
+            pending = ex.submit(put_column_run, data, at, np.ascontiguousarray(part, dtype=data.dtype))
+            at += part.shape[1]
+            del part
+        if pending is not None:
+            pending.result()
     assert data is not None  # more columns than one block: at least two blocks ran
     return data
 

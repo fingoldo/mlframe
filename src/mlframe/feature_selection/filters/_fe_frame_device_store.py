@@ -418,6 +418,8 @@ def _device_block(block: np.ndarray, rows: bool) -> Any:
     if block.shape[1] == 0:
         return None
     frame, names, dtype = got
+    if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize):
+        return None  # frame_matrix declines such a frame: checked first, the sampled comparison of every column was 0.49 s of a 100000 x 10000 fit for blocks then uploaded anyway
     if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):
         return None
     return frame_matrix(frame, names, dtype, rows=rows)
