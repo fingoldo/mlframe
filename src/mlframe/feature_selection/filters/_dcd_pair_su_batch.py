@@ -126,6 +126,16 @@ try:
                 counts[j, v] += 1
         return counts, bad
 
+    @njit(nogil=True, cache=True)
+    def _column_entropies(counts, nb_arr, bad, n, entropy):
+        """``entropy(c[c > 0] / n, 0.0)`` of every row ``c = counts[j, :nb_arr[j]]`` not marked ``bad`` (NaN there): the host loop's values, through the same kernel."""
+        out = np.full(counts.shape[0], np.nan)
+        for j in range(counts.shape[0]):
+            if not bad[j]:
+                c = counts[j, : nb_arr[j]]
+                out[j] = entropy(c[c > 0] / n, 0.0)
+        return out
+
     _HAVE_NUMBA = True
 except ImportError:  # pragma: no cover - numba always present in prod
     _HAVE_NUMBA = False
@@ -189,17 +199,17 @@ def _warm_marginals_in_blocks(ec: dict, cols: list, fd: np.ndarray, fn_arr: np.n
         block = cols[i0 : i0 + step]
         try:
             idx = np.asarray(block, dtype=np.int64)
-            counts, bad = _batch_column_histograms(columns_as_rows(fd, idx), np.ascontiguousarray(fn_arr[idx], dtype=np.int64))
+            nbs = np.ascontiguousarray(fn_arr[idx], dtype=np.int64)
+            counts, bad = _batch_column_histograms(columns_as_rows(fd, idx), nbs)
+            # one compiled pass for the block's entropies (a host loop of a slice, a mask and a kernel call per column was 11 us a column over 10008 columns)
+            hs = _column_entropies(counts, nbs, bad, np.int64(n), entropy)
         except Exception as e:  # nosec B110 - best effort: the serial path does the block
             logger.debug("batched marginal-entropy block failed (%s: %s); serial path", type(e).__name__, e)
             leftover.extend(block)
             continue
-        for j, col in enumerate(block):
-            if bad[j]:
-                leftover.append(col)
-                continue
-            c = counts[j, : int(fn_arr[col])]
-            ec[int(col)] = float(entropy(c[c > 0] / n, 0.0))
+        good = ~bad
+        ec.update(zip(idx[good].tolist(), hs[good].tolist()))
+        leftover.extend(idx[bad].tolist())
     return leftover
 
 

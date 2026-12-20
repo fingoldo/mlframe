@@ -70,3 +70,22 @@ def test_warm_marginal_entropies_uses_the_batch_and_fills_the_cache():
     ref = _serial(fd, nb, needed)
     assert needed
     assert all(st.column_entropy_cache[c] == ref[c] for c in needed)
+
+
+def test_the_block_entropies_come_from_one_compiled_pass(monkeypatch):
+    """The warm-up computes a block's entropies in ``_column_entropies`` (once a block), and its values are the serial loop's."""
+    fd, nb = _data(seed=3)
+    calls = []
+    real = M._column_entropies
+
+    def _spy(counts, nbs, bad, n, ent):
+        """Count the compiled passes."""
+        calls.append(int(counts.shape[0]))
+        return real(counts, nbs, bad, n, ent)
+
+    monkeypatch.setattr(M, "_column_entropies", _spy)
+    monkeypatch.setattr(M, "_BATCH_MARGINALS_BLOCK_BYTES", 16 * fd.shape[0])
+    ec: dict = {}
+    assert M._warm_marginals_in_blocks(ec, list(range(fd.shape[1])), fd, nb, entropy) == []
+    assert calls == [16, 16, 8]
+    assert ec == _serial(fd, nb, list(range(fd.shape[1])))

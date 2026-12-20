@@ -474,8 +474,9 @@ def _integer_column_extremes(df: Any, c: Any, is_polars: bool) -> "tuple[Any, An
 
         # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
         _dt_c = fe_column_dtype(df, c)
+        # a numpy dtype is never a nullable ``Int``/``UInt``: its name is built only for the extension dtypes (str() of 10008 float32 dtypes was 0.09 s)
         # Intentional float64: the 2^24 integer-range check inspects float64 columns
-        if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
+        if not (_dt_c.kind in "iu" or _dt_c == np.float64 or (not isinstance(_dt_c, np.dtype) and str(_dt_c).startswith(("Int", "UInt")))):
             return None
     col = df[c] if not is_polars else df.get_column(c)
     if is_polars:
