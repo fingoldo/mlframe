@@ -741,6 +741,8 @@ _KEPT_TEST_REFERENCES = {
     "rank_codes_kernel",  # the one-thread-an-element rank codes kernel, the reference of rank_codes_tiled_kernel (test_rank_codes_by_select compares their codes)
     "_finite_columns_rowmajor",  # the branching row-major finite scan, the reference of _finite_columns_rowmajor_branchfree (test_fit_finite_memo compares their flags)
     "_finite_columns_rowmajor_at",  # the branching picked-column finite scan, the reference of _finite_columns_rowmajor_at_branchfree (same test)
+    "_finite_columns_rowmajor_branchfree",  # the column-block branch-free finite scan, not the default since _finite_columns_rowblocks (test_fit_finite_memo compares their flags)
+    "_finite_columns_rowmajor_at_branchfree",  # the column-block branch-free picked-column scan, not the default since _finite_columns_rowblocks_at (same test)
     "_kernel_v1",  # the first quantile_select build, the reference of _kernel_v2 (test_quantile_select_gpu compares their keys and counts)
     "_column_scan_njit",  # the branching degenerate-column scan, the reference of _column_scan_branchfree_njit (test_degenerate_branchfree_scan compares all four outputs)
     "_fused_column",  # the per-candidate cupy build of one dispersion column, the reference of the one-launch disp_columns kernel (test_dispersion_column_kernel)

@@ -9,6 +9,9 @@ from mlframe.feature_selection.filters import _fast_host_finite, _fit_finite_mem
 from mlframe.feature_selection.filters._fast_host_ops import columns_all_finite
 from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
 
+#: The kernels that read a frame matrix for ``columns_all_finite``.
+_MATRIX_SCANS = ("_finite_columns_rowblocks", "_finite_columns_rowblocks_at", "_finite_columns_colmajor_at")
+
 
 def _frame(order: str = "C", n: int = 3000, k: int = 40, seed: int = 0) -> "tuple[pd.DataFrame, np.ndarray]":
     """A float32 frame whose columns are views of one ``order``-major array with NaN and +/-inf in three columns, and that array."""
@@ -45,8 +48,8 @@ def _forbid_rescans(monkeypatch) -> None:
         """A rescan of the frame matrix."""
         raise AssertionError("the frame matrix was scanned again")
 
-    monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at_branchfree", _boom)
-    monkeypatch.setattr(_fast_host_finite, "_finite_columns_colmajor_at", _boom)
+    for nm in _MATRIX_SCANS:
+        monkeypatch.setattr(_fast_host_finite, nm, _boom)
 
 
 @pytest.mark.parametrize("order", ["C", "F"])
@@ -110,7 +113,7 @@ def test_recorded_columns_serve_a_subset_and_an_unrecorded_column_is_scanned(mon
         got = columns_all_finite(_arrays(X, pick))
     assert got.tolist() == [bool(np.isfinite(a).all()) for a in _arrays(X, pick)]
     calls = []
-    for nm in ("_finite_columns_rowmajor_at_branchfree", "_finite_columns_colmajor_at"):
+    for nm in _MATRIX_SCANS:
         orig = getattr(_fast_host_finite, nm)
 
         def _spy(*a, _o=orig, **k):
@@ -145,3 +148,39 @@ def test_branch_free_row_major_scans_give_the_reference_flags(k):
         _fast_host_finite._finite_columns_rowmajor_at(X, idx, ref_at)
         _fast_host_finite._finite_columns_rowmajor_at_branchfree(X, idx, got_at)
         np.testing.assert_array_equal(got_at, ref_at)
+        _fast_host_finite._finite_columns_rowblocks_at(X, idx, got_at)
+        np.testing.assert_array_equal(got_at, ref_at)
+        _fast_host_finite._finite_columns_rowblocks(X, 0, k, got)
+        np.testing.assert_array_equal(got, ref)
+        lo = k // 3
+        part = np.empty(k - lo, dtype=np.bool_)
+        _fast_host_finite._finite_columns_rowblocks(X, lo, k, part)
+        np.testing.assert_array_equal(part, ref[lo:])
+
+
+@pytest.mark.parametrize("n", [1, 5, 3000])
+def test_a_contiguous_run_of_frame_columns_takes_the_range_scan(monkeypatch, n):
+    """Consecutive columns of a row-major frame matrix are read by the column-range row-block scan (no gather), a scattered pick by the gathered one; both give numpy's flags."""
+    rng = np.random.default_rng(n)
+    A = rng.standard_normal((n, 300)).astype(np.float32)
+    A[n - 1, 7] = np.nan
+    A[0, 150] = -np.inf
+    A[n // 2, 299] = np.inf
+    cols = [A[:, j] for j in range(300)]
+    calls = {nm: 0 for nm in _MATRIX_SCANS}
+    for nm in _MATRIX_SCANS:
+        orig = getattr(_fast_host_finite, nm)
+
+        def _spy(*a, _o=orig, _nm=nm, **k):
+            """Count the scan and run it."""
+            calls[_nm] += 1
+            return _o(*a, **k)
+
+        monkeypatch.setattr(_fast_host_finite, nm, _spy)
+    want = np.isfinite(A).all(axis=0)
+    np.testing.assert_array_equal(columns_all_finite(cols[100:]), want[100:])
+    assert calls == {"_finite_columns_rowblocks": 1, "_finite_columns_rowblocks_at": 0, "_finite_columns_colmajor_at": 0}
+    pick = [299, 7, 3, 150, 9, 11, 13, 15, 17]
+    np.testing.assert_array_equal(columns_all_finite([cols[j] for j in pick]), want[pick])
+    assert calls["_finite_columns_rowblocks_at"] == 1
+    np.testing.assert_array_equal(_fast_host_finite.finite_columns(A), want)

@@ -40,6 +40,58 @@ def settled_gains(ctx: Any, feasible_candidates: list) -> "dict[int, float]":
             out[cand_idx] = stored[0]
     return out
 
+
+_NOT_STORED = (np.nan,)  # what a candidate without a stored partial gain reads as: NaN, which the loop evaluates
+
+
+def settled_stored_at(ctx: Any, feasible_candidates: list) -> "np.ndarray | None":
+    """``[settled_gains(ctx, feasible_candidates).get(c[0], nan) for c in feasible_candidates]`` as a double array (``None`` when no candidate is settled), read with C-level maps.
+
+    The dictionary and the array built from it walked all 10000 feasible candidates of a 100000 x 10000 fit in Python every round (3.9 ms and 1.9 ms, 206 rounds); here the stored gains, the
+    cached relevances, their presence and the confident-cache membership are read by ``map`` over the candidates and gathered by ``np.fromiter``, and the settle rule is applied to the arrays."""
+    from .info_theory import get_group_mi
+
+    partial = ctx.partial_gains
+    mis = ctx.cached_MIs
+    if not ctx.selected_vars or ctx.use_simple_mode or partial is None or mis is None or not hasattr(mis, "get") or get_group_mi() is not None:
+        return None
+    n = len(feasible_candidates)
+    if n == 0:
+        return None
+    try:
+        return _settled_arrays(ctx, feasible_candidates, partial, mis, n)
+    except (TypeError, ValueError, IndexError):  # a cached value that is no number (None, a short tuple): the dictionary form answers
+        settled = settled_gains(ctx, feasible_candidates)
+        # Intentional float64: the stored partial gains are doubles, compared with the double best gain as they are
+        return np.array([settled.get(c[0], np.nan) for c in feasible_candidates], dtype=np.float64) if settled else None
+
+
+def _settled_arrays(ctx: Any, feasible_candidates: list, partial: Any, mis: Any, n: int) -> "np.ndarray | None":
+    """The body of :func:`settled_stored_at` once its guards passed: the maps and the settle rule (raises on a cached value that is no number)."""
+    from itertools import repeat
+    from operator import itemgetter
+
+    any_relevance = str(getattr(ctx, "mrmr_relevance_algo", "")) == "fleuret"  # evaluation._force_conditional_eval: no group payload, so no leak check
+    ids = list(map(itemgetter(0), feasible_candidates))
+    xs = list(map(itemgetter(1), feasible_candidates))
+    # Intentional float64: the stored partial gains are doubles, compared with the double best gain as they are
+    stored = np.fromiter(map(itemgetter(0), map(partial.get, ids, repeat(_NOT_STORED))), dtype=np.float64, count=n)
+    has = np.fromiter(map(mis.__contains__, xs), dtype=bool, count=n)
+    if any_relevance:
+        keep = has
+    else:
+        # Intentional float64: the cached relevances, compared with zero as they are
+        gains = np.fromiter(map(mis.get, xs, repeat(0.0)), dtype=np.float64, count=n)
+        keep = has & (gains > 0)
+    confident = ctx.cached_confident_MIs
+    if confident is not None and len(confident):
+        keep &= ~np.fromiter(map(confident.__contains__, xs), dtype=bool, count=n)
+    keep &= np.fromiter(map(partial.__contains__, ids), dtype=bool, count=n)
+    if not keep.any():
+        return None
+    return np.where(keep, stored, np.nan)
+
+
 def score_candidates_serial(
     ctx: Any,
     feasible_candidates: list,
@@ -106,12 +158,11 @@ def score_candidates_serial(
 
     prefill_relevance_mis(feasible_candidates, factors_data, factors_nbins, classes_y, freqs_y, cached_MIs, cached_confident_MIs, use_gpu)
 
-    settled = settled_gains(ctx, feasible_candidates)
     # The positions are visited in order; a settled one whose stored gain is at most the current best is skipped (evaluate_candidate would return that gain, which cannot
     # beat it). The best only grows, so the positions left to visit are listed as an array, again from the next position each time the best rises: a round after a failed
     # confirmation restarts from a low best, and walking all 10000 positions in Python each of the 206 rounds of a 100000 x 10000 fit cost more than the evaluations.
-    # Intentional float64: the stored partial gains are doubles, compared with the double best gain as they are; NaN where none is stored (a NaN is evaluated, as a stored NaN is)
-    stored_at = np.array([settled.get(c[0], np.nan) for c in feasible_candidates], dtype=np.float64) if settled else None
+    # NaN where nothing is settled (a NaN is evaluated, as a stored NaN is).
+    stored_at = settled_stored_at(ctx, feasible_candidates)
     todo = _left_to_visit(stored_at, best_gain, 0, len(feasible_candidates))
     k = 0
     while k < len(todo):

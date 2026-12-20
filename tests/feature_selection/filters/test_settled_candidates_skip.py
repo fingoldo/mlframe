@@ -46,7 +46,7 @@ def test_skipping_settled_candidates_selects_the_same(monkeypatch):
     with_skip = _fit(X, y)
     n_with = len(evaluated)
     evaluated.clear()
-    monkeypatch.setattr(CPS, "settled_gains", lambda ctx, feasible: {})
+    monkeypatch.setattr(CPS, "settled_stored_at", lambda ctx, feasible: None)
     without = _fit(X, y)
     assert n_with < len(evaluated), f"the skip never fired: {n_with} evaluations with it, {len(evaluated)} without"
     assert list(with_skip.get_feature_names_out()) == list(without.get_feature_names_out())
@@ -94,9 +94,10 @@ def test_settled_skip_drops_the_zero_relevance_calls(monkeypatch):
     def _positive_only(ctx, feasible):
         """The skip as it was: positive cached relevance only."""
         out = real_settled(ctx, feasible)
-        return {k: v for k, v in out.items() if (ctx.cached_MIs.get(next(X for c, X, _ in feasible if c == k)) or 0) > 0}
+        kept = {k: v for k, v in out.items() if (ctx.cached_MIs.get(next(X for c, X, _ in feasible if c == k)) or 0) > 0}
+        return np.array([kept.get(c[0], np.nan) for c in feasible]) if kept else None
 
-    monkeypatch.setattr(CPS, "settled_gains", _positive_only)
+    monkeypatch.setattr(CPS, "settled_stored_at", _positive_only)
     positive = _fit(X, y)
     assert n_widened < len(evaluated), f"the widened skip saved nothing: {n_widened} against {len(evaluated)}"
     assert list(widened.get_feature_names_out()) == list(positive.get_feature_names_out())
@@ -129,7 +130,7 @@ def test_position_lists_visit_what_the_walk_visits(monkeypatch):
         settled = {i: float(rng.choice([0.1, 0.2, 0.3, 0.5, np.nan])) for i in range(m) if rng.random() < 0.7}
         gains = {i: float(rng.choice([0.05, 0.1, 0.2, 0.3, 0.4])) for i in range(m)}
         start = float(rng.choice([-1.0, 0.1, 0.25]))
-        monkeypatch.setattr(CPS, "settled_gains", lambda ctx, fc, _s=settled: dict(_s))
+        monkeypatch.setattr(CPS, "settled_stored_at", lambda ctx, fc, _s=settled: np.array([_s.get(c[0], np.nan) for c in fc]) if _s else None)
         seen: "list[int]" = []
 
         def _evaluate(cand_idx, _seen=seen, _gains=gains, **_k):
@@ -149,3 +150,40 @@ def test_position_lists_visit_what_the_walk_visits(monkeypatch):
         ref_seen, ref_best = _walk_reference(feasible, settled, start, gains)
         assert seen == ref_seen, f"case {case}"
         assert best == ref_best
+
+
+def _reference_stored_at(ctx, feasible):
+    """The array the loop built from the dictionary form: each position's settled gain, NaN where none, ``None`` when nothing settles."""
+    settled = CPS.settled_gains(ctx, feasible)
+    return np.array([settled.get(c[0], np.nan) for c in feasible]) if settled else None
+
+
+def test_the_array_form_is_the_dictionary_forms():
+    """``settled_stored_at`` gives the array built from ``settled_gains`` over random caches: NaN, zero and negative relevances, missing ones, confident ones and
+    candidates without a stored gain, under the fleuret relevance and another one."""
+    from types import SimpleNamespace
+
+    rng = np.random.default_rng(5)
+    for case in range(300):
+        m = int(rng.integers(1, 60))
+        feasible = [(i, (i,) if rng.random() < 0.8 else (i, i + 1), 0) for i in range(m)]
+        mis = {X: float(rng.choice([0.2, 0.0, -0.1, np.nan])) for _c, X, _n in feasible if rng.random() < 0.8}
+        partial = {c: (float(rng.choice([0.1, 0.0, 0.3, np.nan])), 0) for c, _X, _n in feasible if rng.random() < 0.8}
+        confident = {X: 1.0 for _c, X, _n in feasible if rng.random() < 0.15}
+        for algo in ("fleuret", "mrmr"):
+            ctx = SimpleNamespace(partial_gains=partial, cached_MIs=mis, selected_vars=[0], use_simple_mode=False, cached_confident_MIs=confident, mrmr_relevance_algo=algo)
+            got, ref = CPS.settled_stored_at(ctx, feasible), _reference_stored_at(ctx, feasible)
+            assert (got is None) == (ref is None), f"case {case} {algo}"
+            if ref is not None:
+                np.testing.assert_array_equal(got, ref, err_msg=f"case {case} {algo}")
+
+
+def test_the_array_form_falls_back_on_a_cached_value_that_is_no_number():
+    """A stored partial gain that is no number sends the array form to the dictionary form, with the same answer."""
+    from types import SimpleNamespace
+
+    feasible = [(1, (1,), 0), (2, (2,), 0)]
+    ctx = SimpleNamespace(partial_gains={1: (None, 0), 2: (0.1, 0)}, cached_MIs={(1,): 0.2, (2,): 0.3}, selected_vars=[0], use_simple_mode=False, cached_confident_MIs={},
+                          mrmr_relevance_algo="mrmr")
+    got = CPS.settled_stored_at(ctx, feasible)
+    assert got[1] == 0.1 and got[0] is not None
